@@ -434,7 +434,7 @@ function petDraw(){
   if(!PD.ok){ v.innerHTML=''; return; }
   var p=PD.pet;
   if(!p){
-    v.innerHTML='<h1>🐾 领养你的宠物</h1><p class="sub">选一只，帮它取名字。作品验收、当堂问答、语法小游戏都会喂它：拿星星给它能量，过 Boss 关让它健康。'+(PD.stars?'你已经有 '+PD.stars+' 颗星，领养后马上换成 '+(PD.stars*10)+' ⚡！':'')+(PD.pending_bones?' 老师还奖励了你 '+PD.pending_bones+' ⚡，领养后一起给你！':'')+((PD.pending_items||[]).length?' 你还拿到 '+PD.pending_items.length+' 件专属装扮，领养后马上穿上！':'')+'</p>'+
+    v.innerHTML='<h1>🐾 领养你的宠物 '+tipI('选一只，帮它取名字。作品验收、当堂问答、语法小游戏都会喂它：拿星星给它能量，过 Boss 关让它健康。')+'</h1><p class="sub">'+(PD.stars?'你已经有 '+PD.stars+' 颗星，领养后马上换成 '+(PD.stars*10)+' ⚡！':'')+(PD.pending_bones?' 老师还奖励了你 '+PD.pending_bones+' ⚡，领养后一起给你！':'')+((PD.pending_items||[]).length?' 你还拿到 '+PD.pending_items.length+' 件专属装扮，领养后马上穿上！':'')+'</p>'+
       [['pet','🐾 动物'],['bot','🤖 机器人（商店卖的是零件，不是食物和衣服）']].map(function(g){ return '<div class="adoptgrp">'+g[1]+'</div><div class="adopt">'+Object.keys(IOTPET.SP).filter(function(k){ return (IOTPET.SP[k].bot?'bot':'pet')===g[0]; }).map(function(k){ return '<button class="'+(PPICK===k?'on':'')+'" onclick="PPICK=\''+k+'\';petDraw()">'+IOTPET.svg({species:k,xp:0},{mood:PPICK===k?'happy':'ok',size:150,stage:2})+IOTPET.SP[k].nm+'</button>'; }).join('')+'</div>'; }).join('')+
       '<label>帮它取名字（最多 12 个字）</label><div class="namebox"><input id="pname" maxlength="12" placeholder="例如：豆豆"><button class="btn" style="width:auto;margin:0" onclick="petAdopt()">领养！</button></div>';
     return;
@@ -563,33 +563,46 @@ async function pageGames() {
   var ip = infoPair("按游戏按钮 = 开放给那个班／再按一次关掉。每个班只列出<b>自己 Level</b> 的游戏，照每周教案排好顺序；按钮右边的 <b>W8</b> = 建议第 8 周（那几个语法都教过了）以后才开。<br>体验班什么游戏都可以开；新开的体验班会自动打开 1–5。<br>学生在「🎮 小游戏」玩，只看得到自己班开放的游戏。");
   var miss = GZ.games.filter(function (g) { return !gameReady(g); });
   var h = moreSeg("games") + '<div class="row" style="margin-top:6px"><h1>🎮 语法小游戏</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="go(\'#/t/stars\')">⭐ 星星榜</button></div>' + ip.box;
-  if (miss.length) h += '<div class="card" style="border-color:var(--warn)"><b>⚠ 还没上传的游戏档（' + miss.length + "）</b><div class=\"muted\">" + miss.map(function (g) { return esc(g.no + ". " + g.file); }).join("、") + "</div><div class=\"muted\" style=\"margin-top:6px\">在下面「📤 上传游戏档」一次选全部 .html 上传。没放档案的游戏学生打不开。</div></div>";
-  if (!COURSE || !COURSE.game_weeks) h += '<div class="card" style="border-color:var(--warn)">⚠ 还没有 course.json（或里面没有 game_weeks），游戏没办法照周数排。去「⚙️ 设定」上传 course.json。</div>';
+  if (miss.length) h += '<div class="nextbar t-warn"><div class="sp"><b>⚠ ' + miss.length + " 个游戏还没上传档案 " + tipI("没放档案的游戏学生打不开：<br>" + miss.map(function (g) { return esc(g.no + ". " + g.file); }).join("<br>")) + '</b></div><button class="btn sm" onclick="openGameFiles()">📤 去上传</button></div>';
+  if (!COURSE || !COURSE.game_weeks) h += '<div class="nextbar t-warn"><div class="sp"><b>⚠ 还没有 course.json ' + tipI("没有 course.json（或里面没有 game_weeks），游戏没办法照周数排。去「⚙️ 设定」上传 course.json。") + '</b></div><button class="btn ghost sm" onclick="go(\'#/t/settings\')">⚙️ 设定</button></div>';
   var cls = classesByNow().filter(function (c) { return !c.archived; });
   if (!cls.length) h += '<div class="card"><div class="empty">还没有班。先去「🏫 上课」开班。</div></div>';
+  GZ.add = GZ.add || {};
+  h += '<div class="flist">';
   cls.forEach(function (c) {
     var lv = isDemoCls(c) ? DEMO_LEVEL : c.level, list = gamesForLevel(lv, GZ.games), on = c.games || [];
-    h += '<div class="card gcls"><div class="row" style="gap:8px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + "</span>" + (isDemoCls(c) ? '<span class="pill acc">🎪 体验班</span>' : "") + '<span class="muted">已开 ' + on.length + "</span><span class=\"sp\"></span>"
-      + (list.length ? '<button class="btn ghost sm" onclick="gamesAll(' + jsq(c.id) + ',true)">全部开</button><button class="btn ghost sm" onclick="gamesAll(' + jsq(c.id) + ',false)">全部关</button>' : "") + "</div><div style=\"margin-top:8px\">";
-    if (!list.length) h += '<div class="muted">' + esc(c.level) + " 还没有小游戏。</div>";
-    list.forEach(function (g, k) {
-      var o = on.indexOf(g.id) >= 0, wk = gameWeeks(c.level)[g.id], lab = gameWeekLabel(c.level, g.id);
-      h += '<span class="tgl' + (o ? " on" : "") + (gameReady(g) ? "" : " nofile") + '" title="' + esc(g.syntax) + '" onclick="gameToggle(' + jsq(c.id) + "," + jsq(g.id) + "," + (!o) + ')">' + (o ? "✅" : "⬜") + " <b>" + (k + 1) + "</b> " + esc(g.title)
+    var opened = list.filter(function (g) { return on.indexOf(g.id) >= 0; }), closed = list.filter(function (g) { return on.indexOf(g.id) < 0; });
+    var tg = function (g) {
+      var o = on.indexOf(g.id) >= 0, k = list.indexOf(g), wk = gameWeeks(c.level)[g.id], lab = gameWeekLabel(c.level, g.id);
+      return '<span class="tgl' + (o ? " on" : "") + (gameReady(g) ? "" : " nofile") + '" title="' + esc(g.syntax) + (o ? "（点一下关掉）" : "（点一下打开）") + '" onclick="gameToggle(' + jsq(c.id) + "," + jsq(g.id) + "," + (!o) + ')">' + (o ? "✅" : "＋") + " <b>" + (k + 1) + "</b> " + esc(g.title)
         + (!isDemoCls(c) && wk ? ' <small class="wk"' + (lab ? ' title="' + esc(lab[1] || "") + '"' : "") + ">" + esc(lab ? lab[0] : "W" + wk) + "</small>" : "") + "</span>";
-    });
-    h += "</div></div>";
+    };
+    var head = '<span class="nm">' + esc(c.name) + '</span><span class="lvl">' + esc(c.level) + "</span>" + (isDemoCls(c) ? '<span class="pill acc">🎪</span>' : "") + '<span class="sp"></span><span class="pill ' + (opened.length ? "ok" : "") + '">🎮 ' + opened.length + "/" + list.length + "</span>";
+    var body = !list.length ? '<div class="muted">' + esc(c.level) + " 还没有小游戏。</div>"
+      : (opened.length ? opened.map(tg).join("") : '<div class="muted">还没开任何游戏。</div>')
+      + '<div class="acts">' + (closed.length ? '<button class="btn ghost sm" onclick="GZ.add[' + jsq(c.id) + ']=!GZ.add[' + jsq(c.id) + '];pageGames()">' + (GZ.add[c.id] ? "收起" : "＋ 加游戏（" + closed.length + "）") + "</button>" : "")
+      + dots(c.name + " · 小游戏", [["✅ 全部开", function () { gamesAll(c.id, true); }], ["⬜ 全部关", function () { gamesAll(c.id, false); }]]) + "</div>"
+      + (GZ.add[c.id] && closed.length ? '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2)">' + closed.map(tg).join("") + "</div>" : "");
+    h += foldHTML("gm:" + c.id, c.open, head, body, "gcls" + (c.open ? " glow" : ""), !!GZ.add[c.id]);
   });
-  h += '<div class="card"><h2>📤 上传游戏档</h2><div class="muted">一次可以选很多个 .html（例如 Games 文件夹里全部）。<b>档名一样 = 换新版</b>；新的档名 = 加一个新游戏（名字用网页标题；html 里写 &lt;meta name="iot-level" content="L2"&gt; 或档名用「L2-」开头，就只给那个 Level）。档案放在 Supabase 的私人空间，只有登入的学生拿得到。</div>'
-    + '<div class="filerow"><input type="file" id="gUp" accept=".html,.htm,text/html" multiple><button class="btn" onclick="uploadGames()">📤 上传</button></div><div id="gUpMsg"></div></div>';
-  h += '<div class="card"><h2>📚 游戏清单（' + GZ.games.length + "）</h2><div class=\"scroll\"><table><tr><th>#</th><th class=\"l\">游戏</th><th class=\"l\">语法</th><th>Level</th><th>档案</th><th></th></tr>";
+  h += "</div>";
+  var up = '<h3 style="margin:0 0 6px">📤 上传游戏档 ' + tipI("一次可以选很多个 .html（例如 Games 文件夹里全部）。<b>档名一样 = 换新版</b>；新的档名 = 加一个新游戏（名字用网页标题；html 里写 &lt;meta name=\"iot-level\" content=\"L2\"&gt; 或档名用「L2-」开头，就只给那个 Level）。档案放在 Supabase 的私人空间，只有登入的学生拿得到。") + "</h3>"
+    + '<div class="filerow" style="margin-top:0"><input type="file" id="gUp" accept=".html,.htm,text/html" multiple><button class="btn" onclick="uploadGames()">📤 上传</button></div><div id="gUpMsg"></div>';
+  var tb = '<h3 style="margin:16px 0 6px">📚 游戏清单（' + GZ.games.length + '）</h3><div class="scroll"><table><tr><th>#</th><th class="l">游戏</th><th class="l">语法</th><th>Level</th><th>档案</th><th></th></tr>';
   GZ.games.forEach(function (g) {
     var f = GZ.files[g.id + ".html"];
-    h += "<tr><td>" + g.no + '</td><td class="l"><b>' + esc(g.title) + '</b><div class="muted mono" style="font-size:12px">' + esc(g.file) + '</div></td><td class="l muted">' + esc(g.syntax) + "</td><td>" + esc((g.levels || []).join("、") || "全部") + "</td>"
+    tb += "<tr><td>" + g.no + '</td><td class="l"><b>' + esc(g.title) + '</b><div class="muted mono" style="font-size:12px">' + esc(g.file) + '</div></td><td class="l muted">' + esc(g.syntax) + "</td><td>" + esc((g.levels || []).join("、") || "全部") + "</td>"
       + "<td>" + (f ? '<span class="pill ok">✓ ' + Math.round(((f.metadata || {}).size || 0) / 1024) + " KB</span>" : '<span class="pill bad">没档案</span>') + "</td>"
       + "<td>" + (f ? '<button class="btn ghost sm" onclick="go(\'#/t/play/' + encodeURIComponent(g.id) + '\')">▶ 试玩</button>' : "") + (g.builtin ? "" : ' <button class="btn ghost sm" onclick="deleteGame(' + jsq(g.id) + ')">🗑</button>') + "</td></tr>";
   });
-  h += "</table></div></div>";
+  tb += "</table></div>";
+  h += '<div style="margin-top:14px" id="gFiles">' + foldHTML("gm:files", false, "<b>⚙️ 管理游戏档</b><span class=\"muted\">上传、试玩、清单</span><span class=\"sp\"></span>" + (miss.length ? '<span class="pill warn">' + miss.length + " 没档案</span>" : '<span class="pill ok">全部有档案</span>'), up + tb, "", false) + "</div>";
   app.innerHTML = h;
+}
+function openGameFiles() {
+  var f = document.querySelector('.fold[data-k="gm:files"]'); if (!f) return;
+  if (!f.classList.contains("open")) f.querySelector(".fh").click();
+  setTimeout(function () { f.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }); }, 250);
 }
 async function gameToggle(cid, gid, on) {
   var c = findClass(cid), cur = (c.games || []).slice();
@@ -710,14 +723,22 @@ async function pageStars() {
   clearInterval(_starsTimer);
   _starsTimer = setInterval(function () { if (location.hash === "#/t/stars" && document.visibilityState === "visible" && !document.querySelector("#modals .back")) starsLoad(false); }, 10000);
 }
+// 星星榜分 4 个 tab，记住上次看的
+function starsTab(t) {
+  if (!t) { try { return localStorage.getItem("iot_stars_tab") || "rank"; } catch (e) { return "rank"; } }
+  try { localStorage.setItem("iot_stars_tab", t); } catch (e) {}
+  var g = $("gpg"); if (g) g.setAttribute("data-tab", t);
+  document.querySelectorAll('.gpg .seg button[data-t], .seg button[data-t]').forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-t") === t); });
+  if (t === "rw" && typeof RW_OPEN !== "undefined" && !RW_OPEN) { RW_OPEN = true; if (typeof rwDraw === "function") rwDraw(); }
+}
 function starsShell() {
-  $("app").innerHTML = '<div class="noproj">' + moreSeg("stars") + "</div>" + '<div class="gpg">'
+  $("app").innerHTML = '<div class="noproj">' + moreSeg("stars") + "</div>" + '<div class="gpg" id="gpg" data-tab="' + starsTab() + '">'
     + '<div class="row noproj" style="margin-top:6px"><h1>⭐ 星星榜</h1><span class="sp"></span><button class="btn ghost sm" onclick="go(\'#/t/games\')">🎮 开放游戏</button></div>'
-    + '<div class="muted noproj">学生在语法小游戏拿过最多几颗星（看答案拿到的不算）。每 10 秒自动更新。</div>'
     + '<div class="spills noproj" id="pills"></div>'
-    + '<button class="btn ghost noproj" id="rwBtn" style="display:none;margin:4px 0 10px" onclick="RW_OPEN=!RW_OPEN;rwDraw()">⚡ 奖励能量</button>'
-    + '<div class="sbox noproj rwbox" id="rewardBox" style="display:none">'
-    + '<h3><span>⚡ 奖励能量 <button class="btn ghost sm" onclick="RW_OPEN=false;rwDraw()">收起</button></span><span class="muted" style="font-weight:600">今天表现好？点名字，给多少，按发出去。学生可以拿去买装扮。</span></h3>'
+    + '<div class="seg noproj" style="margin:6px 0 10px">' + [["rank", "🏆 排行"], ["games", "📋 每个游戏"], ["rw", "⚡ 奖励"], ["season", "🎊 节日"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (starsTab() === t[0] ? "on" : "") + '" onclick="starsTab(\'' + t[0] + '\')">' + t[1] + "</button>"; }).join("") + "</div>"
+    + '<button class="btn ghost noproj tsec tab-rw" id="rwBtn" style="display:none;margin:4px 0 10px" onclick="RW_OPEN=!RW_OPEN;rwDraw()">⚡ 奖励能量</button>'
+    + '<div class="sbox noproj rwbox tsec tab-rw" id="rewardBox" style="display:none">'
+    + '<h3><span>⚡ 奖励能量 <button class="btn ghost sm" onclick="RW_OPEN=false;rwDraw()">收起</button></span>' + tipI("今天表现好？点名字，给多少，按发出去。学生可以拿去买装扮。") + '</h3>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="mini" onclick="rwAll(true)">全班都选</button><button class="mini" onclick="rwAll(false)">全部不选</button></div>'
     + '<div id="rwNames" style="display:flex;gap:6px;flex-wrap:wrap"></div>'
     + '<div class="rwline"><b>多少：</b><span id="rwAmt"></span><input id="rwCustom" type="number" min="1" max="500" placeholder="自己打" style="width:90px" oninput="RW.amt=parseInt(this.value,10)||0;rwPaint()"></div>'
@@ -725,13 +746,13 @@ function starsShell() {
     + '<div class="rwline"><b>为什么：</b><span id="rwWhy"></span><input id="rwReason" maxlength="40" placeholder="可以不写（学生的宠物日记会看到）" style="flex:1;min-width:200px" oninput="RW.reason=this.value"></div>'
     + '<button class="btn" id="rwGo" style="margin-top:12px" onclick="rwSend()">⚡ 发出去</button><div id="rwMsg" class="muted" style="margin-top:8px"></div></div>'
     + '<div id="petWall" class="petwall" style="display:none"><div class="row"><h2 id="pwTitle" style="margin:0"></h2><span class="sp"></span><button class="btn ghost" onclick="petWall(false)">✕ 关掉</button></div><div id="pwGrid" class="pwgrid"></div></div>'
-    + '<div class="ssum noproj" id="sum"></div>'
-    + '<div class="sbox"><h3><span id="rkTitle">🏆 排行榜</span><span class="noproj stools"><label><input type="checkbox" id="onlyOpen" onchange="starsDraw()" checked> 只算已开放的游戏</label><button class="mini" onclick="starsProj(true)">📽 投影给学生看</button><button class="mini" onclick="petWall(true)">🐾 宠物墙</button></span><button class="mini" id="exitProj" style="display:none" onclick="starsProj(false)">✕ 退出投影（Esc）</button></h3><div class="gt" id="gtabs"></div><div id="rank"></div></div>'
-    + '<div class="sbox noproj" id="detBox" style="display:none"><h3><span id="detTitle"></span><button class="mini" onclick="SSEL=null;starsDraw()">关掉</button></h3><div class="det" id="det"></div></div>'
-    + '<div class="sbox noproj"><h3>📋 每个游戏</h3><div class="muted" style="margin-bottom:6px">格子 = 拿到 / 总共。绿色 = 满星，黄色 = 还没满，· = 还没玩。最下面一行是几个人满星。灰色的游戏这个班还没开。</div><div style="overflow:auto;max-height:70vh" id="grid"></div></div>'
-    + '<div class="sbox noproj seasonbox"><h3><span>🎊 节日商店</span><span class="muted" style="font-weight:600">打开了，学生的商店就会出现限定装扮；关掉就买不到（已经买的永远留着）。全部班一起。</span></h3><div id="seasonPills" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>'
-    + '<div class="sbox noproj" id="logBox" style="display:none"><h3><span>📒 奖励记录</span><span class="stools"><select id="logPeriod" onchange="logDraw()" style="width:auto"><option value="month">这个月</option><option value="last">上个月</option><option value="all">全部</option></select></span></h3>'
-    + '<div class="muted" style="margin-bottom:8px">从拿最少的排起。<b>很久没被奖励的学生</b>会排在最上面，用来提醒自己不要老是奖励同一批人。</div><div id="logTable"></div>'
+    + '<div class="ssum noproj tsec tab-rank" id="sum"></div>'
+    + '<div class="sbox tsec tab-rank"><h3><span id="rkTitle">🏆 排行榜 ' + '<span class="noproj">' + tipI("学生在语法小游戏拿过最多几颗星（看答案拿到的不算）。每 10 秒自动更新。") + "</span>" + '</span><span class="noproj stools"><label><input type="checkbox" id="onlyOpen" onchange="starsDraw()" checked> 只算已开放的游戏</label><button class="mini" onclick="starsProj(true)">📽 投影给学生看</button><button class="mini" onclick="petWall(true)">🐾 宠物墙</button></span><button class="mini" id="exitProj" style="display:none" onclick="starsProj(false)">✕ 退出投影（Esc）</button></h3><div class="gt" id="gtabs"></div><div id="rank"></div></div>'
+    + '<div class="sbox noproj tsec tab-rank" id="detBox" style="display:none"><h3><span id="detTitle"></span><button class="mini" onclick="SSEL=null;starsDraw()">关掉</button></h3><div class="det" id="det"></div></div>'
+    + '<div class="sbox noproj tsec tab-games"><h3><span>📋 每个游戏 ' + tipI("格子 = 拿到 / 总共。绿色 = 满星，黄色 = 还没满，· = 还没玩。最下面一行是几个人满星。灰色的游戏这个班还没开。") + '</span></h3><div style="overflow:auto;max-height:70vh" id="grid"></div></div>'
+    + '<div class="sbox noproj seasonbox tsec tab-season"><h3><span>🎊 节日商店 ' + tipI("打开了，学生的商店就会出现限定装扮；关掉就买不到（已经买的永远留着）。全部班一起。") + '</span></h3><div id="seasonPills" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>'
+    + '<div class="sbox noproj tsec tab-rw" id="logBox" style="display:none"><h3><span>📒 奖励记录 ' + tipI("从拿最少的排起。<b>很久没被奖励的学生</b>会排在最上面，用来提醒自己不要老是奖励同一批人。") + '</span><span class="stools"><select id="logPeriod" onchange="logDraw()" style="width:auto"><option value="month">这个月</option><option value="last">上个月</option><option value="all">全部</option></select></span></h3>'
+    + '<div id="logTable"></div>'
     + '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-weight:700">最近 20 笔</summary><div id="logRecent"></div></details></div>'
     + "</div>";
 }
@@ -854,6 +875,7 @@ async function starsHeal(pid, name) {
   SLAST = ""; starsLoad(true);
 }
 function starsProj(on) {
+  if (on) starsTab("rank");
   document.body.classList.toggle("proj", on);
   $("exitProj").style.display = on ? "" : "none";
   if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {});
@@ -1009,7 +1031,7 @@ async function openDemoTransfer(cid) {
     return '<option value="' + esc(s.id) + '">' + esc(s.name + " · " + s.level + (cl ? " · " + cl.name : "") + (hasPet[s.id] ? "（已经有宠物）" : "")) + "</option>";
   }).join("");
   var list = mem.filter(function (m) { return petOf[m.id] || starOf[m.id]; });
-  var h = "<h2>🚚 搬宠物给正式学生</h2><div class=\"sub\">体验班的人报名了？把他养的宠物（能量、装扮、房间）和小游戏星星搬给名单上的正式学生。要在 🧹 清空之前做，清空后就没了。<br>正式学生已经有宠物的话，只搬星星。</div>";
+  var h = "<h2>🚚 搬宠物给正式学生 " + tipI("体验班的人报名了？把他养的宠物（能量、装扮、房间）和小游戏星星搬给名单上的正式学生。要在 🧹 清空之前做，清空后就没了。<br>正式学生已经有宠物的话，只搬星星。") + "</h2>";
   if (!list.length) h += '<div class="empty">这个体验班还没有人养宠物或拿星星。</div>';
   list.forEach(function (m) {
     var p = petOf[m.id];

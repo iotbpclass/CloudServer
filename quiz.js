@@ -176,7 +176,7 @@ async function quizPastCard() {
   var r = await sb.rpc("quiz_past");
   var list = (r && r.data) || [];
   if (!$("quizPast") || !list.length) return;
-  $("quizPast").innerHTML = '<div class="card"><h2>📚 ' + esc(LANG === "en" ? "Make-up quizzes" : "补做问答") + '</h2><div class="muted">' + esc(LANG === "en" ? "Missed a class or want to practise? Weeks you haven't done still give ⚡." : "上课没来、或想再练一次。还没答过的那一周有 ⚡；答过的再做算练习。") + "</div>"
+  $("quizPast").innerHTML = '<div class="card"><h2>📚 ' + esc(LANG === "en" ? "Make-up quizzes" : "补做问答") + " " + tipI(esc(LANG === "en" ? "Missed a class or want to practise? Weeks you haven't done still give ⚡." : "上课没来、或想再练一次。还没答过的那一周有 ⚡；答过的再做算练习。")) + "</h2>"
     + '<div class="chips" style="margin-top:10px">' + list.slice().reverse().map(function (p) {
       return '<button class="chip' + (p.done ? "" : " warn") + '" onclick="go(\'#/s/quiz/' + p.week + '\')">' + esc(p.week) + "<small>" + esc(p.done ? "✔ " + p.score + "/" + p.total : (LANG === "en" ? "not done" : "还没做")) + "</small></button>";
     }).join("") + "</div></div>";
@@ -213,12 +213,16 @@ async function qaLoad() {
   QA.timer = setTimeout(qaLoad, QA.s.open ? 4000 : 15000);
 }
 function pct(a, b) { return b ? Math.round(a * 100 / b) : 0; }
-function qaTeach(q) { return q.teach ? '<div class="tch">🧑‍🏫 ' + esc(q.teach) + "</div>" : (q.why ? '<div class="tch">💡 ' + esc(q.why) + "</div>" : ""); }
+// 老师解说收起来，要讲的时候才点开
+function qaTeach(q) {
+  var t = q.teach ? "🧑‍🏫 " + esc(q.teach) : (q.why ? "💡 " + esc(q.why) : "");
+  return t ? '<details class="tchd"><summary>' + (q.teach ? "🧑‍🏫 老师解说" : "💡 解释") + '</summary><div class="tch">' + t + "</div></details>" : "";
+}
 function qaRightText(q) { return q.type === "mc" ? ((q.choices || [])[q.ans] || "") : ((q.ans || [])[0] || ""); }
 function qaDraw() {
   var S2 = QA.s, c = qaCur(), m = $("qaMain"); if (!m || !S2 || !c) return;
-  var h = '<div class="card qa-bar"><div class="row" style="gap:8px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(S2.level) + '</span><span class="mono" style="color:var(--accent);font-weight:800">' + esc(QA.week) + '</span><span class="muted">' + esc(topicOf(c.level, QA.week)) + "</span></div>"
-    + '<div class="muted" style="margin-top:4px">周次在「🏫 上课」点开班改，问答会跟着换。</div><div class="acts" style="margin-top:10px">';
+  var h = '<div class="card qa-bar"><div class="row" style="gap:8px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(S2.level) + '</span><span class="mono" style="color:var(--accent);font-weight:800">' + esc(QA.week) + '</span><span class="muted">' + esc(topicOf(c.level, QA.week)) + "</span>" + tipI("周次在「🏫 上课」点开班改，问答会跟着换。") + "</div>"
+    + '<div class="acts" style="margin-top:10px">';
   if (S2.open) h += '<span class="pill ok">● 开着</span><button class="btn" onclick="openRace()">📽 投影：赛跑 / 👾 Boss 战</button><button class="btn red" onclick="qaClose()">■ 关掉问答</button>';
   else h += '<button class="btn green" onclick="qaOpen()"' + (S2.preview.length ? "" : " disabled") + ">▶ 开放 " + esc(QA.week) + " 问答（" + S2.preview.length + " 题）</button>" + (S2.open_other ? '<span class="pill warn">开着的是 ' + esc(S2.open_other) + "</span>" : "");
   h += "</div></div>";
@@ -232,7 +236,7 @@ function qaDraw() {
       sess.results.forEach(function (r) { if (r.marks[i]) right++; else { var a = r.answers[i] || "（没答）"; wrong[a] = (wrong[a] || 0) + 1; } });
       return { right: right, done: done, wrong: Object.keys(wrong).map(function (k) { return [k, wrong[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3) };
     });
-    h += '<div class="card"><h2>' + (S2.open ? "即时成绩" : "上一次的成绩（" + esc(sess.date) + "）") + ' <span class="muted" style="font-size:14px">交了 ' + done + " / " + names.length + " 人</span></h2>"
+    h += '<div class="card"><h2>' + (S2.open ? "即时成绩" : "上一次的成绩（" + esc(sess.date) + "）") + ' <span class="pill acc">交了 ' + done + " / " + names.length + "</span> " + tipI("<b style=\"color:var(--bad)\">红色的题</b> = 全班错最多，讲一下。每题下面的解说点开才看。") + "</h2>"
       + '<div class="scroll"><table class="qt"><tr><th class="l">名字</th><th>分数</th>' + qs.map(function (q, i) { return '<th title="' + esc(q.q) + '">' + (i + 1) + "</th>"; }).join("") + "<th>⚡</th></tr>";
     names.forEach(function (n) {
       var r = res[n];
@@ -241,7 +245,7 @@ function qaDraw() {
       h += "<td>" + (r && r.bones ? r.bones : "") + "</td></tr>";
     });
     h += '<tr class="rate"><td class="l">答对率</td><td></td>' + stats.map(function (st) { var p = pct(st.right, st.done); return '<td class="' + (st.done && p < 50 ? "low" : "") + '">' + (st.done ? p + "%" : "") + "</td>"; }).join("") + "<td></td></tr></table></div>"
-      + '<div class="muted" style="margin-top:6px"><b style="color:var(--bad)">红色的题</b> = 全班错最多，讲一下。</div>';
+      ;
     h += '<div class="qlist">' + qs.map(function (q, i) { var st = stats[i], p = pct(st.right, st.done); return '<div class="qi' + (st.done && p < 50 ? " low" : "") + '"><span class="src">' + (i + 1) + ". " + esc(q.src) + "（" + esc(q.week) + "）" + (st.done ? " · 答对 " + st.right + "/" + st.done : "") + "</span><br>" + esc(q.q) + '<br><span class="a">✔ ' + esc(qaRightText(q)) + "</span>" + (st.wrong.length ? '<br><span class="w">常见错答：' + st.wrong.map(function (w) { return esc(w[0]) + " ×" + w[1]; }).join("　") + "</span>" : "") + qaTeach(q) + "</div>"; }).join("") + "</div></div>";
   } else if (S2.preview.length) {
     h += '<div class="card"><h2>题目预览（还没开放过）</h2><div class="qlist">' + S2.preview.map(function (q, i) { return '<div class="qi"><span class="src">' + (i + 1) + ". " + esc(q.src) + "（" + esc(q.week) + "）" + (q.type === "fill" ? " · 填空" : "") + "</span><br>" + esc(q.q) + (q.type === "mc" ? '<br><span class="muted">' + q.choices.map(esc).join("　/　") + "</span>" : "") + '<br><span class="a">✔ ' + esc(qaRightText(q)) + "</span>" + qaTeach(q) + "</div>"; }).join("") + "</div></div>";
@@ -505,25 +509,25 @@ function drawBank() {
   var el = $("bank"); if (!el || !QA.banks) return;
   var lvls = LEVELS.slice(); Object.keys(QA.banks.def).forEach(function (l) { if (lvls.indexOf(l) < 0) lvls.push(l); });
   var h = '<div class="chips" style="margin:6px 0">' + lvls.map(function (l) { var n = Object.keys(QA.banks.def[l] || {}).length + Object.keys(QA.banks.edit[l] || {}).length; return '<button class="chip' + (l === QA.bl ? " on" : "") + '" onclick="QA.bl=' + jsq(l) + ';QA.edit=null;drawBank()">' + esc(l) + (n ? "" : "<small>没题目</small>") + "</button>"; }).join("") + "</div>"
-    + '<div class="muted">虚线框 = 你改过的周；灰字 = 还没有题目</div>';
+    ;
   h += '<div class="wk">' + WEEKS.map(function (w) { var b = bankWeek(QA.bl, w); return '<button class="' + (w === QA.bw ? "on " : "") + (b.edited ? "edited " : "") + (b.qs.length ? "" : "none") + '" onclick="QA.bw=\'' + w + '\';QA.edit=null;drawBank()">' + w + "</button>"; }).join("") + "</div>";
   var wk = bankWeek(QA.bl, QA.bw);
   if (!QA.edit || QA.edit.key !== QA.bl + "|" + QA.bw) QA.edit = { key: QA.bl + "|" + QA.bw, qs: wk.qs };
-  h += "<h3 style=\"margin:12px 0 4px\">" + esc(QA.bl + " " + QA.bw) + " · " + esc(topicOf(QA.bl, QA.bw)) + (wk.edited ? ' <span class="muted">（你改过）</span>' : "") + '</h3><div class="muted">问答只出前 5 题。<b>填空题只用在答案是数字或代码</b>（例如 1023、&amp;&amp;、LOW、0.5）；答案是中文字的，请出选择题，不然学生打错字或说法不同会被判错。可以写好几个答案，用「｜」分开（例如：3｜三）。</div>';
+  h += "<h3 style=\"margin:12px 0 4px\">" + esc(QA.bl + " " + QA.bw) + " · " + esc(topicOf(QA.bl, QA.bw)) + (wk.edited ? ' <span class="pill">你改过</span>' : "") + " " + tipI("问答只出前 5 题。<b>填空题只用在答案是数字或代码</b>（例如 1023、&amp;&amp;、LOW、0.5）；答案是中文字的，请出选择题，不然学生打错字或说法不同会被判错。可以写好几个答案，用「｜」分开（例如：3｜三）。<br>上面的周次：虚线框 = 你改过的周；灰字 = 还没有题目。") + "</h3>";
   QA.edit.qs.forEach(function (q, i) { h += edBox(q, i); });
   h += '<div class="acts"><button class="btn ghost sm" onclick="addQ()">＋ 加一题</button><button class="btn sm" onclick="saveBank()">💾 存这一周</button>' + (wk.edited && wk.has_default ? '<button class="btn ghost sm" onclick="resetBank()">↺ 换回内建题目</button>' : "") + "</div>";
-  h += '<div class="file" style="margin-top:14px"><span class="fi">📦</span><div class="sp"><div class="fn">上传新版 quiz_bank.json</div><div class="muted">换掉内建题库（全部 Level）。你在这里改过的周照留。</div><input type="file" id="bankUp" accept=".json,application/json" style="margin-top:6px"></div><button class="btn ghost sm" onclick="importBank()">📤 上传</button></div>';
+  h += '<div class="file" style="margin-top:14px"><span class="fi">📦</span><div class="sp"><div class="fn">上传新版 quiz_bank.json ' + tipI("换掉内建题库（全部 Level）。你在这里改过的周照留。") + '</div><input type="file" id="bankUp" accept=".json,application/json" style="margin-top:6px"></div><button class="btn ghost sm" onclick="importBank()">📤 上传</button></div>';
   el.innerHTML = h;
 }
 function edBox(q, i) {
   var mc = q.type === "mc";
-  return '<div class="ed" data-i="' + i + '"><label>第 ' + (i + 1) + ' 题　类型</label><select class="ty" onchange="swapType(' + i + ',this.value)"><option value="mc"' + (mc ? " selected" : "") + '>选择题</option><option value="fill"' + (!mc ? " selected" : "") + ">填空题</option></select>"
+  return '<details class="ed box"' + (q.q ? "" : " open") + ' data-i="' + i + '"><summary><span class="mono" style="color:var(--accent)">' + (i + 1) + '</span><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1">' + esc(q.q || "（新题目）") + '</span><span class="pill">' + (mc ? "选择" : "填空") + '</span></summary><div class="in"><label>类型</label><select class="ty" onchange="swapType(' + i + ',this.value)"><option value="mc"' + (mc ? " selected" : "") + '>选择题</option><option value="fill"' + (!mc ? " selected" : "") + ">填空题</option></select>"
     + '<label>题目</label><input class="qq" value="' + esc(q.q || "") + '">'
     + (mc ? '<label>选项（一行一个）</label><textarea class="cc">' + esc((q.choices || []).join("\n")) + '</textarea><label>正确答案是第几个选项</label><input class="aa" type="number" min="1" value="' + ((q.ans || 0) + 1) + '">'
       : '<label>答案（可以写好几个，用 ｜ 分开）</label><input class="ff" value="' + esc((q.ans || []).join("｜")) + '">')
     + '<label>解释（交卷后学生会看到）</label><input class="ww" value="' + esc(q.why || "") + '">'
     + '<label>🧑‍🏫 老师解说（只有老师看得到）</label><textarea class="tt">' + esc(q.teach || "") + "</textarea>"
-    + '<button class="btn ghost sm" style="margin-top:8px" onclick="delQ(' + i + ')">🗑 删掉这题</button></div>';
+    + '<button class="btn ghost sm" style="margin-top:8px" onclick="delQ(' + i + ')">🗑 删掉这题</button></div></details>';
 }
 function readBank() {
   return Array.prototype.map.call(document.querySelectorAll("#bank .ed"), function (d) {
