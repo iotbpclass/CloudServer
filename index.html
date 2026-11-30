@@ -509,7 +509,7 @@ function paintTop() {
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "上课"], ["code", "📥", "Code"], ["tracker", "📊", "追踪表"], ["takehome", "📦", "带回家"], ["files", "⋯", "更多"]];
-function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")]]; return [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["files", "📥", tx("nav_files")], ["take", "📦", t2("nav_take")]]; }
+function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")]]; return [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["files", "📥", tx("nav_files")], ["take", "📦", t2("nav_take")]]; }
 function navActive() { var p = (location.hash.split("/")[2] || ""); return (p === "settings" || p === "files" || p === "precheck") ? "files" : p; }
 function navDots() {
   if (!T) return {};
@@ -551,7 +551,7 @@ function route() {
   }
   if (role === "student" || role === "demo") {
     var sp = parts[0] === "s" ? parts[1] : "";
-    if (role === "demo" && sp !== "submit") sp = "";
+    if (role === "demo" && sp !== "submit" && sp !== "files") sp = "";
     if (!sp || !STUDENT_PAGES[sp]) { go("#/s/submit"); return; }
     paintNav("s", studentNav(), sp);
     STUDENT_PAGES[sp]();
@@ -1231,7 +1231,7 @@ async function exportExcel() {
    老师页 3：文件
    ================================================================= */
 function fileTargetName(f) {
-  if (f.class_id) { var c = findClass(f.class_id); return c ? c.name + "（" + c.level + "）" : "（已删的班）"; }
+  if (f.class_id) { var c = findClass(f.class_id); return c ? (c.demo ? "🎪 " : "") + c.name + "（" + c.level + "）" : "（已删的班）"; }
   if (f.class_code) return "（已删的班 · Code " + f.class_code + "）";
   return "📢 全部 " + f.level + " 班";
 }
@@ -1241,7 +1241,11 @@ function pageFiles() {
   var used = T.files.reduce(function (a, f) { return a + (Number(f.size) || 0); }, 0);
   var pct = Math.min(100, used * 100 / STORAGE_LIMIT);
   var opts = "", levels = [];
-  classesByNow().forEach(function (c) { if (c.archived || c.demo) return; opts += '<option value="class:' + esc(c.id) + '">' + esc(c.name) + "（" + esc(c.level) + "）</option>"; if (levels.indexOf(c.level) < 0) levels.push(c.level); });
+  classesByNow().forEach(function (c) {
+    if (c.archived) return;
+    opts += '<option value="class:' + esc(c.id) + '">' + (c.demo ? "🎪 " : "") + esc(c.name) + "（" + esc(c.level) + "）</option>";
+    if (!c.demo && levels.indexOf(c.level) < 0) levels.push(c.level);
+  });
   levels.forEach(function (l) { opts += '<option value="level:' + esc(l) + '">📢 全部 ' + esc(l) + " 班</option>"; });
   if (!opts) opts = '<option value="">（先开一个班）</option>';
   var ip = infoPair("选发给哪个班（或某个 Level 的全部班）、第几周。学生登入后在「文件」看得到他们班<b>整年</b>所有周的文件。<br>同一个班、同一周、同一个文件名再发一次，会换成新的。单个文件最多 30 MB。");
@@ -1274,7 +1278,7 @@ function pageFiles() {
 function fillFileWeeks() {
   var v = $("fTarget").value, lvl = targetLevel(v), c = v.indexOf("class:") === 0 ? findClass(v.slice(6)) : null;
   var wk = UI.filesWeek;
-  if (wk === "" || wk == null) { wk = c ? c.week : ""; if (!c && lvl) T.classes.forEach(function (x) { if (!wk && x.level === lvl && x.open) wk = x.week; }); }
+  if (wk === "" || wk == null) { wk = c ? (c.demo ? "" : c.week) : ""; if (!c && lvl) T.classes.forEach(function (x) { if (!wk && x.level === lvl && x.open) wk = x.week; }); }
   $("fWeek").innerHTML = weekOptions(lvl, wk, true);
 }
 function fileIcon(n) {
@@ -2220,10 +2224,10 @@ function demoMembersOf(c) { return (T.demoMembers || []).filter(function (m) { r
 
 /* ---------- 学生登入页：体验班 ---------- */
 var TX3 = {
-  zh: { tab_stu: "🎓 学生", tab_demo: "🎪 体验班", demo_sub: "打老师给的班级 Code 和你的名字就可以进来，不用 PIN。", demo_code: "班级 Code", demo_go: "进去",
+  zh: { tab_stu: "🎓 学生", tab_demo: "🎪 体验班", demo_sub: "打老师给的班级 Code 和你的名字就可以进来，不用 PIN。进来可以下载老师的文件、交 Code。", demo_code: "班级 Code", demo_go: "进去",
     d_no_class: "找不到这个班级 Code，再看一次白板。", d_not_demo: "这个班要用「名字 + PIN」登入（按上面「🎓 学生」）。", d_ended: "这个体验班已经结束了。", d_empty: "先打班级 Code 和你的名字。", d_locked: "试太多次了，10 分钟后再试。",
     d_not_open: "老师还没开始上课（或已经下课），现在交不了。", d_mates_add: "同学名字（还没出现在上面的）", d_add: "加", nav_demo: "交 Code" },
-  en: { tab_stu: "🎓 Student", tab_demo: "🎪 Trial class", demo_sub: "Type the class code from your teacher and your name. No PIN needed.", demo_code: "Class code", demo_go: "Enter",
+  en: { tab_stu: "🎓 Student", tab_demo: "🎪 Trial class", demo_sub: "Type the class code from your teacher and your name. No PIN needed. Inside you can download teacher's files and submit code.", demo_code: "Class code", demo_go: "Enter",
     d_no_class: "Class code not found. Check the whiteboard again.", d_not_demo: "This class signs in with name + PIN (tap \"🎓 Student\" above).", d_ended: "This trial class has ended.", d_empty: "Type the class code and your name first.", d_locked: "Too many tries. Try again in 10 minutes.",
     d_not_open: "Class hasn't started (or has ended). You can't submit now.", d_mates_add: "Classmate's name (not listed above)", d_add: "Add", nav_demo: "Submit" }
 };
@@ -2332,6 +2336,7 @@ function demoClassSheetHTML(c) {
   return '<div class="tile" style="text-align:center;margin-top:10px"><small>学生打这个 Code + 名字进来（不用 PIN）</small><b class="mono" style="font-size:38px;letter-spacing:8px">' + esc(c.code) + "</b>"
     + '<div class="muted">网址：' + esc(APP_URL) + " → 🎪 体验班</div></div>"
     + '<div class="tiles"><div class="tile"><small>进来过</small><b>' + demoMembersOf(c).length + '</b></div><div class="tile"><small>这堂交了 Code</small><b>' + Object.keys(people).length + "</b></div></div>"
+    + '<div class="file" style="margin-top:10px"><span class="fi">📥</span><div class="sp"><div class="fn">发给这个体验班的文件：' + (T.files || []).filter(function (f) { return f.class_id === c.id; }).length + ' 个</div><div class="muted">学生进来后在「📥 文件」下载</div></div><button class="btn ghost sm" onclick="UI.filesTarget=\'class:' + esc(c.id) + '\';UI.filesWeek=\'\';go(\'#/t/files\')">📤 发文件</button></div>'
     + '<label>这次做几样东西（一行一样，最多 10 样）</label><textarea id="dTasks" style="min-height:110px">' + esc((c.demo_tasks && c.demo_tasks.length ? c.demo_tasks : names).join("\n")) + "</textarea>"
     + '<button class="btn ghost sm" style="margin-top:8px" onclick="saveDemoTasks(' + jsq(c.id) + ')">💾 保存任务</button>'
     + '<div class="acts" style="margin-top:14px"><button class="btn red" onclick="clearDemo(' + jsq(c.id) + ')">🧹 清空这个体验班（' + allSubs.length + " 份 Code）</button></div>"
@@ -2571,7 +2576,10 @@ async function pagePrecheck() {
   add(used < STORAGE_LIMIT * 0.8 ? "ok" : "warn", "文件空间：" + sizeText(used) + " / 1 GB", used < STORAGE_LIMIT * 0.8 ? "空间够。" : "快满了，删掉旧的文件。");
   demos.forEach(function (c) { var n = (T.subs || []).filter(function (s) { return s.class_id === c.id; }).length; if (n) add("warn", "体验班「" + c.name + "」还有 " + n + " 份旧的 Code", "下一次体验课前，点开那个班按「🧹 清空」（会先下载 zip）。"); });
   var lines = ["学生网址：" + APP_URL, "学生：名字 + 6 位 PIN 登入"];
-  demos.forEach(function (c) { lines.push("体验班「" + c.name + "」：按 🎪 体验班，Code " + c.code); });
+  demos.forEach(function (c) {
+    lines.push("体验班「" + c.name + "」：按 🎪 体验班，打 Code " + c.code + " + 名字（下载文件、交 Code）");
+    if (!(T.files || []).some(function (f) { return f.class_id === c.id; })) add("warn", "体验班「" + c.name + "」还没有文件", "体验班学生进来最需要的就是你的文件。去「📤 发文件」选「🎪 " + c.name + "」发给他们。");
+  });
   window._addrText = lines.join("\n");
   var icon = { ok: "✅", warn: "⚠️", fail: "❌" };
   app.innerHTML = moreSeg("precheck") + '<div class="row" style="margin-top:6px"><h1>✅ 开班前检查</h1><span class="sp"></span><button class="btn ghost sm" onclick="pagePrecheck()">🔍 再检查一次</button></div>'
@@ -2588,7 +2596,10 @@ var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker
    学生页
    ================================================================= */
 async function loadStudent() {
-  if (ME && ME.role === "demo") { S = { progress: {}, files: [] }; STU.mates = null; await loadDemoP2(); return; }
+  if (ME && ME.role === "demo") {
+    var fr = await sb.rpc("my_files");
+    S = { progress: {}, files: fr.error ? [] : (fr.data || []) }; STU.mates = null; await loadDemoP2(); return;
+  }
   var r = await Promise.all([sb.rpc("my_progress"), sb.rpc("my_files")]);
   S = { progress: {}, files: [] };
   if (!r[0].error) (r[0].data || []).forEach(function (p) { S.progress[p.week] = p; });
@@ -2625,7 +2636,7 @@ function stuFiles() {
   var last = null;
   list.forEach(function (f) {
     var wk = f.week || "";
-    if (wk !== last) { h += '<div class="sec">' + esc(wk ? wk + " · " + topicOf(ME.level, wk) : tx("general")) + "</div>"; last = wk; }
+    if (wk !== last) { h += '<div class="sec">' + esc(wk ? wk + (topicOf(ME.level, wk) ? " · " + topicOf(ME.level, wk) : "") : tx("general")) + "</div>"; last = wk; }
     h += '<div class="file"><span class="fi">' + fileIcon(f.filename) + '</span><div class="sp"><div class="fn">' + esc(f.filename) + '</div><div class="muted">' + (f.description ? esc(f.description) + " · " : "") + (f.for_all ? esc(tx("for_all")) + " · " : "") + esc(fmtTime(f.created_at).slice(0, 10)) + "</div></div>"
       + '<button class="btn sm" onclick="downloadFile(' + jsq(f.id) + ',S.files)">⬇ ' + esc(tx("download")) + "</button></div>";
   });
