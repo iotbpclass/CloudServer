@@ -674,7 +674,6 @@ async function boot() {
   } else if (ME.role === "teacher") {
     sb.rpc("teacher_ping");
     await loadTeacher();
-    await syncTakehomeRules();
     startRealtime();
   } else {
     await sb.auth.signOut(); ME = null; LOGIN_MSG = tx("err_none");
@@ -1475,11 +1474,10 @@ async function syncTakehomeRules() {
   var r = await sb.rpc("sync_takehome_rules", { p_rules: COURSE.takehome });
   if (!r.error && r.data) { T.takehome = await fetchAll("takehome", ["created_at"]); toast("📦 带回家规则更新了，免费／自费已重算"); }
 }
-function takeRule(level) {
-  var rules = (COURSE && COURSE.takehome) || {};
-  return rules[level] || rules["default"] || { mode: "semester", free: 1, rule: "", rule_en: "" };
-}
-function periodOf(level, week) { return takeRule(level).mode === "year" ? "全年" : (weekNum(week) <= 18 ? "上学期" : "下学期"); }
+// 带回家规则（全部 Level 一样，跟 setup2c.sql 一致）：一年 3 件免费，只在成品化周挑，第 4 件起自费
+var TAKE_RULE = { mode: "year", free: 3, rule: "一年三件免费：3、7、11 月最后一个星期六的成品化周，从之前的作品挑带回家，第四件起自费。" };
+function takeRule() { return TAKE_RULE; }
+function periodOf() { return "全年"; }
 
 /* ---------- 即时：有人交 Code / 举手 → 老师页马上更新 + 响一声 ---------- */
 var RT = null, _rtTimer = null, _pollTimer = null;
@@ -1854,7 +1852,7 @@ function thRecords(c, sid, year, sem) {
 }
 function pageTakehome() {
   var app = $("app"), c = thClass();
-  var ip = infoPair("一年制的 Level（L1、L2）平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>这一期之前所有周</b>的作品里挑。学期制的 Level 学生可以当场选「现在带回家」。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：同一期最早决定带回家的前 N 件免费，之后的自费（规则来自 course.json）。");
+  var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费。平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>今年之前所有周</b>的作品里挑。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：今年最早挑的 3 件免费，之后的自费。");
   var h = '<div class="row" style="margin-top:6px"><h1>📦 作品带回家</h1>' + ip.btn + "</div>" + ip.box;
   var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
   h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
@@ -1907,7 +1905,7 @@ function editTake(sid, rid) {
   openSheet("<h2>📦 " + (rec ? "改" : "登记") + "：" + esc(s.name) + "</h2>"
     + "<label>哪一周的作品</label><select id=\"tkWeek\"" + (rec ? " disabled" : "") + ">" + opts + "</select>"
     + "<label>作品名称</label><input id=\"tkProj\" value=\"" + esc(rec ? rec.project : "") + "\" placeholder=\"留空就用那一周的主题\">"
-    + "<label>选项</label><select id=\"tkChoice\">" + ["now", "later", "picked"].map(function (k) { return '<option value="' + k + '"' + (rec && rec.choice === k ? " selected" : "") + ">" + CHOICE[k] + "</option>"; }).join("") + "</select>"
+    + "<label>选项</label><select id=\"tkChoice\">" + ["picked"].concat(rec && rec.choice !== "picked" ? [rec.choice] : []).map(function (k) { return '<option value="' + k + '"' + (rec && rec.choice === k ? " selected" : "") + ">" + CHOICE[k] + "</option>"; }).join("") + "</select>"
     + (rec && rec.fee === "自费" ? '<div class="grid2"><div><label>自费</label><div class="seg"><button id="tkUnpaid" class="' + (rec.paid ? "" : "on") + '" onclick="this.classList.add(\'on\');$(\'tkPaid\').classList.remove(\'on\')">未付</button><button id="tkPaid" class="' + (rec.paid ? "on" : "") + '" onclick="this.classList.add(\'on\');$(\'tkUnpaid\').classList.remove(\'on\')">已付</button></div></div>'
       + '<div><label>金额（RM）</label><input id="tkAmt" type="number" min="0" step="0.5" value="' + (rec.amount != null ? rec.amount : "") + '" placeholder="多少"></div></div>' : "")
     + '<div class="acts"><button class="btn" onclick="saveTake(' + jsq(sid) + "," + jsq(rid) + ')">💾 保存</button>' + (rec ? '<button class="btn red" onclick="deleteTake(' + jsq(rid) + ')">🗑 删这条</button>' : "") + "</div>");
