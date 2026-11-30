@@ -231,6 +231,197 @@ pre.codev.log{max-height:20vh;color:var(--ink2)}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
   .top-in::after{display:none}
 }
+/* =================================================================
+   第 3b 阶段：小游戏、宠物、星星榜、投影
+   ================================================================= */
+.petstrip{display:flex;align-items:center;gap:12px;cursor:pointer;padding:10px 14px}
+.petstrip .pv{width:64px;height:64px;display:grid;place-items:center;flex:none}.petstrip .sp{flex:1;min-width:0}
+.gamerow{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.gamerow .gno{width:42px;height:42px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:18px;display:grid;place-items:center;flex:none;font-family:var(--mono)}
+.gamerow .sp{flex:1;min-width:0}.gamerow .gtitle{font-weight:800;font-size:16px}.gamerow .gstar{font-weight:800;white-space:nowrap;font-family:var(--mono)}
+@media(max-width:600px){.gamerow{flex-wrap:wrap}.gamerow .gstar{order:3}}
+body.playing{padding-bottom:0}
+body.playing .top,body.playing .nav{display:none!important}
+body.playing .wrap{max-width:none;padding:0}
+.playbar{position:fixed;left:0;right:0;top:0;height:48px;z-index:50;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 10px}
+.playbar .ttl{flex:1;min-width:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.playbar .me{font-weight:800;color:var(--warn);white-space:nowrap;font-family:var(--mono)}
+.playbox{position:fixed;left:0;right:0;top:48px;bottom:0}.playbox .card{margin:16px}
+.playframe{width:100%;height:100%;border:0;display:block;background:#fff}
+/* 老师：开放游戏 */
+.gcls .tgl{display:inline-flex;align-items:center;gap:6px;margin:4px 6px 4px 0;padding:7px 11px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:700;font-size:13.5px;user-select:none}
+.gcls .tgl.on{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.gcls .tgl.nofile{border-style:dashed}
+.gcls .tgl b{font-family:var(--mono)}
+.gcls .tgl .wk{font-size:11px;font-weight:700;color:var(--ink3);background:var(--bg);border-radius:6px;padding:1px 5px;font-family:var(--mono)}
+/* 星星榜 */
+.gpg .spills{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
+.gpg .spill{display:inline-flex;align-items:center;gap:4px;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:700;cursor:pointer;font-size:14px;user-select:none}
+.gpg .spill.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.gpg .spill.on.hot{background:#e11d48;border-color:#e11d48;color:#fff}
+.gpg .spill small{font-weight:600;opacity:.75;margin-left:4px}
+.gpg .ssum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.gpg .ssum div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.gpg .ssum b{display:block;font-size:22px;font-family:var(--mono)}.gpg .ssum span{font-size:12.5px;color:var(--ink3)}
+.gpg .sbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px;box-shadow:var(--shadow)}
+.gpg .sbox h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.gpg .rwbox{border-color:var(--warn);background:var(--warn-soft)}.gpg .seasonbox{border-color:rgba(225,29,72,.45)}
+.gpg .rwline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.gpg .rwline input{width:auto;margin:0}
+.gpg .mini{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--accent-soft);color:var(--accent);font-weight:700;cursor:pointer;font-size:12.5px}
+.gpg .stools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gpg .stools label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:13px;font-weight:600;color:var(--ink2);margin:0}
+.gpg .stools select{padding:5px 8px;margin:0}
+.gpg .rk{display:grid;grid-template-columns:34px minmax(90px,160px) 1fr 100px 150px;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line2);font-size:14px;cursor:pointer}
+.gpg .rk:hover{background:var(--panel2)}.gpg .rk:last-child{border-bottom:0}.gpg .rk.sel{background:var(--warn-soft)}
+.gpg .rk .no{font-weight:800;text-align:center;color:var(--ink3)}.gpg .rk .nm{font-weight:800}
+.gpg .sbar{display:block;height:14px;background:var(--panel2);border:1px solid var(--line2);border-radius:999px;overflow:hidden}.gpg .sbar i{display:block;height:100%;background:linear-gradient(90deg,#fbbf24,#f59e0b);border-radius:999px}
+.gpg .rk .st{font-weight:800;text-align:right;font-family:var(--mono);white-space:nowrap}.gpg .rk .st small{font-weight:600;color:var(--ink3)}.gpg .rk .t{font-size:12px;color:var(--ink3);text-align:right;white-space:nowrap}
+.gpg .gt{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.gpg .gt span{padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);font-size:13px;font-weight:700;cursor:pointer}
+.gpg .gt span.on{background:#f59e0b;border-color:#f59e0b;color:#1f1300}
+@media(max-width:640px){.gpg .rk{grid-template-columns:30px 1fr 90px}.gpg .rk .sbar,.gpg .rk .t{display:none}}
+.gpg table.st{border-collapse:collapse;width:100%;font-size:13.5px}
+.gpg table.st th,.gpg table.st td{border:1px solid var(--line2);padding:6px 8px;text-align:center;white-space:nowrap}
+.gpg table.st th{background:var(--panel2);position:sticky;top:0;z-index:1}
+.gpg table.st td.nm{text-align:left;font-weight:700;position:sticky;left:0;background:var(--panel)}
+.gpg table.st tr.foot td{background:var(--panel2);font-size:12.5px;color:var(--ink2)}
+.gpg table.st tr.none td{background:var(--warn-soft)}
+.gpg td.petc{text-align:left!important;min-width:170px}.gpg .pmini{display:inline-block;vertical-align:middle;width:34px;height:34px}
+.gpg .pinfo2{display:inline-block;vertical-align:middle;font-size:12px;line-height:1.3;margin-left:4px}.gpg .php{font-size:10px;letter-spacing:-1px}.gpg .heal{margin-left:6px;padding:2px 8px;font-size:11.5px}
+.gpg .s0{color:var(--ink3)}.gpg .sfull{background:var(--ok-soft);color:var(--ok);font-weight:800}.gpg .spart{background:var(--warn-soft);font-weight:700}
+.gpg th.off,.gpg th.off a{color:var(--ink3);opacity:.6}
+.gpg .try{font-size:12px;color:var(--accent);text-decoration:none;margin-left:4px}
+.gpg .det{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.gpg .det>div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13.5px}
+.gpg .det>div.full{border-color:var(--ok);background:var(--ok-soft)}.gpg .det>div.none{color:var(--ink3);border-style:dashed}
+.gpg .det b{display:block}.gpg .det .ss{font-size:15px;letter-spacing:1px;color:#f59e0b}
+.gpg .det .mb{height:8px;background:var(--panel2);border-radius:999px;overflow:hidden;margin:5px 0 3px}.gpg .det .mb i{display:block;height:100%;background:#f59e0b}
+.petwall{position:fixed;inset:0;z-index:9000;background:linear-gradient(180deg,#FFF3D6,#FFE7B8);overflow:auto;padding:24px;color:#5a3a10}
+.petwall h2{font-size:34px;color:#5a3a10}.petwall .muted{color:#9a7a50}
+.pwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:12px}
+.pwc{background:#fff;border-radius:18px;padding:10px;text-align:center;box-shadow:0 6px 18px rgba(120,80,20,.12)}.pwc.off{opacity:.6}.pwc b{font-size:20px;display:block}
+/* 星星榜投影：只有大字排行榜 */
+body.proj .top,body.proj .nav,body.proj .noproj{display:none!important}
+body.proj{padding-bottom:0}
+body.proj .wrap{max-width:none!important}
+body.proj .gpg .rk{grid-template-columns:70px minmax(160px,320px) 1fr 220px;font-size:30px;padding:14px 8px;cursor:default}
+body.proj .gpg .rk .t,body.proj .gpg .gt{display:none}body.proj .gpg .sbar{height:26px}body.proj .gpg .rk.sel{background:none}
+body.proj .gpg .rk:nth-child(1) .no{font-size:40px}body.proj .gpg .rk:nth-child(2) .no,body.proj .gpg .rk:nth-child(3) .no{font-size:34px}
+body.proj .gpg h3{font-size:30px}
+/* 上课页 📽 投影 */
+#projector{position:fixed;inset:0;z-index:9500;background:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:40px 40px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px;overflow:auto}
+#projector .pj-x{position:absolute;top:16px;right:16px;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:700;cursor:pointer}
+#projector .pj-pick{position:absolute;top:16px;left:16px;display:flex;gap:6px;flex-wrap:wrap}
+#projector .pj-pick button{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:700;cursor:pointer}
+#projector .pj-pick button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#projector .pj-cls{font-size:min(7vw,64px);font-weight:900}
+#projector .pj-topic{font-size:min(4vw,34px);color:var(--ink2);margin-top:8px}
+#projector .pj-label{margin-top:min(4vh,36px);font-size:min(3vw,24px);color:var(--ink3);font-weight:700}
+#projector .pj-code{font-family:var(--mono);font-size:min(16vw,150px);font-weight:900;letter-spacing:.12em;color:var(--accent);text-shadow:0 0 30px var(--glow);line-height:1.1}
+#projector .pj-url{font-family:var(--mono);font-size:min(5vw,46px);font-weight:800;word-break:break-all;color:var(--accent)}
+#projector .pj-row{display:flex;gap:min(5vw,60px);margin-top:min(5vh,44px);flex-wrap:wrap;justify-content:center}
+#projector .pj-row div{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px 34px;min-width:220px}
+#projector .pj-row b{display:block;font-size:min(9vw,80px);font-family:var(--mono);line-height:1.1}
+#projector .pj-row span{font-size:min(3vw,22px);color:var(--ink3);font-weight:700}
+/* 宠物页（从 Server.py 搬过来，颜色在深色模式调暗一点） */
+.petpg{max-width:880px;margin-left:auto;margin-right:auto}
+.petpg h1{margin-top:0}
+.petpg .adopt{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.petpg .adopt button{background:#fffaf0;border:3px solid #f1e3c8;border-radius:18px;padding:6px 4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;font-weight:800;font-size:15px;color:#5a3a10;transition:transform .15s}
+.petpg .adopt button:hover{transform:translateY(-3px)}
+.petpg .adoptgrp{font-weight:900;color:#9a7a50;margin:14px 0 6px;font-size:14px}
+html.dark .petpg .adoptgrp{color:var(--mut)}
+.petpg .adopt button.on{border-color:#f59e0b;background:#fff3d6;box-shadow:0 0 0 4px rgba(245,158,11,.25)}
+.petpg .adopt svg{width:100%;height:auto;max-width:150px}
+.petpg .namebox{display:flex;gap:8px;align-items:center}
+.petpg .namebox input{flex:1}
+.petpg .room{position:relative;border-radius:20px;overflow:hidden;border:3px solid #e8d3ac;margin-top:6px;user-select:none}
+.petpg .room>svg.bg{display:block;width:100%;height:auto}
+.petpg .petlayer{position:absolute;left:0;right:0;bottom:4%;height:66%;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
+.petpg .petwalk{height:100%;pointer-events:auto;cursor:pointer;animation:pwalk 14s ease-in-out infinite}
+.petpg .petwalk.still{animation:none}
+.petpg .petwalk svg{height:100%;width:auto}
+@keyframes pwalk{0%,100%{transform:translateX(0)}25%{transform:translateX(-28%)}30%{transform:translateX(-28%) scaleX(-1)}55%{transform:translateX(24%) scaleX(-1)}60%{transform:translateX(24%)}}
+.petpg .room.hosp .petlayer{bottom:29%;height:42%}
+.petpg .blanket{position:absolute;inset:0;pointer-events:none}
+.petpg .blanket svg{width:100%;height:100%;display:block}
+.petpg .say{position:absolute;left:50%;top:10%;transform:translateX(-50%);background:#fff;border:3px solid #5a3a10;border-radius:16px;padding:6px 14px;font-weight:900;font-size:18px;color:#5a3a10;white-space:nowrap;animation:spop .25s ease-out}
+@keyframes spop{from{transform:translateX(-50%) scale(.6);opacity:0}}
+.petpg .hearts-fly{position:absolute;left:50%;bottom:40%;font-size:26px;animation:hfly 1.2s ease-out forwards;pointer-events:none}
+@keyframes hfly{to{transform:translate(var(--dx),-120px) scale(1.4);opacity:0}}
+.petpg .pbar{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px;margin-top:12px}
+.petpg .pbar>div{background:#fffaf0;border:2px solid #f1e3c8;border-radius:14px;padding:10px 12px}
+.petpg .pbar small{display:block;color:#9a7a50;font-weight:800;font-size:12px}
+.petpg .pbar b{font-size:20px;color:#5a3a10}
+.petpg .pname{display:flex;align-items:center;gap:6px}
+.petpg .pname button{border:0;background:none;cursor:pointer;font-size:15px}
+.petpg .xpbar{height:10px;border-radius:99px;background:#f1e3c8;overflow:hidden;margin-top:6px}
+.petpg .xpbar i{display:block;height:100%;background:linear-gradient(90deg,#fbbf24,#f59e0b)}
+.petpg .hp{font-size:20px;letter-spacing:1px}
+.petpg .hospban{background:#fff1f2;border:2px solid #fda4af;color:#9f1239;border-radius:14px;padding:12px 14px;margin-top:12px;font-weight:700;line-height:1.6}
+.petpg .weakban{background:#fff7ed;border:2px solid #fdba74;color:#9a3412;border-radius:14px;padding:10px 14px;margin-top:12px;font-weight:700}
+.petpg .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 8px}
+.petpg .tabs button{padding:7px 14px;border-radius:999px;border:2px solid #f1e3c8;background:#fff;font-weight:800;cursor:pointer;color:#5a3a10}
+.petpg .tabs button.on{background:#f59e0b;border-color:#f59e0b;color:#fff}
+.petpg .shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.petpg .item{background:#fff;border:2px solid #f1e3c8;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.petpg .item .ic{font-size:30px}
+.petpg .item b{color:#5a3a10}
+.petpg .item small{color:#9a7a50;font-weight:700}
+.petpg .item button{margin-top:auto;padding:7px 12px;border-radius:10px;border:0;font-weight:800;cursor:pointer;background:#f59e0b;color:#fff;width:100%}
+.petpg .item button.off{background:#e2e8f0;color:#64748b}
+.petpg .item button.wear{background:#16a34a}
+.petpg .item.wearing{border-color:#16a34a;background:#f0fdf4}
+.petpg .log{margin-top:16px;background:#fffaf0;border:2px solid #f1e3c8;border-radius:14px;padding:8px 12px;max-height:220px;overflow:auto}
+.petpg .log div{padding:5px 0;border-bottom:1px dashed #f1e3c8;font-size:14px}
+.petpg .log div:last-child{border:0}
+.petpg .log small{color:#9a7a50;margin-right:8px;font-family:Consolas,monospace}
+.petpg .rules{margin-top:14px;background:#eef6ff;border:2px solid #c7dcf5;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.8}
+.petpg .roombar{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.petpg .roombar button{padding:9px 16px;border-radius:12px;border:0;background:#f59e0b;color:#fff;font-weight:900;cursor:pointer;font-size:15px}
+.petpg .roombar small{color:#9a7a50;font-weight:700}
+.petpg .room.editing{border-color:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.25)}
+.petpg .room.editing .petlayer{display:none}
+.petpg .room.editing svg.bg{touch-action:none}
+.petpg .room.editing .rmi{cursor:grab}
+.petpg .room.editing .rmi:hover{filter:brightness(1.06)}
+.petpg .room.editing .rmi.sel{filter:drop-shadow(0 0 3px #f59e0b) drop-shadow(0 0 7px #f59e0b)}
+.petpg .editbar{margin-top:10px;background:#fffaf0;border:2px solid #f1e3c8;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.petpg .eb-tip{font-size:14px;color:#5a3a10;line-height:1.6}
+.petpg .eb-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.petpg .eb-name{font-weight:900;color:#5a3a10;margin-right:4px}
+.petpg .eb-row button{padding:8px 12px;border-radius:10px;border:2px solid #f1e3c8;background:#fff;font-weight:800;cursor:pointer;color:#5a3a10;font-size:15px;min-width:44px}
+.petpg .eb-row button.eb-done{background:#16a34a;border-color:#16a34a;color:#fff}
+.petpg .tabs.roomtabs{margin-top:0}
+.petpg .tabs .tlab{font-weight:900;color:#9a7a50;align-self:center;margin-right:2px;font-size:14px}
+.petpg .rm-sway{animation:rmsway 4s ease-in-out infinite;transform-box:fill-box;transform-origin:center bottom}
+@keyframes rmsway{50%{transform:rotate(3deg)}}
+.petpg .rm-swim{animation:rmswim 8s linear infinite;transform-box:fill-box;transform-origin:center}
+.petpg .rm-swim2{animation-duration:11s;animation-delay:-4s}
+@keyframes rmswim{0%{transform:translateX(0) scaleX(1)}45%{transform:translateX(60px) scaleX(1)}50%{transform:translateX(60px) scaleX(-1)}95%{transform:translateX(0) scaleX(-1)}100%{transform:translateX(0) scaleX(1)}}
+.petpg .rm-bub{animation:rmbub 3s ease-in infinite}
+@keyframes rmbub{from{transform:translateY(0);opacity:.9}to{transform:translateY(-50px);opacity:0}}
+.petpg .rm-blink{animation:rmblink 1.6s steps(1) infinite}
+@keyframes rmblink{50%{opacity:.25}}
+.petpg .rm-flame{animation:rmfl .2s steps(2) infinite}
+@keyframes rmfl{50%{opacity:.6}}
+.petpg .rm-head{animation:rmhead 3s ease-in-out infinite}
+@keyframes rmhead{0%,100%{transform:translateX(-28px)}50%{transform:translateX(28px)}}
+.petpg .rm-neon{animation:rmneon 5s steps(1) infinite}
+@keyframes rmneon{0%,90%,94%,100%{opacity:1}92%{opacity:.35}}
+@media (max-width:640px){.petpg .adopt{grid-template-columns:repeat(2,1fr)}
+.petpg .pbar{grid-template-columns:1fr}}
+html.dark .petpg .adopt button,html.dark .petpg .pbar>div,html.dark .petpg .item,html.dark .petpg .log,html.dark .petpg .tabs button,html.dark .petpg .editbar,html.dark .petpg .eb-row button{background:var(--panel2);border-color:var(--line);color:var(--ink)}
+html.dark .petpg .adopt button.on{background:rgba(245,158,11,.18);border-color:#f59e0b}
+html.dark .petpg .tabs button.on{background:#f59e0b;border-color:#f59e0b;color:#1f1300}
+html.dark .petpg .pbar small,html.dark .petpg .item small,html.dark .petpg .log small,html.dark .petpg .tlab,html.dark .petpg .roombar small{color:var(--ink3)}
+html.dark .petpg .pbar b,html.dark .petpg .item b,html.dark .petpg .eb-tip,html.dark .petpg .eb-name{color:var(--ink)}
+html.dark .petpg .rules{background:rgba(96,165,250,.08);border-color:var(--line);color:var(--ink2)}
+html.dark .petpg .hospban{background:var(--bad-soft);border-color:var(--bad);color:var(--ink)}
+html.dark .petpg .weakban{background:var(--warn-soft);border-color:var(--warn);color:var(--ink)}
+html.dark .petpg .item.wearing{background:var(--ok-soft);border-color:var(--ok)}
+html.dark .petpg .xpbar{background:var(--line)}
+.petpg .item button.off{cursor:default}
+
 </style>
 </head>
 <body>
@@ -241,6 +432,8 @@ pre.codev.log{max-height:20vh;color:var(--ink2)}
 
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="pet.js"></script>
+<script src="games.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -363,7 +556,10 @@ function openSheet(html, onClose) {
   back.className = "back";
   back.innerHTML = '<div class="sheet" role="dialog"><button class="x" type="button" aria-label="关掉">✕</button>' + html + "</div>";
   function close() { back.remove(); document.removeEventListener("keydown", esck, true); if (onClose) onClose(); }
-  function esck(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
+  function esck(e) {
+    if (!back.isConnected) { document.removeEventListener("keydown", esck, true); return; }   // 被 ask() 直接移除的：不要再吃掉 Esc
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
+  }
   back.addEventListener("click", function (e) { if (e.target === back) close(); });
   back.querySelector(".x").addEventListener("click", close);
   document.addEventListener("keydown", esck, true);
@@ -442,7 +638,8 @@ function weekOptions(level, selected, withGeneral) {
   });
   return h;
 }
-async function loadCourse() {
+async function loadCourse() { return loadCourseFromCloud(); }
+async function loadCourseOld() {
   try {
     var r = await fetch("course.json", { cache: "no-cache" });
     if (!r.ok) throw new Error(r.status);
@@ -509,8 +706,8 @@ function paintTop() {
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "上课"], ["code", "📥", "Code"], ["tracker", "📊", "追踪表"], ["takehome", "📦", "带回家"], ["files", "⋯", "更多"]];
-function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")]]; return [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["files", "📥", tx("nav_files")], ["take", "📦", t2("nav_take")]]; }
-function navActive() { var p = (location.hash.split("/")[2] || ""); return (p === "settings" || p === "files" || p === "precheck") ? "files" : p; }
+function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")], ["games", "🎮", gx("games")], ["pet", "🐾", gx("pet")]]; return [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["files", "📥", tx("nav_files")], ["take", "📦", t2("nav_take")], ["games", "🎮", gx("games")], ["pet", "🐾", gx("pet")]]; }
+function navActive() { var p = (location.hash.split("/")[2] || ""); return ["settings", "files", "precheck", "games", "stars", "play"].indexOf(p) >= 0 ? "files" : p; }
 function navDots() {
   if (!T) return {};
   var live = {}; T.classes.forEach(function (c) { if (inClassToday(c)) live[c.id + "|" + c.week + "|" + c.date] = 1; });
@@ -518,7 +715,7 @@ function navDots() {
   return { classes: T.classes.some(needWeek) || waitingHelp().length > 0, code: todo };
 }
 function moreSeg(active) {
-  return '<div class="seg" style="margin-top:8px"><button class="' + (active === "files" ? "on" : "") + '" onclick="go(\'#/t/files\')">📤 发文件</button><button class="' + (active === "precheck" ? "on" : "") + '" onclick="go(\'#/t/precheck\')">✅ 开班前检查</button><button class="' + (active === "settings" ? "on" : "") + '" onclick="go(\'#/t/settings\')">⚙️ 设定</button></div>';
+  return '<div class="seg" style="margin-top:8px"><button class="' + (active === "files" ? "on" : "") + '" onclick="go(\'#/t/files\')">📤 发文件</button><button class="' + (active === "games" ? "on" : "") + '" onclick="go(\'#/t/games\')">🎮 小游戏</button><button class="' + (active === "stars" ? "on" : "") + '" onclick="go(\'#/t/stars\')">⭐ 星星榜</button><button class="' + (active === "precheck" ? "on" : "") + '" onclick="go(\'#/t/precheck\')">✅ 开班前检查</button><button class="' + (active === "settings" ? "on" : "") + '" onclick="go(\'#/t/settings\')">⚙️ 设定</button></div>';
 }
 function paintNav(prefix, items, active, dots) {
   var nav = $("nav");
@@ -536,6 +733,9 @@ function go(hash) { if (location.hash !== hash) location.hash = hash; else route
 window.addEventListener("hashchange", function () { closeSheets(); route(); });
 
 function route() {
+  document.body.classList.remove("playing", "proj");
+  PLAY = null;
+  if ($("projector") && !(ME && ME.role === "teacher")) closeProjector();
   paintTop();
   var h = location.hash.replace(/^#\/?/, "");
   var parts = h.split("/");
@@ -551,9 +751,9 @@ function route() {
   }
   if (role === "student" || role === "demo") {
     var sp = parts[0] === "s" ? parts[1] : "";
-    if (role === "demo" && sp !== "submit" && sp !== "files") sp = "";
+    if (role === "demo" && ["submit", "files", "games", "pet", "play"].indexOf(sp) < 0) sp = "";
     if (!sp || !STUDENT_PAGES[sp]) { go("#/s/submit"); return; }
-    paintNav("s", studentNav(), sp);
+    paintNav("s", studentNav(), sp === "play" ? "games" : sp);
     STUDENT_PAGES[sp]();
     return;
   }
@@ -668,6 +868,7 @@ async function boot() {
   var w = await sb.rpc("whoami");
   if (w.error) { ME = null; toast(friendlyDbError(w.error), true); route(); return; }
   ME = w.data;
+  if (ME.role === "student" || ME.role === "demo" || ME.role === "teacher") await Promise.all([loadCourseFromCloud(), loadPetItems()]);
   if (ME.role === "student" || ME.role === "demo") {
     if (idleTooLong()) { await logout(tx("idle_out")); return; }
     markActive(true);
@@ -772,7 +973,7 @@ function pageClasses() {
   var archived = list.filter(function (c) { return c.archived; });
   var first = active[0]; var firstRank = first ? classRank(first)[0] : 9;
   var ip = infoPair("一个班就是一个固定时段的一群学生。每次上课：点开那个班 → 选「今天第几周」→ 按 <b>▶ 开始上课</b>。下课按 <b>■ 下课</b>。几个班可以同时上课。<br>普通班的学生用「名字 + PIN」登入，<b>不用打班级 Code</b>。<br>最上面那张是「现在这班」（照上次上课的星期几、时间推算）。");
-  var h = '<div class="row" style="margin-top:6px"><h1>🏫 我的班</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="refreshTeacher()">↻ 刷新</button></div>' + ip.box;
+  var h = '<div class="row" style="margin-top:6px"><h1>🏫 我的班</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="openProjector()" title="大字给学生看：班名、网址、交了几个人（不会露出 PIN）">📽 投影</button><button class="btn ghost sm" onclick="go(\'#/t/stars\')">⭐ 星星榜</button><button class="btn ghost sm" onclick="refreshTeacher()">↻ 刷新</button></div>' + ip.box;
   h += helpCardHTML();
   if (!active.length) h += '<div class="card"><div class="empty">还没有班 → 在下面「开一个新班」填班名。</div></div>';
   h += '<div class="grid" style="margin-top:8px">';
@@ -814,9 +1015,11 @@ function liveTiles(c) {
     + '<div class="bar" style="margin-top:10px"><i style="width:' + pct + '%"></i></div>'
     + (ss.missing.length && ss.missing.length <= 8 ? '<div class="muted" style="margin-top:6px">还没交：' + ss.missing.map(esc).join("、") + "</div>" : "");
 }
+function onLivePage() { return /^#\/[st]\/(play|stars)\b/.test(location.hash) || !!$("projector"); }
 async function refreshTeacher(quiet) {
   await loadTeacher();
   if (!quiet) toast("✅ 刷新好了");
+  if (quiet && onLivePage()) return;
   route();
 }
 async function createClass() {
@@ -1357,7 +1560,8 @@ async function pageSettings() {
   if (pushOk) { try { var reg = await navigator.serviceWorker.ready; pushOn = !!(await reg.pushManager.getSubscription()); } catch (e) {} }
   var ipB = infoPair("资料一有改动，最多 1 分钟就自动备份到 Google Drive 的「自动工程实作课_云端备份」文件夹：<br>· <b>latest.json</b>：永远是最新的一份（不含学生交的 Code 本身，比较小）<br>· <b>daily_日期.json</b>：每天一份<b>完整</b>的（有 Code），晚上 10 点后再更新一次，留 60 天<br>网页关着也会备份（是 Supabase 自己每分钟检查）。老师的文件本身不备份（原档在你那边）。");
   var ipP = infoPair("6 天没有登入老师页，就推播提醒你（早上 9 点到晚上 9 点，一天最多一次），免得 Supabase 闲置 7 天被暂停。<br>另外 GitHub 每 3 天也会自动碰一下 Supabase。<br><b>iPhone</b>：要先用 Safari「分享 → 加到主画面」，从主画面打开这个 app，才开得了推播。");
-  var ipC = infoPair("课程表（每周主题、挑战）来自 repo 里的 <b>course.json</b>，跟 Server.py 的 Course/course.json 是同一份。要更新就把新的 course.json 上传到 GitHub 覆盖。");
+  var ipC = infoPair("课程表（每周主题、挑战、小游戏第几周开）来自 <b>course.json</b>，跟 Server.py 的 Course/course.json 是同一份。<br>放在 Supabase 的私人空间，只有登入的人拿得到。要更新就在这里再上传一次（覆盖）。");
+  var repoCourse = await repoCourseStillThere();
   var weeksListed = COURSE ? LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · ") : "";
   var h = moreSeg("settings") + '<div class="row" style="margin-top:6px"><h1>⚙️ 设定</h1></div>'
     + '<div class="card' + (st.connected ? "" : " glow") + '"><h2>💾 Google Drive 备份 ' + ipB.btn + "</h2>" + ipB.box
@@ -1373,7 +1577,10 @@ async function pageSettings() {
         : '<div class="acts"><button class="btn" onclick="pushOnFn()">🔔 这台装置开推播</button></div>'))
     + "</div>"
     + '<div class="card"><h2>📘 课程资料 ' + ipC.btn + "</h2>" + ipC.box
-    + (COURSE ? '<div class="okbox">✅ course.json 读到了</div><div class="muted" style="margin-top:6px">' + esc(weeksListed) + "</div>" : '<div class="err">读不到 course.json → 把 Server.py 旁边 Course 文件夹里的 course.json 上传到 GitHub repo 的最外层。</div>')
+    + (COURSE_SRC === "cloud" ? '<div class="okbox">✅ course.json 在 Supabase 私人空间</div><div class="muted" style="margin-top:6px">' + esc(weeksListed) + "</div>"
+      : (COURSE ? '<div class="err">⚠ 现在用的是 GitHub repo 里的 course.json（公开的）。在下面上传一次，再去 GitHub 把 course.json 删掉。</div>' : '<div class="err">还没有 course.json → 在下面选 Server.py 旁边 Course 文件夹里的 course.json 上传。</div>'))
+    + (repoCourse && COURSE_SRC === "cloud" ? '<div class="err" style="margin-top:8px">⚠ GitHub repo 里还有一份 course.json，谁都下载得到 → 去 GitHub 把它删掉。</div>' : "")
+    + '<input type="file" id="courseUp" accept=".json,application/json" style="margin-top:10px"><button class="btn ghost" style="margin-top:8px" onclick="uploadCourse()">📤 上传 course.json</button>'
     + "</div>"
     + '<div class="card"><h2>👤 老师账号</h2><div class="sub">' + esc(sess && sess.user ? sess.user.email : "") + '</div><div class="acts"><button class="btn red" onclick="teacherLogout()">退出登入</button></div>'
     + '<div class="muted" style="margin-top:12px">版本：' + esc(CFG.VERSION || "") + "</div></div>";
@@ -2339,6 +2546,8 @@ function demoClassSheetHTML(c) {
     + '<div class="file" style="margin-top:10px"><span class="fi">📥</span><div class="sp"><div class="fn">发给这个体验班的文件：' + (T.files || []).filter(function (f) { return f.class_id === c.id; }).length + ' 个</div><div class="muted">学生进来后在「📥 文件」下载</div></div><button class="btn ghost sm" onclick="UI.filesTarget=\'class:' + esc(c.id) + '\';UI.filesWeek=\'\';go(\'#/t/files\')">📤 发文件</button></div>'
     + '<label>这次做几样东西（一行一样，最多 10 样）</label><textarea id="dTasks" style="min-height:110px">' + esc((c.demo_tasks && c.demo_tasks.length ? c.demo_tasks : names).join("\n")) + "</textarea>"
     + '<button class="btn ghost sm" style="margin-top:8px" onclick="saveDemoTasks(' + jsq(c.id) + ')">💾 保存任务</button>'
+    + '<div class="file" style="margin-top:10px"><span class="fi">🐾</span><div class="sp"><div class="fn">有人报名了？</div><div class="muted">把他在体验班养的宠物、拿的星星搬给名单上的正式学生（清空前做）</div></div><button class="btn ghost sm" onclick="openDemoTransfer(' + jsq(c.id) + ')">🚚 搬宠物</button></div>'
+    + '<div class="row" style="margin-top:8px;gap:8px"><button class="btn ghost sm" onclick="openProjector(' + jsq(c.id) + ')">📽 投影 Code</button><button class="btn ghost sm" onclick="closeSheets();go(\'#/t/games\')">🎮 开放的游戏：' + (c.games || []).length + ' 个</button></div>'
     + '<div class="acts" style="margin-top:14px"><button class="btn red" onclick="clearDemo(' + jsq(c.id) + ')">🧹 清空这个体验班（' + allSubs.length + " 份 Code）</button></div>"
     + '<div class="muted" style="margin-top:6px">清空前会先把全部 Code 打包成 zip 下载到你电脑，下载好了才删。清空后学生要重新打名字。</div>';
 }
@@ -2352,7 +2561,7 @@ async function saveDemoTasks(cid) {
 }
 async function clearDemo(cid) {
   var c = findClass(cid), items = (T.subs || []).filter(function (s) { return s.class_id === cid && !s.student_id; });
-  if (!await askClear(["要清空体验班「" + c.name + "」：", "· " + items.length + " 份 Code、举手纪录、进来过的名字", "", "会先下载一个 zip（全部 Code + 名单.csv），下载好了才删。"])) return;
+  if (!await askClear(["要清空体验班「" + c.name + "」：", "· " + items.length + " 份 Code、举手纪录、进来过的名字", "· 宠物、小游戏星星也一起清掉（要留给报名的学生，先按「🚚 搬宠物」）", "", "会先下载一个 zip（全部 Code + 名单.csv），下载好了才删。"])) return;
   if (items.length) {
     try {
       await loadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
@@ -2374,7 +2583,7 @@ async function clearDemo(cid) {
   var r = await sb.rpc("demo_clear", { p_class: cid });
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   closeSheets(); await refreshTeacher(true);
-  alertBox("✅ 清空了：" + r.data.count + " 份 Code（" + r.data.people + " 位）" + (items.length ? "\nzip 已经下载到你电脑。" : ""));
+  alertBox("✅ 清空了：" + r.data.count + " 份 Code（" + r.data.people + " 位）" + (r.data.pets ? "、" + r.data.pets + " 只宠物" : "") + (items.length ? "\nzip 已经下载到你电脑。" : ""));
 }
 function csvCell(v) { v = String(v == null ? "" : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 
@@ -2566,8 +2775,16 @@ async function pagePrecheck() {
   var noPhone = T.students.filter(function (s) { return !waNumber(s.phone); });
   if (noPhone.length) add("warn", noPhone.length + " 位学生没有家长电话", noPhone.slice(0, 12).map(function (s) { return s.name; }).join("、") + (noPhone.length > 12 ? "…" : "") + "。WhatsApp 家长要用。");
   add(T.files.length ? "ok" : "warn", T.files.length ? "发给学生的文件：" + T.files.length + " 个" : "还没发文件", T.files.length ? "学生登入后在「文件」看得到。" : "第一堂要用的范例可以先发好。");
-  if (COURSE) add("ok", "课程表 course.json 读到了", LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · "));
-  else add("fail", "读不到 course.json", "把 Server.py 旁边 Course 文件夹里的 course.json 上传到 GitHub repo 最外层。");
+  if (COURSE_SRC === "cloud") add("ok", "课程表 course.json 在私人空间", LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · "));
+  else if (COURSE) add("warn", "course.json 还在公开的 GitHub repo", "去「⚙️ 设定」上传 course.json，再去 GitHub 把 repo 里的 course.json 删掉。");
+  else add("fail", "读不到 course.json", "去「⚙️ 设定」上传 Server.py 旁边 Course 文件夹里的 course.json。");
+  if (COURSE_SRC === "cloud" && await repoCourseStillThere()) add("warn", "GitHub repo 里还有 course.json", "谁都下载得到 → 去 GitHub 删掉它（私人空间那份已经在用了）。");
+  try {
+    await loadGamesCatalog(true);
+    var gMiss = GZ.games.filter(function (g) { return !gameReady(g); });
+    add(gMiss.length ? "warn" : "ok", "语法小游戏：" + (GZ.games.length - gMiss.length) + " / " + GZ.games.length + " 个有档案", gMiss.length ? "还没上传：" + gMiss.map(function (g) { return g.no + ". " + g.title; }).join("、") + "。去「🎮 小游戏」上传。" : "学生只看得到自己班开放的游戏。");
+    real.forEach(function (c) { if (!c.archived && !(c.games || []).length) add("warn", "「" + c.name + "」还没开放小游戏", "去「🎮 小游戏」按那个班要开的游戏。"); });
+  } catch (e) { add("fail", "读不到游戏清单", friendlyDbError(e) + "（是不是还没跑 setup3b.sql？）"); }
   if (!st.connected) add("fail", "Google Drive 备份还没连接", "去「⚙️ 设定」按「连接 Google Drive」。");
   else if (st.last_error) add("fail", "上次备份失败", st.last_error);
   else add(st.last_at ? "ok" : "warn", "备份：" + (st.last_at ? "最后一次 " + fmtTime(st.last_at) : "还没备份过"), "有改动 1 分钟内备份到 Google Drive" + (st.email ? "（" + st.email + "）" : "") + "。");
@@ -2577,7 +2794,7 @@ async function pagePrecheck() {
   demos.forEach(function (c) { var n = (T.subs || []).filter(function (s) { return s.class_id === c.id; }).length; if (n) add("warn", "体验班「" + c.name + "」还有 " + n + " 份旧的 Code", "下一次体验课前，点开那个班按「🧹 清空」（会先下载 zip）。"); });
   var lines = ["学生网址：" + APP_URL, "学生：名字 + 6 位 PIN 登入"];
   demos.forEach(function (c) {
-    lines.push("体验班「" + c.name + "」：按 🎪 体验班，打 Code " + c.code + " + 名字（下载文件、交 Code）");
+    lines.push("体验班「" + c.name + "」：按 🎪 体验班，打 Code " + c.code + " + 名字（下载文件、交 Code、玩小游戏）");
     if (!(T.files || []).some(function (f) { return f.class_id === c.id; })) add("warn", "体验班「" + c.name + "」还没有文件", "体验班学生进来最需要的就是你的文件。去「📤 发文件」选「🎪 " + c.name + "」发给他们。");
   });
   window._addrText = lines.join("\n");
@@ -2590,7 +2807,7 @@ async function pagePrecheck() {
     }).join("") + "</div>";
 }
 
-var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck };
+var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck, games: pageGames, stars: pageStars, play: teacherPlay };
 
 /* =================================================================
    学生页
@@ -2642,7 +2859,7 @@ function stuFiles() {
   });
   $("app").innerHTML = h;
 }
-var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, files: stuFiles, take: stuTake };
+var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, files: stuFiles, take: stuTake, games: stuGames, pet: stuPet, play: playPage };
 
 /* =================================================================
    启动
@@ -2652,10 +2869,10 @@ document.documentElement.lang = LANG === "en" ? "en" : "zh";
 sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT" && ME) { ME = null; route(); } });
 document.addEventListener("visibilitychange", function () {
   if (document.visibilityState !== "visible" || !ME) return;
-  if (ME.role === "student" || ME.role === "demo") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); refreshMe().then(loadStudent).then(route); }
+  if (ME.role === "student" || ME.role === "demo") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); refreshMe().then(loadStudent).then(function () { if (!onLivePage() && !/^#\/s\/pet/.test(location.hash)) route(); }); }
   if (ME.role === "teacher" && T && Date.now() - (T.loadedAt || 0) > 5 * 60 * 1000 && !document.querySelector("#modals .back")) { sb.rpc("teacher_ping"); refreshTeacher(true); }
 });
-(async function () { paintTop(); await loadCourse(); await boot(); })();
+(async function () { paintTop(); CURR = buildCurriculum({}); await boot(); })();
 </script>
 </body>
 </html>
