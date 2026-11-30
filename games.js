@@ -959,7 +959,8 @@ function drawProjector() {
   if (inClassToday(n)) {
     var ss = sessionStats(n);
     h += '<div class="pj-row"><div><b>' + (ss.total ? ss.submitted + " / " + ss.total : ss.submitted) + "</b><span>已经交 Code</span></div>"
-      + "<div><b>" + waitingHelp(n.id).length + "</b><span>🙋 在排队等老师</span></div></div>";
+      + "<div><b>" + waitingHelp(n.id).length + "</b><span>🙋 在排队等老师</span></div>"
+      + ((T.quizOpen || {})[n.id] ? "<div><b>" + T.quizOpen[n.id].done + (ss.total ? " / " + ss.total : "") + "</b><span>📝 当堂问答已作答</span></div>" : "") + "</div>";
   } else h += '<div class="pj-topic">老师还没按「开始上课」</div>';
   el.innerHTML = h;
 }
