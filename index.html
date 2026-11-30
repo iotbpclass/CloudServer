@@ -1854,7 +1854,7 @@ function thRecords(c, sid, year, sem) {
 }
 function pageTakehome() {
   var app = $("app"), c = thClass();
-  var ip = infoPair("学生在「📦 带回家」自己登记（一年制的 Level 只能选「先不决定」）。到成品化周，按 <b>🛠 开放成品化挑选</b>，学生就能从「先不决定」里挑一件。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：同一期最早决定带回家的前 N 件免费，之后的自费（规则来自 course.json）。");
+  var ip = infoPair("一年制的 Level（L1、L2）平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>这一期之前所有周</b>的作品里挑。学期制的 Level 学生可以当场选「现在带回家」。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：同一期最早决定带回家的前 N 件免费，之后的自费（规则来自 course.json）。");
   var h = '<div class="row" style="margin-top:6px"><h1>📦 作品带回家</h1>' + ip.btn + "</div>" + ip.box;
   var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
   h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
@@ -1871,7 +1871,7 @@ function pageTakehome() {
     var recs = thRecords(c, s.id, year, sem), nf = recs.filter(function (r) { return r.fee === "免费"; }).length;
     if (nf < free) freeLeft.push(s.name + (free > 1 ? "（剩 " + (free - nf) + "）" : ""));
     recs.forEach(function (r) { if (r.fee === "自费" && !r.paid) unpaid.push(s.name + " " + r.week); });
-    if (c.finishing && !recs.some(function (r) { return r.choice === "picked"; }) && recs.some(function (r) { return r.choice === "later"; })) noPick.push(s.name);
+    if (c.finishing && !recs.some(function (r) { return r.choice === "picked"; })) noPick.push(s.name);
   });
   h += '<div class="muted" style="margin-top:10px">🎁 免费名额还没用完：' + (freeLeft.length ? esc(freeLeft.join("、")) : "（都用了）") + "</div>"
     + (unpaid.length ? '<div class="pill bad" style="margin-top:6px;white-space:normal">💰 自费还没付：' + esc(unpaid.join("、")) + "</div>" : "")
@@ -2005,7 +2005,7 @@ async function loadStudentP2() {
 }
 var TX2 = {
   zh: { nav_submit: "交 Code", nav_take: "带回家", submit_h: "把 Code 交给老师", st_in: "✅ 在上课 · 交了算出席", st_home: "🏠 现在不是上课时间：交了算「在家交」，不算出席，老师一样会检查。",
-    st_noclass: "你还没有分到班，请老师在追踪表帮你选班。", st_arch: "这个班已经结束（归档），现在交不了。", today: "这周交了", none_yet: "还没交",
+    st_noclass: "你还没有分到班，请老师在追踪表帮你选班。", st_arch: "这个班已经结束（归档），现在交不了。", today: "这周交了：", none_yet: "这周还没交 Code",
     pt_title: "👥 跟同学共用一台电脑？", pt_hint: "一起做的同学在这里点一下，交一次就全部人都算（最多再选 3 位）。自己用一台电脑的，不用理。", pt_none: "班上没有其他同学。", pt_max: "最多再选 3 位同学。",
     task: "这次交的是哪个任务？", task_hint: "基础做完交一次，挑战做完再交一次，分开交。交了以后老师检查过，才算完成。", t_base: "基础", t_c1: "挑战 1", t_c2: "挑战 2",
     board: "板子", problem: "遇到什么问题？（一句话，可以不填）", problem_ph: "例如：LED 不亮", code: "你的代码", code_ph: "把你的 code 全部贴在这里…", log: "串口 Log（可选）", log_ph: "有报错的话，把报错贴在这里…",
@@ -2015,14 +2015,14 @@ var TX2 = {
     checked: "检查过", waiting: "等检查", at_home: "在家",
     take_h: "📦 作品带回家", take_sub: "每做完一个作品，先决定要不要带回家。", free_left: "🎁 {P}还有 {N} 件免费名额。选你最想带回家的。", used_on: "已经用在：",
     free_used: "{P}的免费名额都用完了：", free_used2: "再带回家的作品要自费（先问过爸妈和老师）。", P_year: "今年", P_sem: "这学期",
-    when_year: "3、7、11 月的成品化周", when_sem: "学期末「成品化周」", no_now: "这个 Level 作品做完不当场带回家：先拍照、存程序、拆掉，{W}再挑。",
+    when_year: "成品化周（老师会通知）", when_sem: "学期末「成品化周」", no_now: "这个 Level 作品做完不当场带回家：先拍照、存程序、拆掉。到{W}，可以从之前所有的作品里挑带回家，平常什么都不用按。",
     this_week: "这周的作品", not_open: "老师还没开始上课，上课时才能选。", now_t: "🏠 现在带回家", now_d: "今天就装壳带回去。会用掉{P}的一个免费名额。", now_paid: "{P}的免费名额用完了，这件要自费。",
-    later_t: "📷 先不决定", later_d: "拍照、存程序，然后拆掉。{W}可以挑一件带回家。", chosen: "你选了：", change_later: "先不决定（还可以改成现在带回家）", change_later_y: "先不决定（{W}再挑）",
-    decided: "已经决定带回家。要改的话问老师。", finishing: "🛠 成品化周：从{P}「先不决定」的作品里挑一件带回家", pick: "挑这件", no_later: "{P}没有「先不决定」的作品。",
+    later_t: "📷 先不决定", later_d: "不带回家的话什么都不用按：拍照、存程序，然后拆掉。{W}可以从之前的作品里挑。", chosen: "你选了：", change_later: "先不决定（还可以改成现在带回家）", change_later_y: "先不决定（{W}再挑）",
+    decided: "已经决定带回家。要改的话问老师。", finishing: "🛠 成品化周：从{P}之前的作品里挑带回家", pick: "挑这件", no_later: "{P}没有可以挑的作品了。",
     list: "{P}的作品", none: "{P}还没有记录。", free: "免费", paid: "自费", unpaid: "未付", paid_ok: "已付", c_now: "现在带回家", c_later: "先不决定", c_picked: "成品化周挑走",
     confirm_paid: "{P}的免费名额已经用完了，这件要自费。确定吗？（先问过爸妈和老师）" },
   en: { nav_submit: "Submit", nav_take: "Take Home", submit_h: "Send your code to teacher", st_in: "✅ In class · counts as attendance", st_home: "🏠 Not class time now: this counts as \"submitted at home\" (no attendance). Teacher will still check it.",
-    st_noclass: "You are not in a class yet. Please ask your teacher.", st_arch: "This class has ended (archived). You can't submit now.", today: "This week", none_yet: "Nothing yet",
+    st_noclass: "You are not in a class yet. Please ask your teacher.", st_arch: "This class has ended (archived). You can't submit now.", today: "This week:", none_yet: "No code submitted this week yet",
     pt_title: "👥 Sharing a computer?", pt_hint: "Tap the classmates working with you. One submission counts for everyone (up to 3 more). Skip this if you have your own computer.", pt_none: "No other classmates in this class.", pt_max: "You can pick up to 3 classmates.",
     task: "Which task is this?", task_hint: "Submit Basic first, then each challenge separately. It counts as done after teacher checks it.", t_base: "Basic", t_c1: "Challenge 1", t_c2: "Challenge 2",
     board: "Board", problem: "What's the problem? (one sentence, optional)", problem_ph: "e.g. LED not lighting", code: "Your code", code_ph: "Paste all your code here…", log: "Serial log (optional)", log_ph: "Paste any error messages here…",
@@ -2032,10 +2032,10 @@ var TX2 = {
     checked: "checked", waiting: "waiting", at_home: "home",
     take_h: "📦 Take your project home", take_sub: "After each project, decide whether to take it home.", free_left: "🎁 {N} free take-home(s) left {P}. Choose the ones you want most.", used_on: "Used on: ",
     free_used: "All free take-homes {P} are used: ", free_used2: "More projects cost extra (ask your parents and teacher first).", P_year: "this year", P_sem: "this semester",
-    when_year: "the March / July / November finishing week", when_sem: "the end-of-semester finishing week", no_now: "At this level projects don't go home right away: take photos, save the code, then pick at {W}.",
+    when_year: "finishing week (teacher will tell you)", when_sem: "the end-of-semester finishing week", no_now: "At this level projects don't go home right away: take photos, save the code, take it apart. At {W} you can pick from all your earlier projects — nothing to press until then.",
     this_week: "This week's project", not_open: "Class hasn't started. You can choose during class.", now_t: "🏠 Take home now", now_d: "Put it in a box and take it home today. Uses one free take-home {P}.", now_paid: "No free take-homes left {P} — this one costs extra.",
-    later_t: "📷 Decide later", later_d: "Take photos, save the code, then take it apart. You can pick one at {W}.", chosen: "You chose: ", change_later: "Decide later (you can still change to take home now)", change_later_y: "Decide later (pick at {W})",
-    decided: "Already taken home. Ask teacher to change.", finishing: "🛠 Finishing week: pick one \"decide later\" project to take home", pick: "Pick this", no_later: "No \"decide later\" projects {P}.",
+    later_t: "📷 Decide later", later_d: "Not taking it home? No need to press anything: take photos, save the code, take it apart. You can pick from earlier projects at {W}.", chosen: "You chose: ", change_later: "Decide later (you can still change to take home now)", change_later_y: "Decide later (pick at {W})",
+    decided: "Already taken home. Ask teacher to change.", finishing: "🛠 Finishing week: pick from your earlier projects {P}", pick: "Pick this", no_later: "No more projects to pick {P}.",
     list: "Projects {P}", none: "No records yet.", free: "Free", paid: "Extra cost", unpaid: "unpaid", paid_ok: "paid", c_now: "Take home now", c_later: "Decide later", c_picked: "Picked at finishing week",
     confirm_paid: "Your free take-homes {P} are used, so this one costs extra. Continue? (ask your parents and teacher first)" }
 };
@@ -2053,7 +2053,7 @@ async function stuSubmit() {
   if (ME.archived) { app.innerHTML = h + '<div class="card"><div class="err">' + esc(t2("st_arch")) + "</div></div>"; return; }
   h += '<div class="card ' + (ME.in_class ? "glow" : "") + '"><div class="' + (ME.in_class ? "okbox" : "infotext show") + '" style="margin:0">' + esc(ME.in_class ? t2("st_in") : t2("st_home")) + "</div>"
     + '<div class="row" style="margin-top:10px"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(ME.class_week) + "</span> " + esc(topicOf(ME.level, ME.class_week)) + "</div>"
-    + '<div class="row" style="margin-top:8px;gap:6px"><span class="muted">' + esc(t2("today")) + "：</span>" + (STU.week.length ? STU.week.map(function (s) { return '<span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(taskLabelS(s.task)) + (s.home ? " 🏠" : "") + "</span>"; }).join("") : '<span class="muted">' + esc(t2("none_yet")) + "</span>") + "</div></div>";
+    + '<div class="row" style="margin-top:8px;gap:6px">' + (STU.week.length ? '<span class="muted">' + esc(t2("today")) + "</span>" + STU.week.map(function (s) { return '<span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(taskLabelS(s.task)) + (s.home ? " 🏠" : "") + "</span>"; }).join("") : '<span class="muted">' + esc(t2("none_yet")) + "</span>") + "</div></div>";
   // 同组
   h += '<details class="box"' + (STU.partners.length ? " open" : "") + "><summary>" + esc(t2("pt_title")) + (STU.partners.length ? ' <span class="pill acc">' + STU.partners.length + "</span>" : "") + '</summary><div class="in"><div class="muted">' + esc(t2("pt_hint")) + '</div><div class="chips" style="margin-top:8px">'
     + (STU.mates.length ? STU.mates.map(function (n) { var on = STU.partners.indexOf(n) >= 0; return '<button class="chip' + (on ? " on" : "") + '" onclick="togglePartner(' + jsq(n) + ')">' + (on ? "✅ " : "") + esc(n) + "</button>"; }).join("") : '<span class="muted">' + esc(t2("pt_none")) + "</span>")
@@ -2133,7 +2133,7 @@ function choiceText(c) { return c === "now" ? t2("c_now") : (c === "picked" ? t2
 async function stuTake() {
   var r = await sb.rpc("my_takehome");
   STU.th = r.data || { ok: false, error: r.error ? friendlyDbError(r.error) : "" };
-  var j = STU.th, h = whoHTML() + "<h1>" + esc(t2("take_h")) + '</h1><div class="muted">' + esc(t2("take_sub")) + "</div>";
+  var j = STU.th, h = whoHTML() + "<h1>" + esc(t2("take_h")) + "</h1>" + (j.ok && j.allow_now ? '<div class="muted">' + esc(t2("take_sub")) + "</div>" : "");
   if (!j.ok) { $("app").innerHTML = h + '<div class="card"><div class="err">' + esc(j.error || "") + "</div></div>"; return; }
   var rt = (LANG === "en" ? j.rule.rule_en : j.rule.rule) || "";
   if (rt) h += '<div class="muted" style="margin-top:6px">📏 ' + esc(rt) + "</div>";
@@ -2141,22 +2141,28 @@ async function stuTake() {
   h += j.free_left <= 0 ? '<div class="card"><div class="err" style="margin:0">' + t2("free_used") + used + "<br>" + t2("free_used2") + "</div></div>"
     : '<div class="card glow"><div class="okbox" style="margin:0">' + t2("free_left") + (used ? "<br>" + t2("used_on") + used : "") + "</div></div>";
   if (j.finishing) {
-    var later = (j.records || []).filter(function (x) { return x.choice === "later"; });
-    h += '<div class="card"><h2>' + t2("finishing") + "</h2>" + (later.length ? later.map(function (x) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x.week) + '</span><div class="sp">' + esc(x.project) + '</div><button class="btn sm" onclick="pickTake(' + jsq(x.id) + ')">' + t2("pick") + "</button></div>"; }).join("") : '<div class="empty">' + t2("no_later") + "</div>") + "</div>";
+    // 成品化周：这一期从 W1 到现在，每一周的作品都可以挑（已经带回家的不列）
+    var taken = {}; (j.records || []).forEach(function (x) { if (x.choice === "now" || x.choice === "picked") taken[x.week] = 1; });
+    var can = [];
+    for (var n = weekNum(j.week); n >= 1; n--) {
+      var w = "W" + n, tp = topicOf(j.level, w);
+      if (taken[w] || !tp || tp.indexOf("（前段）") >= 0 || periodOf(j.level, w) !== j.semester) continue;
+      can.push([w, tp]);
+    }
+    h += '<div class="card glow"><h2>' + t2("finishing") + "</h2>" + (can.length ? can.map(function (x) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x[0]) + '</span><div class="sp">' + esc(x[1]) + '</div><button class="btn sm" onclick="pickWeek(' + jsq(x[0]) + "," + jsq(x[1]) + ')">' + t2("pick") + "</button></div>"; }).join("") : '<div class="empty">' + t2("no_later") + "</div>") + "</div>";
   }
   h += '<div class="card"><h2>' + t2("this_week") + '：<span class="mono" style="color:var(--accent)">' + esc(j.week) + "</span> " + esc(topicOf(j.level, j.week)) + "</h2>";
-  if (!j.open) h += '<div class="empty">' + t2("not_open") + "</div>";
+  if (!j.allow_now) h += '<div class="muted" style="margin:8px 0">' + t2("no_now") + "</div>";
+  else if (!j.open) h += '<div class="empty">' + t2("not_open") + "</div>";
   else if (j.current && (j.current.choice === "now" || j.current.choice === "picked")) h += '<div class="okbox">' + t2("chosen") + choiceText(j.current.choice) + "<br>" + t2("decided") + "</div>";
-  else {
-    if (j.current && j.current.choice === "later") h += '<div class="infotext show">' + t2("chosen") + t2(j.allow_now ? "change_later" : "change_later_y") + "</div>";
-    if (j.allow_now) h += '<button class="file" style="width:100%;text-align:left;cursor:pointer;color:var(--ink)" onclick="chooseTake(\'now\')"><span class="fi">🏠</span><div class="sp"><b>' + t2("now_t") + '</b><div class="muted">' + (j.free_left <= 0 ? '<span style="color:var(--bad)">' + t2("now_paid") + "</span>" : t2("now_d")) + "</div></div></button>";
-    else if (!j.current) h += '<div class="muted" style="margin:8px 0">' + t2("no_now") + "</div>";
-    if (!j.current) h += '<button class="file" style="width:100%;text-align:left;cursor:pointer;color:var(--ink)" onclick="chooseTake(\'later\')"><span class="fi">📷</span><div class="sp"><b>' + t2("later_t") + '</b><div class="muted">' + t2("later_d") + "</div></div></button>";
-  }
+  else if (j.allow_now) {
+    h += '<button class="file" style="width:100%;text-align:left;cursor:pointer;color:var(--ink)" onclick="chooseTake(\'now\')"><span class="fi">🏠</span><div class="sp"><b>' + t2("now_t") + '</b><div class="muted">' + (j.free_left <= 0 ? '<span style="color:var(--bad)">' + t2("now_paid") + "</span>" : t2("now_d")) + "</div></div></button>"
+      + '<div class="muted" style="margin-top:8px">' + t2("later_d") + "</div>";
+  } else h += '<div class="muted" style="margin:8px 0">' + t2("no_now") + "</div>";
   h += "</div>";
   h += '<div class="sec">' + t2("list") + "</div>";
-  if (!(j.records || []).length) h += '<div class="card"><div class="empty">' + t2("none") + "</div></div>";
-  (j.records || []).forEach(function (x) {
+  if (!(j.records || []).some(function (x) { return x.choice !== "later"; })) h += '<div class="card"><div class="empty">' + t2("none") + "</div></div>";
+  (j.records || []).filter(function (x) { return x.choice !== "later"; }).forEach(function (x) {
     var cls = x.choice === "now" ? "ok" : (x.choice === "picked" ? "acc" : "");
     h += '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x.week) + '</span><div class="sp">' + esc(x.project) + '</div><span class="pill ' + cls + '">' + choiceText(x.choice) + "</span>"
       + (x.fee === "免费" ? '<span class="pill ok">' + t2("free") + "</span>" : (x.fee === "自费" ? '<span class="pill bad">' + t2("paid") + " · " + (x.paid ? t2("paid_ok") : t2("unpaid")) + "</span>" : "")) + "</div>";
@@ -2167,6 +2173,13 @@ async function chooseTake(choice) {
   if (choice === "now" && STU.th.free_left <= 0 && !await ask({ title: "?", text: thFill(t2("confirm_paid")), yes: tx("yes"), no: tx("cancel") })) return;
   var r = await sb.rpc("takehome_choose", { p_choice: choice, p_project: topicOf(ME.level, ME.class_week) });
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  stuTake();
+}
+async function pickWeek(week, project) {
+  if (STU.th.free_left <= 0 && !await ask({ title: "?", text: thFill(t2("confirm_paid")), yes: tx("yes"), no: tx("cancel") })) return;
+  var r = await sb.rpc("takehome_pick_week", { p_week: week, p_project: project });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  toast("✅ " + week + " " + project);
   stuTake();
 }
 async function pickTake(id) {
