@@ -186,9 +186,13 @@ th.l{background:var(--panel2);z-index:2}
 @media(min-width:720px){.sheet{border-radius:24px}}
 @keyframes up{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 .sheet .x{float:right;border:0;background:var(--panel2);color:var(--ink);width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer}
-.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.acts+.muted,.acts+div.muted{margin-top:10px!important}
+.filerow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.filerow input[type=file]{flex:1;min-width:200px}
+input[type=file]{padding:8px 10px;font-size:14px;cursor:pointer}
 .sheet .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:700;font-size:14px;box-shadow:var(--shadow);animation:up .25s both;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9800;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:700;font-size:14px;box-shadow:var(--shadow);animation:toastUp .25s both;max-width:90vw;text-align:center}
+@keyframes toastUp{from{transform:translate(-50%,30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 .toast.bad{background:var(--bad);color:#fff}
 
 /* ---------- 登入页 ---------- */
@@ -647,6 +651,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-qr .qrbox{width:min(32vh,320px);height:min(32vh,320px)}#projector .pj-qr .qrbox svg,#projector .pj-qr .qrbox img{width:100%;height:100%;display:block}
 #projector .pj-qr b{color:#0a1324;font-size:min(2.6vw,22px);margin-top:8px}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
+.infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
 </head>
 <body>
@@ -750,9 +755,26 @@ function infoBtn(html) {
 // ⓘ 的文字要放在标题下面，不是标题里面
 function infoPair(html) {
   var id = "inf" + Math.random().toString(36).slice(2, 9);
-  return { btn: '<button class="info" type="button" onclick="toggleInfo(\'' + id + '\')" aria-label="说明">i</button>', box: '<div class="infotext" id="' + id + '">' + html + "</div>" };
+  return { btn: '<button class="info" type="button" onclick="toggleInfo(\'' + id + '\')" onmouseenter="infoTip(this,\'' + id + '\',true)" onmouseleave="infoTip(this,\'' + id + '\',false)" aria-label="说明">i</button>', box: '<div class="infotext" id="' + id + '">' + html + "</div>" };
 }
-function toggleInfo(id) { var el = $(id); if (el) el.classList.toggle("show"); }
+function toggleInfo(id) { infoTip(null, id, false); var el = $(id); if (el) el.classList.toggle("show"); }
+// 电脑：滑鼠移到 ⓘ 上面就浮出说明；手机 / iPad 还是按一下展开
+var CAN_HOVER = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+function infoTip(btn, id, on) {
+  var old = $("infoTip"); if (old) old.remove();
+  if (!on || !CAN_HOVER || !btn) return;
+  var src = $(id); if (!src || src.classList.contains("show")) return;
+  var tip = document.createElement("div"); tip.id = "infoTip"; tip.className = "infotip"; tip.innerHTML = src.innerHTML;
+  document.body.appendChild(tip);
+  var r = btn.getBoundingClientRect(), w = Math.min(440, window.innerWidth - 24);
+  tip.style.width = w + "px";
+  var left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2));
+  var top = r.bottom + 8;
+  if (top + tip.offsetHeight > window.innerHeight - 12) top = Math.max(12, r.top - tip.offsetHeight - 8);
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+}
+window.addEventListener("scroll", function () { var t = $("infoTip"); if (t) t.remove(); }, { passive: true });
+window.addEventListener("hashchange", function () { var t = $("infoTip"); if (t) t.remove(); });
 function reduceMotion() { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
 function countUp(root) {
   (root || document).querySelectorAll("[data-count]").forEach(function (el) {
@@ -1813,7 +1835,7 @@ async function pageSettings() {
     + (COURSE_SRC === "cloud" ? '<div class="okbox">✅ course.json 在 Supabase 私人空间</div><div class="muted" style="margin-top:6px">' + esc(weeksListed) + "</div>"
       : (COURSE ? '<div class="err">⚠ 现在用的是 GitHub repo 里的 course.json（公开的）。在下面上传一次，再去 GitHub 把 course.json 删掉。</div>' : '<div class="err">还没有 course.json → 在下面选 Server.py 旁边 Course 文件夹里的 course.json 上传。</div>'))
     + (repoCourse && COURSE_SRC === "cloud" ? '<div class="err" style="margin-top:8px">⚠ GitHub repo 里还有一份 course.json，谁都下载得到 → 去 GitHub 把它删掉。</div>' : "")
-    + '<input type="file" id="courseUp" accept=".json,application/json" style="margin-top:10px"><button class="btn ghost" style="margin-top:8px" onclick="uploadCourse()">📤 上传 course.json</button>'
+    + '<div class="filerow"><input type="file" id="courseUp" accept=".json,application/json"><button class="btn ghost" onclick="uploadCourse()">📤 上传 course.json</button></div>'
     + "</div>"
     + '<div class="card"><h2>👤 老师账号</h2><div class="sub">' + esc(sess && sess.user ? sess.user.email : "") + '</div><div class="acts"><button class="btn red" onclick="teacherLogout()">退出登入</button></div>'
     + '<div class="muted" style="margin-top:12px">版本：' + esc(CFG.VERSION || "") + "</div></div>";

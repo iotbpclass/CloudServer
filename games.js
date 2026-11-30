@@ -580,7 +580,7 @@ async function pageGames() {
     h += "</div></div>";
   });
   h += '<div class="card"><h2>📤 上传游戏档</h2><div class="muted">一次可以选很多个 .html（例如 Games 文件夹里全部）。<b>档名一样 = 换新版</b>；新的档名 = 加一个新游戏（名字用网页标题；html 里写 &lt;meta name="iot-level" content="L2"&gt; 或档名用「L2-」开头，就只给那个 Level）。档案放在 Supabase 的私人空间，只有登入的学生拿得到。</div>'
-    + '<input type="file" id="gUp" accept=".html,.htm,text/html" multiple style="margin-top:10px"><button class="btn" style="margin-top:10px" onclick="uploadGames()">📤 上传</button><div id="gUpMsg"></div></div>';
+    + '<div class="filerow"><input type="file" id="gUp" accept=".html,.htm,text/html" multiple><button class="btn" onclick="uploadGames()">📤 上传</button></div><div id="gUpMsg"></div></div>';
   h += '<div class="card"><h2>📚 游戏清单（' + GZ.games.length + "）</h2><div class=\"scroll\"><table><tr><th>#</th><th class=\"l\">游戏</th><th class=\"l\">语法</th><th>Level</th><th>档案</th><th></th></tr>";
   GZ.games.forEach(function (g) {
     var f = GZ.files[g.id + ".html"];
