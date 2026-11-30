@@ -6,7 +6,15 @@
 var DEMO_LEVEL = "体验班";
 var ASSETS = "private-assets";
 var PET_SEASONS = [["cny", "🧧 农历新年"], ["raya", "🪁 开斋节 Hari Raya"], ["deepavali", "🪔 屠妖节 Deepavali"], ["xmas", "🎄 圣诞节"]];
-function pinTag() { return ""; }
+function pinTag(x) {   // 老师页名字旁边的 PIN（投影时会藏起来）
+  var s = x && typeof x === "object" ? x : (x && typeof findStudent === "function" && T ? findStudent(x) : null);
+  if (s && !s.pin && s.id && T) s = findStudent(s.id);
+  return s && s.pin ? '<span class="pin" title="PIN">' + esc(s.pin) + "</span>" : "";
+}
+function pinByName(name, classId) {
+  var s = T && T.students.filter(function (x) { return x.class_id === classId && nameKey(x.name) === nameKey(name); })[0];
+  return pinTag(s);
+}
 
 /* ---------- 商店清单（Supabase 的 pet_items） ---------- */
 async function loadPetItems() {
@@ -757,7 +765,7 @@ function rwDraw() {
   $("rwNames").innerHTML = list.length ? list.map(function (s) {
     var on = !!RW.pick[s.id], p = s.pet;
     var sub = p ? ("⚡" + p.bones) : ("还没领养" + (s.pending_bones ? " · 先存 ⚡" + s.pending_bones : ""));
-    return '<span class="spill' + (on ? " on" : "") + '" onclick="rwToggle(' + jsq(s.id) + ')">' + (on ? "✅ " : "") + esc(s.name) + "<small>" + esc(sub) + "</small></span>";
+    return '<span class="spill' + (on ? " on" : "") + '" onclick="rwToggle(' + jsq(s.id) + ')">' + (on ? "✅ " : "") + esc(s.name) + pinTag(s.id) + "<small>" + esc(sub) + "</small></span>";
   }).join("") : '<span class="muted">这个班还没有学生。</span>';
   rwPaint();
 }
@@ -809,7 +817,7 @@ function logDraw() {
   var per = $("logPeriod").value, mk = per === "month" ? monthKey(0) : (per === "last" ? monthKey(-1) : "");
   var list = rwStudents(), ids = list.map(function (s) { return s.id; });
   var mine = (SD.reward_log || []).filter(function (r) { return ids.indexOf(r.sid) >= 0 && (!mk || String(r.t).slice(0, 7) === mk); });
-  var by = {}; list.forEach(function (s) { by[s.id] = { n: s.name, bones: 0, times: 0, items: [], last: null }; });
+  var by = {}; list.forEach(function (s) { by[s.id] = { id: s.id, n: s.name, bones: 0, times: 0, items: [], last: null }; });
   mine.forEach(function (r) { var b = by[r.sid]; if (!b) return; b.bones += r.bones || 0; if (!r.auto) b.times++; if (r.item) b.items.push(r.item); if (!b.last || r.iso > b.last.iso) b.last = r; });
   var rows = ids.map(function (i) { return by[i]; }).sort(function (a, b) { return (a.bones - b.bones) || (a.times - b.times) || a.n.localeCompare(b.n); });
   var mx = Math.max.apply(null, [1].concat(rows.map(function (r) { return r.bones; })));
@@ -817,7 +825,7 @@ function logDraw() {
   var h = '<div class="scroll"><table class="st"><tr><th class="l">学生</th><th>⚡ 合计</th><th style="min-width:160px"></th><th>次数</th><th>🏅</th><th class="l">最后一次</th></tr>';
   rows.forEach(function (r) {
     var none = !r.times;
-    h += "<tr" + (none ? ' class="none"' : "") + '><td class="nm">' + esc(r.n) + (none ? ' <span class="muted" style="color:var(--warn)">⚠ 还没奖励过</span>' : "") + "</td><td><b>" + r.bones + "</b></td>"
+    h += "<tr" + (none ? ' class="none"' : "") + '><td class="nm">' + esc(r.n) + pinTag(r.id) + (none ? ' <span class="muted" style="color:var(--warn)">⚠ 还没奖励过</span>' : "") + "</td><td><b>" + r.bones + "</b></td>"
       + '<td><span class="sbar"><i style="width:' + (r.bones / mx * 100) + '%"></i></span></td><td>' + r.times + "</td><td>" + r.items.map(function (i) { return IC[i] || "🏅"; }).join("") + "</td>"
       + '<td class="l muted">' + (r.last ? esc(agoText(r.last.iso)) + (r.last.reason ? " · " + esc(r.last.reason) : "") : "—") + "</td></tr>";
   });
@@ -891,7 +899,7 @@ function starsDraw() {
   list.forEach(function (it, i) {
     var r = it.r; if (it.v !== prev) { place = i + 1; prev = it.v; }
     var medal = it.v ? (place === 1 ? "🥇" : place === 2 ? "🥈" : place === 3 ? "🥉" : place) : "—";
-    h += '<div class="rk' + (SSEL === r.s.id ? " sel" : "") + '" onclick="if(!document.body.classList.contains(\'proj\')){SSEL=' + jsq(r.s.id) + ";starsDraw();$('detBox').scrollIntoView({behavior:'smooth',block:'nearest'})}\"><span class=\"no\">" + medal + '</span><span class="nm">' + esc(r.s.name) + '</span><span class="sbar"><i style="width:' + (it.max ? Math.min(100, it.v / it.max * 100) : 0) + '%"></i></span><span class="st">⭐ ' + it.v + (it.max ? '<small> / ' + it.max + "</small>" : "") + '</span><span class="t">' + esc(it.sub) + "</span></div>";
+    h += '<div class="rk' + (SSEL === r.s.id ? " sel" : "") + '" onclick="if(!document.body.classList.contains(\'proj\')){SSEL=' + jsq(r.s.id) + ";starsDraw();$('detBox').scrollIntoView({behavior:'smooth',block:'nearest'})}\"><span class=\"no\">" + medal + '</span><span class="nm">' + esc(r.s.name) + pinTag(r.s.kind === "student" ? r.s.id : null) + '</span><span class="sbar"><i style="width:' + (it.max ? Math.min(100, it.v / it.max * 100) : 0) + '%"></i></span><span class="st">⭐ ' + it.v + (it.max ? '<small> / ' + it.max + "</small>" : "") + '</span><span class="t">' + esc(it.sub) + "</span></div>";
   });
   $("rank").innerHTML = h || '<div class="muted">这个班还没有学生。</div>';
   var sr = rows.filter(function (r) { return r.s.id === SSEL; })[0];
@@ -909,7 +917,7 @@ function starsDraw() {
   all.forEach(function (g, k) { var off = cls.enabled.indexOf(g.id) < 0; t += '<th class="' + (off ? "off" : "") + '" title="' + esc(g.title + "：" + g.syntax) + '">' + (k + 1) + '<br><span style="font-weight:400;font-size:11px">' + esc(g.title.slice(0, 6)) + '</span><a class="try" href="#/t/play/' + encodeURIComponent(g.id) + '" title="老师试玩">▶</a></th>'; });
   t += "<th>合计</th></tr>";
   rows.forEach(function (r) {
-    var sum = 0; t += '<tr><td class="nm">' + esc(r.s.name) + '</td><td class="petc">' + petCell(r.s) + "</td>";
+    var sum = 0; t += '<tr><td class="nm">' + esc(r.s.name) + pinTag(r.s.kind === "student" ? r.s.id : null) + '</td><td class="petc">' + petCell(r.s) + "</td>";
     all.forEach(function (g) {
       var x = r.s.stars[g.id]; if (!x || !x.stars) { t += '<td class="s0">·</td>'; return; }
       sum += x.stars; var tt = x.total || tot[g.id];
@@ -943,6 +951,14 @@ function closeProjector() {
   var el = $("projector"); if (el) el.remove();
   if (document.fullscreenElement) document.exitFullscreen();
 }
+var QR_LIB = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", QR_CACHE = {};
+function qrSVG(text) {   // 投影用：学生扫了就打开网址（体验班会自动填好班级 Code）
+  if (QR_CACHE[text]) return QR_CACHE[text];
+  if (!window.qrcode) return "";
+  try { var qr = window.qrcode(0, "M"); qr.addData(text); qr.make(); QR_CACHE[text] = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); } catch (e) { return ""; }
+  return QR_CACHE[text];
+}
+function projectorURL(n) { return n && isDemoCls(n) ? APP_URL + "#/demo/" + n.code : APP_URL; }
 function drawProjector() {
   var el = $("projector");
   if (!el) { el = document.createElement("div"); el.id = "projector"; document.body.appendChild(el); }
@@ -950,18 +966,25 @@ function drawProjector() {
   var n = findClass(PJ.cid) || open[0] || null;
   var h = '<button class="pj-x" onclick="closeProjector()">✕ 退出投影（Esc）</button>';
   if (open.length > 1) h += '<div class="pj-pick">' + open.map(function (c) { return '<button class="' + (n && c.id === n.id ? "on" : "") + '" onclick="PJ.cid=' + jsq(c.id) + ';drawProjector()">' + esc(c.name) + "</button>"; }).join("") + "</div>";
-  if (!n) { el.innerHTML = h + '<div class="pj-cls">现在没有在上课的班</div><div class="pj-label">学生网址</div><div class="pj-url">' + esc(APP_URL) + "</div>"; return; }
-  var demo = isDemoCls(n);
-  h += '<div class="pj-cls">' + esc(n.name) + (demo ? " · 🎪 体验班" : " · " + esc(n.level) + " · " + esc(n.week)) + "</div>";
-  if (!demo && topicOf(n.level, n.week)) h += '<div class="pj-topic">' + esc(topicOf(n.level, n.week)) + "</div>";
-  if (demo) h += '<div class="pj-label">班级 Code</div><div class="pj-code">' + esc(n.code) + "</div>";
-  h += '<div class="pj-label">在电脑或手机打开' + (demo ? " → 🎪 体验班" : "，用名字 + PIN 登入") + '</div><div class="pj-url">' + esc(APP_URL) + "</div>";
-  if (inClassToday(n)) {
+  var url = projectorURL(n), qr = qrSVG(url);
+  if (!qr && !window.qrcode) loadScript(QR_LIB).then(function () { if ($("projector")) drawProjector(); }).catch(function () {});
+  var qrBox = qr ? '<div class="pj-qr"><div class="qrbox">' + qr + "</div><b>📱 用手机扫" + (n && isDemoCls(n) ? "（Code 自动填好）" : "") + "</b></div>" : "";
+  var info;
+  if (!n) info = '<div class="pj-cls">现在没有在上课的班</div><div class="pj-label">学生网址</div><div class="pj-url">' + esc(APP_URL) + "</div>";
+  else {
+    var demo = isDemoCls(n);
+    info = '<div class="pj-cls">' + esc(n.name) + (demo ? " · 🎪 体验班" : " · " + esc(n.level) + " · " + esc(n.week)) + "</div>";
+    if (!demo && topicOf(n.level, n.week)) info += '<div class="pj-topic">' + esc(topicOf(n.level, n.week)) + "</div>";
+    if (demo) info += '<div class="pj-label">班级 Code</div><div class="pj-code">' + esc(n.code) + "</div>";
+    info += '<div class="pj-label">在电脑或手机打开' + (demo ? " → 🎪 体验班" : "，用名字 + PIN 登入") + '</div><div class="pj-url">' + esc(APP_URL) + "</div>";
+  }
+  h += '<div class="pj-wrap"><div class="pj-info">' + info + "</div>" + qrBox + "</div>";
+  if (n && inClassToday(n)) {
     var ss = sessionStats(n);
     h += '<div class="pj-row"><div><b>' + (ss.total ? ss.submitted + " / " + ss.total : ss.submitted) + "</b><span>已经交 Code</span></div>"
       + "<div><b>" + waitingHelp(n.id).length + "</b><span>🙋 在排队等老师</span></div>"
       + ((T.quizOpen || {})[n.id] ? "<div><b>" + T.quizOpen[n.id].done + (ss.total ? " / " + ss.total : "") + "</b><span>📝 当堂问答已作答</span></div>" : "") + "</div>";
-  } else h += '<div class="pj-topic">老师还没按「开始上课」</div>';
+  } else if (n) h += '<div class="pj-topic">老师还没按「开始上课」</div>';
   el.innerHTML = h;
 }
 

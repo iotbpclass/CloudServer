@@ -143,7 +143,7 @@ html:not(.dark) .btn.green{color:#fff}
 .cls:hover{border-color:var(--accent)}
 .cls .nm{font-size:17px;font-weight:800}
 .cls .wk{font-family:var(--mono);font-weight:800;color:var(--accent)}
-.cls .nowtag{position:absolute;top:12px;right:14px}
+.cls .nowtag{float:right;margin:0 0 6px 8px}
 
 /* ---------- 学生卡 ---------- */
 .stu{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:12px 14px;animation:pop .3s both}
@@ -186,6 +186,7 @@ th.l{background:var(--panel2);z-index:2}
 @media(min-width:720px){.sheet{border-radius:24px}}
 @keyframes up{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 .sheet .x{float:right;border:0;background:var(--panel2);color:var(--ink);width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sheet .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:700;font-size:14px;box-shadow:var(--shadow);animation:up .25s both;max-width:90vw;text-align:center}
 .toast.bad{background:var(--bad);color:#fff}
@@ -637,6 +638,15 @@ transform:rotateX(52deg);transform-origin:50% 0;box-shadow:inset 0 30px 60px rgb
 #qrace .qb-arena{perspective:none}#qrace .qb-floor{transform:perspective(900px) rotateX(52deg)}
 #qrace .qb-team,#qrace .qb-fx,#qrace .qb-floor,#qrace .qb-bshadow,#qrace .qb-mon,#qrace .qb-win{pointer-events:none}
 
+.pin{display:inline-block;font-family:var(--mono);font-size:11.5px;font-weight:800;color:var(--ink3);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:6px;vertical-align:1px;letter-spacing:.5px}
+body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
+/* 📽 投影的 QR code */
+#projector .pj-wrap{display:flex;align-items:center;justify-content:center;gap:min(5vw,70px);flex-wrap:wrap;max-width:100%}
+#projector .pj-info{display:flex;flex-direction:column;align-items:center;min-width:0;max-width:100%}
+#projector .pj-qr{background:#fff;border-radius:22px;padding:16px;display:flex;flex-direction:column;align-items:center;box-shadow:0 0 40px var(--glow)}
+#projector .pj-qr .qrbox{width:min(32vh,320px);height:min(32vh,320px)}#projector .pj-qr .qrbox svg,#projector .pj-qr .qrbox img{width:100%;height:100%;display:block}
+#projector .pj-qr b{color:#0a1324;font-size:min(2.6vw,22px);margin-top:8px}
+#projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 </style>
 </head>
 <body>
@@ -659,7 +669,7 @@ var CFG = window.IOT_CONFIG || {};
 var LEVELS = ["L1", "L2", "L3", "L4", "L5", "快车道"];
 var WEEKS = []; for (var _n = 1; _n <= 36; _n++) WEEKS.push("W" + _n);
 var TASKS = ["基础", "挑战1", "挑战2"];
-var ATTEND = [["✓", "出席", "a-ok"], ["迟", "迟到", "a-late"], ["补", "补课", "a-make"], ["缺", "缺席", "a-abs"]];
+var ATTEND = [["✓", "出席", "a-ok"], ["缺", "缺席", "a-abs"]];
 var IDLE_MS = 60 * 60 * 1000;   // 学生闲置 1 小时自动登出
 var BUCKET = "teacher-files";
 var MAX_FILE = 30 * 1024 * 1024;
@@ -975,6 +985,7 @@ function route() {
     return;
   }
   paintNav(null);
+  if (parts[0] === "demo") { LOGIN_TAB = "demo"; DEMO_PREFILL = /^\d{4,6}$/.test(parts[1] || "") ? parts[1] : ""; }
   if (parts[0] === "teacher") renderTeacherLogin(); else if (LOGIN_TAB === "demo") renderDemoLogin(); else renderStudentLogin();
 }
 
@@ -1363,7 +1374,7 @@ function unboundHTML() {
   return '<div class="card"><h2>⚠ 还没绑班的学生</h2><div class="muted" style="margin-bottom:8px">没绑班的学生不会出现在任何班的名单里。帮他选好班就会搬过去。</div><div class="grid">'
     + list.map(function (s) {
       var opts = '<option value="">⚠ 还没绑班</option>' + T.classes.filter(function (c) { return c.level === s.level && !c.archived; }).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>"; }).join("");
-      return '<div class="stu"><div class="row"><span class="nm" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + '</span><span class="lvl">' + esc(s.level) + '</span></div><div class="muted">' + esc([s.grade, s.school].filter(Boolean).join(" · ")) + '</div><select style="margin-top:8px" onchange="bindStudent(' + jsq(s.id) + ',this.value)">' + opts + "</select></div>";
+      return '<div class="stu"><div class="row"><span class="nm" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="lvl">' + esc(s.level) + '</span></div><div class="muted">' + esc([s.grade, s.school].filter(Boolean).join(" · ")) + '</div><select style="margin-top:8px" onchange="bindStudent(' + jsq(s.id) + ',this.value)">' + opts + "</select></div>";
     }).join("") + "</div></div>";
 }
 async function bindStudent(sid, cid) {
@@ -1378,12 +1389,12 @@ function studentsHTML(c) {
   var list = studentsOf(c);
   var h = '<div class="row" style="margin-top:10px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">共 ' + list.length + ' 位</span><span class="sp"></span>'
     + '<button class="btn ghost sm" onclick="togglePick()">' + (UI.pickMode ? "完成选择" : "☑ 选择") + "</button>"
-    + '<button class="btn ghost sm" onclick="openImport()">📥 导入网站报名</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')">➕ 加学生</button></div>';
+    + '<button class="btn ghost sm" onclick="openImport()">📥 导入名单（Excel / 报名表）</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')">➕ 加学生</button></div>';
   if (UI.pickMode) {
     var n = Object.keys(UI.picks).filter(function (k) { return UI.picks[k]; }).length;
     h += '<div class="card flat" style="padding:10px 14px"><div class="row"><span>已选 <b>' + n + '</b> 位</span><span class="sp"></span><button class="btn red sm" onclick="deletePicked()">🗑 删除打勾的学生</button></div></div>';
   }
-  if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生 → 按「➕ 加学生」。<br>（导入网站报名在第 3 阶段做）</div></div>';
+  if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生 → 按「➕ 加学生」或「📥 导入名单」。</div></div>';
   h += '<div class="grid" style="margin-top:10px">';
   list.forEach(function (s, i) {
     h += '<div class="stu" style="position:relative;animation-delay:' + Math.min(i * 25, 400) + 'ms">'
@@ -1494,7 +1505,7 @@ function progressHTML(c) {
     if (UI.onlyTodo && completeRank(p.complete) >= 1) return;
     var sid = jsq(s.id);
     var opts = ["未完成"].concat(TASKS.map(function (t) { return t + " ✓"; }));
-    h += '<div class="stu" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm" onclick="openCell(' + sid + ')">' + esc(s.name) + '</span><span class="sp"></span>'
+    h += '<div class="stu" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm" onclick="openCell(' + sid + ')">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="sp"></span>'
       + (p.pending ? '<span class="pill warn">🟡 ' + esc(p.pending) + "</span>" : "") + (homeSub(s.id, wk) ? '<span class="pill acc">🏠 在家交</span>' : "") + "</div>"
       + '<div class="att" style="margin-top:8px">' + ATTEND.map(function (a) { return '<button class="' + a[2] + (p.attend === a[0] ? " on" : "") + '" onclick="setAttend(' + sid + ",'" + a[0] + "')\">" + a[1] + "</button>"; }).join("") + "</div>"
       + '<div class="row" style="margin-top:8px;gap:8px"><select style="flex:1" onchange="saveComplete(' + sid + ',this.value)">' + opts.map(function (o) { return "<option" + ((p.complete || "未完成") === o ? " selected" : "") + ">" + o + "</option>"; }).join("") + "</select>"
@@ -1506,7 +1517,7 @@ function progressHTML(c) {
   h += "</div>";
   h += '<div class="sec">全览 · 每一周</div><div class="scroll"><table><tr><th class="l">学生</th>' + WEEKS.map(function (w) { return "<th>" + w + "</th>"; }).join("") + "</tr>";
   list.forEach(function (s) {
-    h += '<tr><td class="l">' + esc(s.name) + "</td>";
+    h += '<tr><td class="l">' + esc(s.name) + pinTag(s) + "</td>";
     WEEKS.forEach(function (w) {
       var p = cellOf(s.id, w), rk = completeRank(p.complete);
       var cls = rk >= 2 ? "c" : (rk === 1 ? "b" : (p.pending ? "p" : (p.attend === "缺" ? "x" : "")));
@@ -1586,9 +1597,13 @@ function todayHTML(c) {
   var notes = T.notes[c.id] || {}, sess = c.sessions || {};
   var ip = infoPair("课后 2 分钟：谁卡在哪、器材坏了／少了什么、下一堂要注意什么、照片拍了没。日期自动用开始上课那天。");
   var h = '<div class="row" style="margin-top:10px"><b>' + esc(c.name) + "</b> 的纪录 " + ip.btn + "</div>" + ip.box;
-  WEEKS.forEach(function (w) {
+  var cur = c.week || "W1", isToday = sess[cur] === todayMYT();
+  var order = [cur].concat(WEEKS.filter(function (w) { return w !== cur; }));
+  order.forEach(function (w, k) {
+    if (k === 0) h += '<div class="sec">' + (isToday ? "📍 今天这一堂" : "📍 最近这一堂") + "</div>";
+    if (k === 1) h += '<div class="sec">其他周</div>';
     var n = notes[w] || {}, has = n.stuck || n.equipment || n.next || n.photo;
-    var open = w === (c.week || "W1");
+    var open = k === 0;
     var a = jsq(w), cid = jsq(c.id);
     h += '<details class="box"' + (open ? " open" : "") + "><summary><span class=\"mono\" style=\"color:var(--accent)\">" + w + '</span><span class="sub" style="font-weight:600">' + esc(topicOf(c.level, w)) + "</span>"
       + (sess[w] ? '<span class="pill">' + esc(sess[w]) + "</span>" : "") + (has ? '<span class="pill ok">有写</span>' : "") + '</summary><div class="in">'
@@ -2222,7 +2237,7 @@ function pageCode() {
         var home = st.list.some(function (s) { return s.home; }), picked = !!F.picks[st.key];
         h += '<div class="stu" style="position:relative' + (done ? ";opacity:.78" : "") + (picked ? ";border-color:var(--accent)" : "") + '">'
           + '<input type="checkbox" class="pickbox"' + (picked ? " checked" : "") + ' onchange="pickSubs(' + jsq(st.key) + "," + jsq(JSON.stringify(ids)) + ',this.checked)">'
-          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list[0].student_id || isDemoCls(findClass(st.list[0].class_id)) ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
+          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + pinTag(st.list[0] && st.list[0].student_id) + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list[0].student_id || isDemoCls(findClass(st.list[0].class_id)) ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
           + (mates.length ? '<div class="muted">👥 跟 ' + esc(mates.join("、")) + " 共用电脑</div>" : "")
           + '<div class="att" style="margin-top:8px">' + st.list.map(function (s) { return '<button class="' + (s.checked ? "on a-ok" : "") + '" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ')" title="' + (s.checked ? "检查过了（按一下取消）" : "按一下＝检查过，算完成") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</button>"; }).join("") + "</div>"
           + (prob ? '<div class="muted" style="margin-top:6px">卡在：' + esc(prob) + "</div>" : "")
@@ -2320,7 +2335,7 @@ function pageTakehome() {
   h += '<div class="grid">';
   students.forEach(function (s, i) {
     var recs = thRecords(c, s.id, year, sem), frees = recs.filter(function (r) { return r.fee === "免费"; }), hasPaid = recs.some(function (r) { return r.fee === "自费"; });
-    h += '<div class="stu" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm">' + esc(s.name) + '</span><span class="sp"></span><span class="pill ' + (frees.length >= free ? "" : "ok") + '">🎁 ' + frees.length + "/" + free + "</span></div>";
+    h += '<div class="stu" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="sp"></span><span class="pill ' + (frees.length >= free ? "" : "ok") + '">🎁 ' + frees.length + "/" + free + "</span></div>";
     if (!recs.length) h += '<div class="muted" style="margin-top:6px">还没有记录</div>';
     recs.forEach(function (r) {
       var cls = r.choice === "now" ? "ok" : (r.choice === "picked" ? "acc" : "");
@@ -2659,7 +2674,7 @@ var TX3 = {
     d_not_open: "Class hasn't started (or has ended). You can't submit now.", d_mates_add: "Classmate's name (not listed above)", d_add: "Add", nav_demo: "Submit" }
 };
 function t3(k) { return (TX3[LANG] && TX3[LANG][k] != null) ? TX3[LANG][k] : (TX3.zh[k] || k); }
-var LOGIN_TAB = "stu";
+var LOGIN_TAB = "stu", DEMO_PREFILL = "";
 function loginTabs() {
   return '<div class="seg" style="margin-bottom:6px"><button class="' + (LOGIN_TAB === "stu" ? "on" : "") + '" onclick="LOGIN_TAB=\'stu\';route()">' + esc(t3("tab_stu")) + '</button><button class="' + (LOGIN_TAB === "demo" ? "on" : "") + '" onclick="LOGIN_TAB=\'demo\';route()">' + esc(t3("tab_demo")) + "</button></div>";
 }
@@ -2672,6 +2687,7 @@ function renderDemoLogin() {
     + '<div id="dmErr"></div><button class="btn wide" style="margin-top:14px" id="dmGo" onclick="demoLogin()">' + esc(t3("demo_go")) + "</button>"
     + '<div style="text-align:right;margin-top:14px"><a href="#/teacher" class="muted">' + esc(tx("teacher_link")) + "</a></div></div>";
   $("dmCode").addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); });
+  if (DEMO_PREFILL) { $("dmCode").value = DEMO_PREFILL; setTimeout(function () { if ($("dmName")) $("dmName").focus(); }, 50); }
   $("dmCode").addEventListener("keydown", function (e) { if (e.key === "Enter") $("dmName").focus(); });
   $("dmName").addEventListener("keydown", function (e) { if (e.key === "Enter") demoLogin(); });
 }
@@ -2811,8 +2827,8 @@ function csvCell(v) { v = String(v == null ? "" : v); return /[",\r\n]/.test(v) 
    导入网站报名（Netlify → Forms → signup → Download CSV）
    ================================================================= */
 var SIGNUP_COLUMNS = {
-  name: ["student_name", "studentname", "student", "学生姓名", "name"], school: ["school", "学校"], grade: ["grade", "年级"],
-  parent: ["parent_name", "parentname", "parent", "家长姓名"], phone: ["parent_phone", "parentphone", "phone", "家长电话", "telephone"],
+  name: ["student_name", "studentname", "student", "学生姓名", "学生名字", "姓名", "名字", "学生", "name"], school: ["school", "学校"], grade: ["grade", "年级", "班级/年级"],
+  parent: ["parent_name", "parentname", "parent", "家长姓名", "家长名字", "家长"], phone: ["parent_phone", "parentphone", "phone", "家长电话", "电话", "手机", "联络电话", "telephone", "contact"],
   consent: ["consent", "同意"], created: ["created_at", "created", "submitted_at", "date", "timestamp", "time"], id: ["id", "submission_id"]
 };
 var IMPORT_STATUS = { "new": ["新报名", "ok"], later: ["先联络", "warn"], dup_name: ["已在名单", ""], imported: ["导入过", ""], ignored: ["已忽略", ""], no_consent: ["没勾同意", "bad"], bad_grade: ["年级不明", "bad"], repeat: ["重复报名", ""] };
@@ -2834,12 +2850,17 @@ function parseCSV(text) {
   return rows;
 }
 function normHeader(h) { return String(h || "").trim().toLowerCase().replace(/[\s\-]+/g, "_"); }
-function parseSignup(text) {
-  var rows = parseCSV(text);
-  if (!rows.length) throw new Error("CSV 是空的");
+function parseSignup(text) { return parseSignupRows(String(text).indexOf("\t") >= 0 ? parseTSV(text) : parseCSV(text)); }
+function parseTSV(text) {   // 从 Excel / Google Sheets 复制贴上的（用 Tab 分开）
+  return String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).map(function (l) { return l.split("\t"); });
+}
+function parseSignupRows(rows) {
+  rows = (rows || []).map(function (r) { return (r || []).map(function (c) { return c == null ? "" : String(c); }); });
+  while (rows.length && !rows[0].some(function (c) { return c.trim(); })) rows.shift();
+  if (!rows.length) throw new Error("是空的");
   var heads = rows[0].map(normHeader), idx = {};
   Object.keys(SIGNUP_COLUMNS).forEach(function (k) { for (var i = 0; i < SIGNUP_COLUMNS[k].length; i++) { var j = heads.indexOf(normHeader(SIGNUP_COLUMNS[k][i])); if (j >= 0) { idx[k] = j; break; } } });
-  if (idx.name == null || idx.grade == null) throw new Error("这个 CSV 看起来不是网站报名表下载的（找不到学生姓名或年级栏）");
+  if (idx.name == null) throw new Error("找不到「学生姓名」那一栏。第一行要是标题，例如：学生姓名、年级、学校、家长姓名、家长电话（可以先下载 Excel 模板来填）");
   var out = [];
   rows.slice(1).forEach(function (raw) {
     if (!raw.some(function (c) { return String(c).trim(); })) return;
@@ -2857,18 +2878,53 @@ async function importKeys() {
   return { imported: v.imported || [], ignored: v.ignored || [] };
 }
 function openImport() {
-  openSheet('<h2>📥 导入网站报名</h2><div class="infotext show">在 Netlify 打开网站 → <b>Forms</b> → <b>signup</b> → 下载 CSV，再在这里选那个档。<br>系统照年级（course.json 的 grade_level）帮你分 Level，每一格都可以改。先给你看预览，确认了才加进名单；以前导入过、忽略过的会自动标出来。</div>'
-    + '<input type="file" id="impFile" accept=".csv,text/csv" onchange="importPreview()"><div id="impBox"></div>');
+  openSheet('<h2>📥 导入学生名单</h2><div class="infotext show">三种方法都可以：<br>① <b>Excel 档</b>（.xlsx）：先按「⬇ 下载 Excel 模板」，一行一个学生填好，再选那个档<br>② <b>直接贴上</b>：在 Excel / Google Sheets 把整个表格（连第一行标题）复制，贴到下面的格子<br>③ <b>网站报名 CSV</b>：Netlify → Forms → signup → 下载 CSV<br>系统照年级（course.json 的 grade_level）帮你分 Level，每一格都可以改。先给你看预览，确认了才加进名单；以前导入过、名单上已经有的会自动标出来。</div>'
+    + '<div class="acts" style="margin-top:10px"><button class="btn ghost sm" onclick="downloadImportTemplate()">⬇ 下载 Excel 模板</button></div>'
+    + '<label>① 选档案（.xlsx / .xls / .csv）</label><input type="file" id="impFile" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onchange="importPreview()">'
+    + '<label>② 或者直接贴上（连标题一起）</label><textarea id="impPaste" style="min-height:90px" placeholder="学生姓名	年级	学校	家长姓名	家长电话"></textarea><button class="btn ghost sm" style="margin-top:6px" onclick="importPaste()">👀 看预览</button>'
+    + '<div id="impBox"></div>');
+}
+async function downloadImportTemplate() {
+  try {
+    await loadScript("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js");
+    var X = window.XLSX, ws = X.utils.aoa_to_sheet([["学生姓名", "年级", "学校", "家长姓名", "家长电话"], ["例子：陈小明（这行删掉）", "小五", "SJK(C) Chong Hwa", "陈先生", "012-345 6789"]]);
+    ws["!cols"] = [{ wch: 22 }, { wch: 8 }, { wch: 22 }, { wch: 14 }, { wch: 16 }];
+    var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "学生名单");
+    X.writeFile(wb, "学生名单模板.xlsx");
+  } catch (e) { alertBox("下载不到模板：" + errText(e)); }
+}
+function importPaste() {
+  var v = ($("impPaste") || {}).value || "";
+  if (!v.trim()) { alertBox("先把表格贴进来"); return; }
+  importRows(function () { return parseSignup(v); });
 }
 function importPreview() {
   var inp = $("impFile"); if (!inp.files.length) return;
+  var f = inp.files[0];
+  if (/\.(xlsx|xls)$/i.test(f.name)) {
+    var rx = new FileReader();
+    rx.onload = async function () {
+      try {
+        await loadScript("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js");
+        var wb = window.XLSX.read(new Uint8Array(rx.result), { type: "array" }), ws = wb.Sheets[wb.SheetNames[0]];
+        var rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
+        importRows(function () { return parseSignupRows(rows); });
+      } catch (e) { alertBox("读不到这个 Excel 档：" + errText(e)); inp.value = ""; }
+    };
+    rx.readAsArrayBuffer(f);
+    return;
+  }
   var rd = new FileReader();
-  rd.onload = async function () {
+  rd.onload = function () { importRows(function () { return parseSignup(String(rd.result || "")); }, inp); };
+  rd.readAsText(f, "utf-8");
+}
+async function importRows(getRows, inp) {
     try {
-      var rows = parseSignup(String(rd.result || "")), keys = await importKeys(), seen = {}, gl = gradeLevel();
+      var rows = getRows(), keys = await importKeys(), seen = {}, gl = gradeLevel();
       rows.forEach(function (r) {
         var lv = gl[r.grade]; r.level = lv || ""; r.status = "new"; r.note = "";
-        if (lv === undefined) { r.status = "bad_grade"; r.note = "看不懂这个年级，请你自己选"; }
+        if (!r.grade) { lv = undefined; r.status = "bad_grade"; r.note = "没有写年级，请你自己选 Level"; }
+        else if (lv === undefined) { r.status = "bad_grade"; r.note = "看不懂这个年级，请你自己选"; }
         else if (lv === "") { r.status = "later"; r.note = "年级太小：先联络家长"; }
         if (keys.ignored.indexOf(r.key) >= 0) { r.status = "ignored"; r.note = "你以前按了忽略"; }
         else if (keys.imported.indexOf(r.key) >= 0) { r.status = "imported"; r.note = "以前导入过"; }
@@ -2882,9 +2938,7 @@ function importPreview() {
       });
       IMPORT = { rows: rows, keys: keys };
       renderImport();
-    } catch (e) { alertBox(errText(e)); inp.value = ""; }
-  };
-  rd.readAsText(inp.files[0], "utf-8");
+    } catch (e) { alertBox(errText(e)); if (inp) inp.value = ""; }
 }
 function importClasses(level) { return T.classes.filter(function (c) { return c.level === level && !c.archived && !c.demo; }); }
 function defaultImportClass(level) { var l = importClasses(level); return l.length === 1 ? l[0].id : ""; }
@@ -2989,7 +3043,7 @@ async function pagePrecheck() {
     add("ok", "班级：共 " + real.length + " 个" + (demos.length ? "（另外体验班 " + demos.length + " 个）" : ""), open.length ? "现在上课中：" + open.join("、") : "现在没有班在上课。上课时记得按「▶ 开始上课」，学生交的才算出席。");
   }
   var stuN = T.students.length, unb = unbound();
-  if (!stuN) add("warn", "学生名单：0 位", "先去「📊 追踪表 → 学生名单」加学生，或导入网站报名，不要上课时才加。");
+  if (!stuN) add("warn", "学生名单：0 位", "先去「📊 追踪表 → 学生名单」加学生，或「📥 导入名单」（Excel、网站报名都可以），不要上课时才加。");
   else add("ok", "学生名单：" + stuN + " 位", "PIN 在「追踪表 → 学生名单」点进学生就看得到。");
   if (unb.length) add("warn", "有 " + unb.length + " 位学生还没绑班", unb.map(function (s) { return s.level + " " + s.name; }).join("、") + "。没绑班的学生交不了 Code。去「追踪表 → ⚠ 未绑班」选班。");
   var noPhone = T.students.filter(function (s) { return !waNumber(s.phone); });

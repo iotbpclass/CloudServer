@@ -236,7 +236,7 @@ function qaDraw() {
       + '<div class="scroll"><table class="qt"><tr><th class="l">名字</th><th>分数</th>' + qs.map(function (q, i) { return '<th title="' + esc(q.q) + '">' + (i + 1) + "</th>"; }).join("") + "<th>⚡</th></tr>";
     names.forEach(function (n) {
       var r = res[n];
-      h += '<tr><td class="l"><b>' + esc(n) + "</b>" + (r && r.practice ? ' <span class="muted">(练习)</span>' : "") + "</td><td>" + (r ? "<b>" + r.score + "</b>/" + r.total : '<span class="muted">还没交</span>') + "</td>";
+      h += '<tr><td class="l"><b>' + esc(n) + "</b>" + pinByName(n, QA.cid) + (r && r.practice ? ' <span class="muted">(练习)</span>' : "") + "</td><td>" + (r ? "<b>" + r.score + "</b>/" + r.total : '<span class="muted">还没交</span>') + "</td>";
       qs.forEach(function (_, i) { h += r ? (r.marks[i] ? '<td class="y">✓</td>' : '<td class="n">✗</td>') : "<td></td>"; });
       h += "<td>" + (r && r.bones ? r.bones : "") + "</td></tr>";
     });
