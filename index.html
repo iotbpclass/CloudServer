@@ -509,8 +509,8 @@ function paintTop() {
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "上课"], ["code", "📥", "Code"], ["tracker", "📊", "追踪表"], ["takehome", "📦", "带回家"], ["files", "⋯", "更多"]];
-function studentNav() { return [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["files", "📥", tx("nav_files")], ["take", "📦", t2("nav_take")]]; }
-function navActive() { var p = (location.hash.split("/")[2] || ""); return (p === "settings" || p === "files") ? "files" : p; }
+function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")]]; return [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["files", "📥", tx("nav_files")], ["take", "📦", t2("nav_take")]]; }
+function navActive() { var p = (location.hash.split("/")[2] || ""); return (p === "settings" || p === "files" || p === "precheck") ? "files" : p; }
 function navDots() {
   if (!T) return {};
   var live = {}; T.classes.forEach(function (c) { if (inClassToday(c)) live[c.id + "|" + c.week + "|" + c.date] = 1; });
@@ -518,7 +518,7 @@ function navDots() {
   return { classes: T.classes.some(needWeek) || waitingHelp().length > 0, code: todo };
 }
 function moreSeg(active) {
-  return '<div class="seg" style="margin-top:8px"><button class="' + (active === "files" ? "on" : "") + '" onclick="go(\'#/t/files\')">📤 发文件</button><button class="' + (active === "settings" ? "on" : "") + '" onclick="go(\'#/t/settings\')">⚙️ 设定</button></div>';
+  return '<div class="seg" style="margin-top:8px"><button class="' + (active === "files" ? "on" : "") + '" onclick="go(\'#/t/files\')">📤 发文件</button><button class="' + (active === "precheck" ? "on" : "") + '" onclick="go(\'#/t/precheck\')">✅ 开班前检查</button><button class="' + (active === "settings" ? "on" : "") + '" onclick="go(\'#/t/settings\')">⚙️ 设定</button></div>';
 }
 function paintNav(prefix, items, active, dots) {
   var nav = $("nav");
@@ -549,15 +549,16 @@ function route() {
     TEACHER_PAGES[page]();
     return;
   }
-  if (role === "student") {
+  if (role === "student" || role === "demo") {
     var sp = parts[0] === "s" ? parts[1] : "";
+    if (role === "demo" && sp !== "submit") sp = "";
     if (!sp || !STUDENT_PAGES[sp]) { go("#/s/submit"); return; }
     paintNav("s", studentNav(), sp);
     STUDENT_PAGES[sp]();
     return;
   }
   paintNav(null);
-  if (parts[0] === "teacher") renderTeacherLogin(); else renderStudentLogin();
+  if (parts[0] === "teacher") renderTeacherLogin(); else if (LOGIN_TAB === "demo") renderDemoLogin(); else renderStudentLogin();
 }
 
 /* =================================================================
@@ -567,7 +568,7 @@ var LOGIN_MSG = "";
 function renderStudentLogin() {
   var app = $("app");
   app.innerHTML = '<div class="hero">' + chipSVG() + "<h1>" + esc(tx("title")) + '</h1><div class="muted mono">IoT · ARDUINO · ESP32</div></div>'
-    + '<div class="card login glow"><h2>🎓 ' + esc(tx("stu_login")) + '</h2><div class="muted">' + esc(tx("stu_sub")) + "</div>"
+    + '<div class="card login glow">' + loginTabs() + '<h2>🎓 ' + esc(tx("stu_login")) + '</h2><div class="muted">' + esc(tx("stu_sub")) + "</div>"
     + (LOGIN_MSG ? '<div class="okbox">' + esc(LOGIN_MSG) + "</div>" : "")
     + "<label>" + esc(tx("name")) + '</label><input id="lgName" autocomplete="off" autocapitalize="words" placeholder="' + esc(tx("name_ph")) + '">'
     + "<label>" + esc(tx("pin")) + '</label><input id="lgPin" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">'
@@ -655,7 +656,7 @@ function idleTooLong() {
 }
 ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) { window.addEventListener(ev, function () { markActive(false); }, { passive: true }); });
 setInterval(function () {
-  if (ME && ME.role === "student" && idleTooLong()) logout(tx("idle_out"));
+  if (ME && (ME.role === "student" || ME.role === "demo") && idleTooLong()) logout(tx("idle_out"));
 }, 30000);
 
 /* =================================================================
@@ -667,7 +668,7 @@ async function boot() {
   var w = await sb.rpc("whoami");
   if (w.error) { ME = null; toast(friendlyDbError(w.error), true); route(); return; }
   ME = w.data;
-  if (ME.role === "student") {
+  if (ME.role === "student" || ME.role === "demo") {
     if (idleTooLong()) { await logout(tx("idle_out")); return; }
     markActive(true);
     await loadStudent();
@@ -781,7 +782,8 @@ function pageClasses() {
     h += '<div class="card cls' + (isNow || c.open ? " glow" : "") + '" style="animation-delay:' + (i * 40) + 'ms" onclick="openClass(' + jsq(c.id) + ')">'
       + (isNow ? '<span class="nowtag pill acc">现在这班</span>' : "")
       + '<div class="row" style="gap:8px"><span class="live' + (c.open ? " on" : "") + '"></span><span class="nm">' + esc(c.name) + '</span><span class="lvl">' + esc(c.level) + "</span>" + (needWeek(c) ? '<span class="reddot" title="记得换周"></span>' : "") + "</div>"
-      + '<div style="margin-top:6px"><span class="wk">' + esc(c.week) + '</span> <span class="sub">' + esc(topicOf(c.level, c.week)) + "</span></div>"
+      + (isDemoCls(c) ? '<div style="margin-top:6px"><span class="pill acc">🎪 体验班</span> <span class="mono" style="font-weight:800;font-size:18px;letter-spacing:3px">Code ' + esc(c.code) + '</span> <span class="muted">' + demoTaskNames(c.demo_tasks).length + " 样任务</span></div>"
+        : '<div style="margin-top:6px"><span class="wk">' + esc(c.week) + '</span> <span class="sub">' + esc(topicOf(c.level, c.week)) + "</span></div>")
       + '<div class="muted">🕘 ' + esc(timeText(c)) + (c.open ? ' · <b style="color:var(--ok)">上课中</b>' : "") + "</div>"
       + (inClassToday(c) ? liveTiles(c) : '<div class="tiles"><div class="tile"><small>学生</small><b data-count="' + st.total + '">0</b></div>'
       + '<div class="tile"><small>' + esc(c.week) + " 出席</small><b><span data-count=\"" + st.present + '">0</span><span style="font-size:15px;color:var(--ink3)">/' + st.total + "</span></b></div></div>"
@@ -794,10 +796,11 @@ function pageClasses() {
       + archived.map(function (c) { return '<div class="file" style="cursor:pointer" onclick="openClass(' + jsq(c.id) + ')"><span class="fi">📦</span><div class="sp"><div class="fn">' + esc(c.name) + ' <span class="lvl">' + esc(c.level) + '</span></div><div class="muted">已归档 · 学生下载文件还可以</div></div></div>'; }).join("")
       + "</div></details>";
   }
-  var ip2 = infoPair("班名不用写 Level，例如「星期六 10am」。<br>体验班（不用 PIN、打名字就进）在第 3 阶段做。");
+  var ip2 = infoPair("班名不用写 Level，例如「星期六 10am」。<br>体验班：给体验课、假期营用。学生打班级 Code + 名字就进来，不用 PIN，不会进追踪表。");
   h += '<div class="card"><h2>➕ 开一个新班 ' + ip2.btn + "</h2>" + ip2.box
     + '<div class="grid2"><div><label>班名</label><input id="ncName" placeholder="例如：星期六 10am"></div>'
     + '<div><label>Level</label><select id="ncLevel">' + LEVELS.map(function (l) { return "<option>" + l + "</option>"; }).join("") + "</select></div></div>"
+    + '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:12px"><input type="checkbox" id="ncDemo" onchange="$(\'ncLevel\').disabled=this.checked"> 🎪 体验班（不用 PIN：学生打班级 Code + 名字就能交 Code；不算进追踪表）</label>'
     + '<button class="btn" style="margin-top:12px" onclick="createClass()">开这个班</button></div>';
   app.innerHTML = h;
   countUp(app);
@@ -817,9 +820,9 @@ async function refreshTeacher(quiet) {
   route();
 }
 async function createClass() {
-  var name = cleanName($("ncName").value), level = $("ncLevel").value;
+  var name = cleanName($("ncName").value), level = $("ncLevel").value, demo = $("ncDemo") && $("ncDemo").checked;
   if (!name) { alertBox("先填班名，例如：星期六 10am"); return; }
-  var r = await sb.from("classes").insert({ name: name, level: level }).select().single();
+  var r = await sb.from("classes").insert(demo ? { name: name, level: "体验班", demo: true, demo_tasks: ["任务 1"] } : { name: name, level: level }).select().single();
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   T.classes.push(r.data);
   toast("✅ 开好了：" + name);
@@ -838,15 +841,15 @@ function openClass(id) {
   if (c.open) h += '<div class="okbox">● 上课中 · ' + esc(c.week) + " · " + esc(c.date || "") + " " + esc(c.time || "") + "</div>";
   else h += '<div class="muted" style="margin-top:6px">没在上课</div>';
   if (needWeek(c)) h += '<div class="pill warn" style="margin-top:8px">上次已经上过 ' + esc(c.week) + "，帮你选了 " + esc(wk) + "</div>";
-  h += '<div class="tiles"><div class="tile"><small>学生</small><b>' + st.total + '</b></div><div class="tile"><small>' + esc(c.week) + ' 出席</small><b>' + st.present + '/' + st.total + '</b></div><div class="tile"><small>' + esc(c.week) + ' 完成</small><b>' + st.done + "/" + st.total + "</b></div></div>"
+  h += (isDemoCls(c) ? "" : '<div class="tiles"><div class="tile"><small>学生</small><b>' + st.total + '</b></div><div class="tile"><small>' + esc(c.week) + ' 出席</small><b>' + st.present + '/' + st.total + '</b></div><div class="tile"><small>' + esc(c.week) + ' 完成</small><b>' + st.done + "/" + st.total + "</b></div></div>")
     + (inClassToday(c) ? (function () { var ss = sessionStats(c); return '<div class="muted" style="margin-top:8px">📥 交了 <b>' + ss.submitted + "/" + ss.total + "</b>" + (ss.missing.length ? " · 还没交：" + ss.missing.map(esc).join("、") : " · 全部交了 ✅") + "</div>"; })() : "")
-    + "<label>今天第几周</label><select id=\"cWeek\">" + weekOptions(c.level, wk) + "</select>"
+    + (isDemoCls(c) ? demoClassSheetHTML(c) + '<input type="hidden" id="cWeek" value="W1">' : "<label>今天第几周</label><select id=\"cWeek\">" + weekOptions(c.level, wk) + "</select>")
     + '<details class="box" style="margin-top:12px"' + (c.open ? " open" : "") + "><summary>🕘 日期、时间（不改就用今天、现在）</summary><div class=\"in\"><div class=\"grid2\">"
     + '<div><label>日期</label><input type="date" id="cDate" value="' + esc(c.open && c.date ? c.date : todayMYT()) + '"></div>'
     + '<div><label>时间（24 小时）</label><input type="time" id="cTime" value="' + esc(c.open && c.time ? c.time : nowHM()) + '"></div></div></div></details>'
     + '<div class="acts">' + (c.open ? '<button class="btn" onclick="startClass(' + jsq(id) + ')">↻ 更新这堂</button><button class="btn red" onclick="stopClass(' + jsq(id) + ')">■ 下课</button>'
       : '<button class="btn" onclick="startClass(' + jsq(id) + ')">▶ 开始上课</button>')
-    + '<button class="btn ghost" onclick="trackerFor(' + jsq(id) + ')">📊 看追踪表</button><button class="btn ghost" onclick="UI.code.cls=' + jsq(id) + ';go(\'#/t/code\')">📥 看交的 Code</button></div>'
+    + (isDemoCls(c) ? "" : '<button class="btn ghost" onclick="trackerFor(' + jsq(id) + ')">📊 看追踪表</button>') + '<button class="btn ghost" onclick="UI.code.cls=' + jsq(id) + ';go(\'#/t/code\')">📥 看交的 Code</button></div>'
     + '<details class="box" style="margin-top:16px"><summary>⋯ 更多</summary><div class="in"><div class="acts" style="margin-top:0">'
     + '<button class="btn ghost" onclick="renameClass(' + jsq(id) + ')">✏️ 改班名</button>'
     + '<button class="btn ghost" onclick="archiveClass(' + jsq(id) + ',true)">📦 归档（学期结束不用了）</button>'
@@ -899,8 +902,9 @@ async function deleteClass(id) {
 function trackerClass() {
   if (UI.trackerCls === "__unbound__") return null;
   var c = findClass(UI.trackerCls);
+  if (c && c.demo) c = null;
   if (!c) {
-    var nowFirst = classesByNow().filter(function (x) { return !x.archived; })[0] || T.classes[0];
+    var nowFirst = classesByNow().filter(function (x) { return !x.archived && !x.demo; })[0] || T.classes.filter(function (x) { return !x.demo; })[0];
     c = nowFirst || null; UI.trackerCls = c ? c.id : (unbound().length ? "__unbound__" : "");
   }
   return c;
@@ -913,8 +917,8 @@ function pageTracker() {
   var unb = UI.trackerCls === "__unbound__";
   var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「学生名单」点进学生就看得到。");
   var h = '<div class="row" style="margin-top:6px"><h1>📊 追踪表</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="exportExcel()">📥 导出 Excel</button></div>' + ip.box;
-  var act = classesByNow().filter(function (x) { return !x.archived; });
-  var arc = classesByNow().filter(function (x) { return x.archived && studentsOf(x).length; });
+  var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
+  var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
   h += '<div class="chips">' + act.concat(arc).map(function (x) {
     return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="setTrackerCls(' + jsq(x.id) + ')">' + esc(x.name) + "<small>" + esc(x.level) + " · " + studentsOf(x).length + " 人</small></button>";
   }).join("") + '<button class="chip warn' + (unb ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\')">⚠ 未绑班<small>' + unbound().length + " 人</small></button></div>";
@@ -953,7 +957,7 @@ function studentsHTML(c) {
   var list = studentsOf(c);
   var h = '<div class="row" style="margin-top:10px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">共 ' + list.length + ' 位</span><span class="sp"></span>'
     + '<button class="btn ghost sm" onclick="togglePick()">' + (UI.pickMode ? "完成选择" : "☑ 选择") + "</button>"
-    + '<button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')">➕ 加学生</button></div>';
+    + '<button class="btn ghost sm" onclick="openImport()">📥 导入网站报名</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')">➕ 加学生</button></div>';
   if (UI.pickMode) {
     var n = Object.keys(UI.picks).filter(function (k) { return UI.picks[k]; }).length;
     h += '<div class="card flat" style="padding:10px 14px"><div class="row"><span>已选 <b>' + n + '</b> 位</span><span class="sp"></span><button class="btn red sm" onclick="deletePicked()">🗑 删除打勾的学生</button></div></div>';
@@ -1237,7 +1241,7 @@ function pageFiles() {
   var used = T.files.reduce(function (a, f) { return a + (Number(f.size) || 0); }, 0);
   var pct = Math.min(100, used * 100 / STORAGE_LIMIT);
   var opts = "", levels = [];
-  classesByNow().forEach(function (c) { if (c.archived) return; opts += '<option value="class:' + esc(c.id) + '">' + esc(c.name) + "（" + esc(c.level) + "）</option>"; if (levels.indexOf(c.level) < 0) levels.push(c.level); });
+  classesByNow().forEach(function (c) { if (c.archived || c.demo) return; opts += '<option value="class:' + esc(c.id) + '">' + esc(c.name) + "（" + esc(c.level) + "）</option>"; if (levels.indexOf(c.level) < 0) levels.push(c.level); });
   levels.forEach(function (l) { opts += '<option value="level:' + esc(l) + '">📢 全部 ' + esc(l) + " 班</option>"; });
   if (!opts) opts = '<option value="">（先开一个班）</option>';
   var ip = infoPair("选发给哪个班（或某个 Level 的全部班）、第几周。学生登入后在「文件」看得到他们班<b>整年</b>所有周的文件。<br>同一个班、同一周、同一个文件名再发一次，会换成新的。单个文件最多 30 MB。");
@@ -1396,7 +1400,7 @@ async function backupNow(btn) {
   btn.disabled = false;
   if (!j.ok || (j.backup && j.backup.ok === false)) { alertBox("备份失败：" + (j.error || (j.backup && j.backup.error) || "")); }
   else toast("✅ 备份好了");
-  pageSettings();
+  route();
 }
 async function disconnectDrive() {
   if (!await ask({ title: "断开 Google Drive？", text: "断开后就不会自动备份了。Drive 里已经备份的文件不会删。", yes: "断开", danger: true })) return;
@@ -1464,6 +1468,8 @@ async function loadTeacherP2() {
     T.subs = res[0];
     T.help = (res[1].data || []);
     T.takehome = res[2];
+    var dm = await sb.from("demo_members").select("*");
+    T.demoMembers = dm.data || [];
   } catch (e) {
     toast("载入失败：" + friendlyDbError(e), true);
     T.subs = T.subs || []; T.help = T.help || []; T.takehome = T.takehome || [];
@@ -1533,6 +1539,11 @@ function sessionSubs(c) {
   return (T.subs || []).filter(function (s) { return s.class_id === c.id && s.week === c.week && s.date === c.date; });
 }
 function sessionStats(c) {
+  if (isDemoCls(c)) {
+    var ppl = {}; sessionSubs(c).forEach(function (s) { ppl[s.name.toLowerCase()] = 1; });
+    var n = Object.keys(ppl).length;
+    return { total: Math.max(n, demoMembersOf(c).length), submitted: n, missing: [] };
+  }
   var list = studentsOf(c), sub = {};
   sessionSubs(c).forEach(function (s) { if (s.student_id) sub[s.student_id] = true; });
   var missing = list.filter(function (s) { return !sub[s.id]; }).map(function (s) { return s.name; });
@@ -1548,7 +1559,7 @@ function helpCardHTML() {
   var h = '<div class="card glow" style="border-color:var(--warn);box-shadow:0 0 26px rgba(251,191,36,.25)"><h2>🙋 举手排队 <span class="pill warn">' + list.length + " 位在等</span></h2>";
   list.forEach(function (x, i) {
     var c = findClass(x.class_id), mins = Math.floor((Date.now() - new Date(x.created_at).getTime()) / 60000);
-    h += '<div class="file"><span class="fi mono" style="color:var(--warn);font-weight:900">' + (i + 1) + '</span><div class="sp"><div class="fn">' + esc(x.name) + ' <span class="muted">· ' + esc(c ? c.name : "") + " " + esc(x.week) + (x.task ? " · " + esc(taskName(x.task)) : "") + "</span></div>"
+    h += '<div class="file"><span class="fi mono" style="color:var(--warn);font-weight:900">' + (i + 1) + '</span><div class="sp"><div class="fn">' + esc(x.name) + ' <span class="muted">· ' + esc(c ? c.name : "") + " " + esc(x.week) + (x.task ? " · " + esc(subTaskName(x)) : "") + "</span></div>"
       + '<div class="muted">' + (x.problem ? "卡在：" + esc(x.problem) + " · " : "") + (mins < 1 ? "刚刚" : "等了 " + mins + " 分钟") + "</div></div>"
       + '<button class="btn ghost sm" onclick="viewStudentCode(' + jsq(x.student_id) + "," + jsq(x.week) + ')">📄 Code</button><button class="btn sm" onclick="helpDone(' + jsq(x.id) + ')">✓ 好了</button></div>';
   });
@@ -1583,7 +1594,7 @@ async function viewSubs(ids) {
   var h = '<button class="x" type="button" onclick="closeSheets()">✕</button><h2>📄 ' + esc(list[0].name) + ' <span class="lvl">' + esc(list[0].level) + "</span></h2>";
   list.forEach(function (s) {
     var c = codes[s.id] || {};
-    h += '<div class="card flat" style="padding:12px"><div class="row"><span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(taskName(s.task)) + "</span>" + (s.home ? '<span class="pill acc">🏠 在家交</span>' : "") + '<span class="muted">' + esc(s.week) + " · " + esc(fmtTime(s.created_at)) + " · " + esc(s.board) + "</span></div>"
+    h += '<div class="card flat" style="padding:12px"><div class="row"><span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</span>" + (s.home ? '<span class="pill acc">🏠 在家交</span>' : "") + '<span class="muted">' + esc(s.week) + " · " + esc(fmtTime(s.created_at)) + " · " + esc(s.board) + "</span></div>"
       + (s.partners && s.partners.length ? '<div class="muted">👥 跟 ' + esc(s.partners.join("、")) + " 共用电脑</div>" : "")
       + (s.problem ? '<div class="muted">卡在：' + esc(s.problem) + "</div>" : "")
       + '<pre class="codev">' + esc(c.code || "") + "</pre>" + (c.log ? '<div class="muted">串口 Log：</div><pre class="codev log">' + esc(c.log) + "</pre>" : "")
@@ -1614,7 +1625,7 @@ async function copyForAI(btn, ids) {
   if (chs.length) lines.push("这周的挑战：" + chs.map(function (x, i) { return "★挑战" + (i + 1) + " " + x; }).join(" / "));
   list.forEach(function (x) {
     var c = codes[x.id] || {};
-    lines.push("", "—— 任务：" + taskName(x.task) + (x.home ? "（在家交）" : "") + " ——", "学生说遇到的问题：" + (x.problem || "（没填）"), "```", c.code || "", "```");
+    lines.push("", "—— 任务：" + subTaskName(x) + (x.home ? "（在家交）" : "") + " ——", "学生说遇到的问题：" + (x.problem || "（没填）"), "```", c.code || "", "```");
     if (c.log) lines.push("串口 Log：", "```", c.log, "```");
   });
   lines.push("", "请按下面的格式回答，要简短：", "1) " + (list.length > 1 ? "每个任务有没有语法错" : "有没有语法错"), "2) 逻辑问题（例如 delay 卡住、millis 没更新、pinMode 漏了）",
@@ -1637,7 +1648,7 @@ function sketchSafe(n) { var t = String(n || "").replace(/[^A-Za-z0-9_]+/g, "_")
 function inoPlan(list) {   // → [{path:[...], name, id}]
   var out = [], usedByClass = {};
   list.forEach(function (s) {
-    var sk = sketchSafe(s.name), suf = TASK_SUFFIX[s.task] || "base", d = String(s.date || "").replace(/-/g, "");
+    var sk = sketchSafe(s.name), suf = TASK_SUFFIX[s.task] || (/^T\d+$/.test(s.task) ? s.task.toLowerCase() : "base"), d = String(s.date || "").replace(/-/g, "");
     var hist = sk + "_" + s.week + "_" + suf + "_" + d;
     out.push({ path: ["ByName", folderSafe(s.name), hist], name: hist + ".ino", id: s.id });
     var clsFolder = folderSafe((s.class_name || "class") + "_" + s.level + "_" + s.week + "_" + d + (s.home ? "_home" : ""));
@@ -1711,7 +1722,7 @@ async function downloadIno(ids) {
   var codes = await fetchCode(ids);
   ids.forEach(function (id) {
     var s = subById(id); if (!s) return;
-    saveBlob(new Blob([(codes[id] || {}).code || ""], { type: "text/plain;charset=utf-8" }), sketchSafe(s.name) + "_" + s.week + "_" + (TASK_SUFFIX[s.task] || "base") + ".ino");
+    saveBlob(new Blob([(codes[id] || {}).code || ""], { type: "text/plain;charset=utf-8" }), sketchSafe(s.name) + "_" + s.week + "_" + (TASK_SUFFIX[s.task] || String(s.task || "base").toLowerCase()) + ".ino");
   });
 }
 function saveBlob(blob, name) {
@@ -1765,7 +1776,7 @@ function pageCode() {
     var open = (g.key in F.open) ? F.open[g.key] : (live || gi === 0);
     F.open[g.key] = open;   // 记下画出来的样子：浏览器插入「已展开」的 details 也会触发 toggle，状态一样就不重画
     var cards = open ? studentCards(g) : [];
-    h += '<details class="box"' + (open ? " open" : "") + ' ontoggle="codeToggle(this,' + jsq(g.key) + ')"><summary>' + (live ? '<span class="live on"></span>' : (allHome ? "🏠" : "📦"))
+    h += '<details class="box"' + (open ? " open" : "") + ' ontoggle="codeToggle(this,' + jsq(g.key) + ')"><summary>' + (live ? '<span class="live on"></span>' : (isDemoCls(findClass(g.class_id)) ? "🎪" : (allHome ? "🏠" : "📦")))
       + " " + esc(g.class_name) + ' <span class="lvl">' + esc(g.level) + '</span><span class="mono" style="color:var(--accent)">' + esc(g.week) + '</span><span class="muted">' + esc(g.date) + "</span>"
       + (todo ? '<span class="pill warn">待检查 ' + todo + "</span>" : '<span class="pill ok">✓ 全部检查完</span>') + '</summary><div class="in">';
     if (open) {
@@ -1781,9 +1792,9 @@ function pageCode() {
         var home = st.list.some(function (s) { return s.home; }), picked = !!F.picks[st.key];
         h += '<div class="stu" style="position:relative' + (done ? ";opacity:.78" : "") + (picked ? ";border-color:var(--accent)" : "") + '">'
           + '<input type="checkbox" class="pickbox"' + (picked ? " checked" : "") + ' onchange="pickSubs(' + jsq(st.key) + "," + jsq(JSON.stringify(ids)) + ',this.checked)">'
-          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list[0].student_id ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
+          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list[0].student_id || isDemoCls(findClass(st.list[0].class_id)) ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
           + (mates.length ? '<div class="muted">👥 跟 ' + esc(mates.join("、")) + " 共用电脑</div>" : "")
-          + '<div class="att" style="margin-top:8px">' + st.list.map(function (s) { return '<button class="' + (s.checked ? "on a-ok" : "") + '" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ')" title="' + (s.checked ? "检查过了（按一下取消）" : "按一下＝检查过，算完成") + '">' + (s.checked ? "✓ " : "○ ") + esc(taskName(s.task)) + "</button>"; }).join("") + "</div>"
+          + '<div class="att" style="margin-top:8px">' + st.list.map(function (s) { return '<button class="' + (s.checked ? "on a-ok" : "") + '" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ')" title="' + (s.checked ? "检查过了（按一下取消）" : "按一下＝检查过，算完成") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</button>"; }).join("") + "</div>"
           + (prob ? '<div class="muted" style="margin-top:6px">卡在：' + esc(prob) + "</div>" : "")
           + '<div class="muted mono" style="font-size:12px;margin-top:4px">' + esc(fmtTime(st.list[st.list.length - 1].created_at).slice(11)) + " 交</div>"
           + '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">📄 看</button><button class="btn ghost sm" onclick="copyForAI(this,' + esc(JSON.stringify(ids)) + ')">🤖 复制给 AI</button><button class="btn ghost sm" onclick="saveToFolder(' + esc(JSON.stringify(ids)) + ')" title="写进资料夹">💾</button><button class="btn ghost sm" onclick="deleteSubs(' + esc(JSON.stringify(ids)) + "," + jsq(st.name) + ')" title="删掉">🗑</button></div></div>';
@@ -1993,7 +2004,7 @@ function saveDraft() {
 function loadDraft() { try { return JSON.parse(localStorage.getItem(draftKey()) || "{}") || {}; } catch (e) { return {}; } }
 async function refreshMe() {
   var w = await sb.rpc("whoami");
-  if (!w.error && w.data && w.data.role === "student") ME = w.data;
+  if (!w.error && w.data && (w.data.role === "student" || w.data.role === "demo")) ME = w.data;
 }
 async function loadStudentP2() {
   var r = await Promise.all([sb.rpc("my_week_submissions"), sb.rpc("my_classmates"), sb.rpc("my_help")]);
@@ -2041,6 +2052,7 @@ function t2(k) { return (TX2[LANG] && TX2[LANG][k] != null) ? TX2[LANG][k] : (TX
 function taskLabelS(t) { return t === "挑战1" ? t2("t_c1") : (t === "挑战2" ? t2("t_c2") : t2("t_base")); }
 
 async function stuSubmit() {
+  if (ME && ME.role === "demo") return demoSubmitPage();
   var app = $("app");
   if (!STU.mates) await loadStudentP2();
   var d = loadDraft(), chs = ME.class_id ? challengesOf(ME.level, ME.class_week) : [];
@@ -2187,12 +2199,396 @@ async function pickTake(id) {
   stuTake();
 }
 
-var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings };
+/* =================================================================
+   第 3a 阶段：体验班、导入网站报名、开班前检查
+   ================================================================= */
+var APP_URL = location.origin + location.pathname.replace(/index\.html$/, "");
+function isDemoCls(c) { return !!(c && c.demo); }
+function demoTaskNames(tasks) {
+  var list = (tasks && tasks.length ? tasks : [""]).slice(0, 10);
+  return list.map(function (t, i) { return String(t || "").trim() || ("任务 " + (i + 1)); });
+}
+// 任务名字：体验班的 T1、T2… 换成老师写的名字
+function subTaskName(s) {
+  if (s && /^T\d+$/.test(s.task)) {
+    var c = findClass(s.class_id), names = demoTaskNames(c ? c.demo_tasks : []), i = parseInt(s.task.slice(1), 10) - 1;
+    return names[i] || s.task;
+  }
+  return taskName(s && s.task);
+}
+function demoMembersOf(c) { return (T.demoMembers || []).filter(function (m) { return m.class_id === c.id; }); }
+
+/* ---------- 学生登入页：体验班 ---------- */
+var TX3 = {
+  zh: { tab_stu: "🎓 学生", tab_demo: "🎪 体验班", demo_sub: "打老师给的班级 Code 和你的名字就可以进来，不用 PIN。", demo_code: "班级 Code", demo_go: "进去",
+    d_no_class: "找不到这个班级 Code，再看一次白板。", d_not_demo: "这个班要用「名字 + PIN」登入（按上面「🎓 学生」）。", d_ended: "这个体验班已经结束了。", d_empty: "先打班级 Code 和你的名字。", d_locked: "试太多次了，10 分钟后再试。",
+    d_not_open: "老师还没开始上课（或已经下课），现在交不了。", d_mates_add: "同学名字（还没出现在上面的）", d_add: "加", nav_demo: "交 Code" },
+  en: { tab_stu: "🎓 Student", tab_demo: "🎪 Trial class", demo_sub: "Type the class code from your teacher and your name. No PIN needed.", demo_code: "Class code", demo_go: "Enter",
+    d_no_class: "Class code not found. Check the whiteboard again.", d_not_demo: "This class signs in with name + PIN (tap \"🎓 Student\" above).", d_ended: "This trial class has ended.", d_empty: "Type the class code and your name first.", d_locked: "Too many tries. Try again in 10 minutes.",
+    d_not_open: "Class hasn't started (or has ended). You can't submit now.", d_mates_add: "Classmate's name (not listed above)", d_add: "Add", nav_demo: "Submit" }
+};
+function t3(k) { return (TX3[LANG] && TX3[LANG][k] != null) ? TX3[LANG][k] : (TX3.zh[k] || k); }
+var LOGIN_TAB = "stu";
+function loginTabs() {
+  return '<div class="seg" style="margin-bottom:6px"><button class="' + (LOGIN_TAB === "stu" ? "on" : "") + '" onclick="LOGIN_TAB=\'stu\';route()">' + esc(t3("tab_stu")) + '</button><button class="' + (LOGIN_TAB === "demo" ? "on" : "") + '" onclick="LOGIN_TAB=\'demo\';route()">' + esc(t3("tab_demo")) + "</button></div>";
+}
+function renderDemoLogin() {
+  $("app").innerHTML = '<div class="hero">' + chipSVG() + "<h1>" + esc(tx("title")) + '</h1><div class="muted mono">IoT · ARDUINO · ESP32</div></div>'
+    + '<div class="card login glow">' + loginTabs() + '<h2>🎪 ' + esc(t3("tab_demo").replace("🎪 ", "")) + '</h2><div class="muted">' + esc(t3("demo_sub")) + "</div>"
+    + (LOGIN_MSG ? '<div class="okbox">' + esc(LOGIN_MSG) + "</div>" : "")
+    + "<label>" + esc(t3("demo_code")) + '</label><input id="dmCode" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••">'
+    + "<label>" + esc(tx("name")) + '</label><input id="dmName" autocomplete="off" autocapitalize="words">'
+    + '<div id="dmErr"></div><button class="btn wide" style="margin-top:14px" id="dmGo" onclick="demoLogin()">' + esc(t3("demo_go")) + "</button>"
+    + '<div style="text-align:right;margin-top:14px"><a href="#/teacher" class="muted">' + esc(tx("teacher_link")) + "</a></div></div>";
+  $("dmCode").addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); });
+  $("dmCode").addEventListener("keydown", function (e) { if (e.key === "Enter") $("dmName").focus(); });
+  $("dmName").addEventListener("keydown", function (e) { if (e.key === "Enter") demoLogin(); });
+}
+async function demoLogin() {
+  var code = $("dmCode").value.trim(), name = cleanName($("dmName").value), err = $("dmErr");
+  err.innerHTML = "";
+  if (!code || !name) { err.innerHTML = '<div class="err">' + esc(t3("d_empty")) + "</div>"; return; }
+  var btn = $("dmGo"); btn.disabled = true;
+  try {
+    var j = await callFn("student-login", { code: code, name: name });
+    if (!j.ok) {
+      var k = { no_class: "d_no_class", not_demo: "d_not_demo", ended: "d_ended", empty: "d_empty", locked: "d_locked" }[j.code];
+      err.innerHTML = '<div class="err">' + esc(k ? t3(k) : tx("err_server")) + "</div>"; btn.disabled = false; return;
+    }
+    var s = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+    if (s.error) throw s.error;
+    markActive(true); LOGIN_MSG = "";
+    await boot();
+  } catch (e) { err.innerHTML = '<div class="err">' + esc(tx("err_net")) + "</div>"; btn.disabled = false; }
+}
+
+/* ---------- 体验班学生：交 Code ---------- */
+async function loadDemoP2() {
+  var r = await Promise.all([sb.rpc("demo_my_submissions"), sb.rpc("demo_classmates"), sb.rpc("my_help")]);
+  STU.week = r[0].data || [];
+  STU.mates = (r[1].data || []).map(function (x) { return typeof x === "string" ? x : x.demo_classmates; });
+  STU.help = r[2].data || { status: "none" };
+}
+async function demoSubmitPage() {
+  var app = $("app");
+  if (!STU.mates) await loadDemoP2();
+  var d = loadDraft(), names = demoTaskNames(ME.demo_tasks);
+  var curTask = /^T\d+$/.test(d.task) && parseInt(d.task.slice(1), 10) <= names.length ? d.task : "T1";
+  var h = whoHTML() + "<h1>📤 " + esc(t2("submit_h")) + "</h1>";
+  if (ME.archived) { app.innerHTML = h + '<div class="card"><div class="err">' + esc(t3("d_ended")) + "</div></div>"; return; }
+  h += '<div class="card ' + (ME.in_class ? "glow" : "") + '">' + (ME.in_class ? '<div class="okbox" style="margin:0">✅ ' + esc(ME.class_name) + "</div>" : '<div class="err" style="margin:0">' + esc(t3("d_not_open")) + "</div>")
+    + '<div class="row" style="margin-top:8px;gap:6px">' + (STU.week.length ? '<span class="muted">' + esc(t2("today")) + "</span>" + STU.week.map(function (s) { var i = parseInt(String(s.task).slice(1), 10) - 1; return '<span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(names[i] || s.task) + "</span>"; }).join("") : '<span class="muted">' + esc(t2("none_yet")) + "</span>") + "</div></div>";
+  var extra = STU.partners.filter(function (n) { return STU.mates.indexOf(n) < 0; });
+  h += '<details class="box"' + (STU.partners.length ? " open" : "") + "><summary>" + esc(t2("pt_title")) + (STU.partners.length ? ' <span class="pill acc">' + STU.partners.length + "</span>" : "") + '</summary><div class="in"><div class="muted">' + esc(t2("pt_hint")) + '</div><div class="chips" style="margin-top:8px">'
+    + STU.mates.concat(extra).map(function (n) { var on = STU.partners.indexOf(n) >= 0; return '<button class="chip' + (on ? " on" : "") + '" onclick="togglePartner(' + jsq(n) + ')">' + (on ? "✅ " : "") + esc(n) + "</button>"; }).join("")
+    + '</div><div class="row" style="margin-top:8px;gap:6px"><input id="dmMate" style="flex:1" placeholder="' + esc(t3("d_mates_add")) + '"><button class="btn ghost sm" onclick="addDemoMate()">' + esc(t3("d_add")) + "</button></div></div></details>";
+  h += '<div class="card"><label style="margin-top:0">' + esc(t2("task")) + "</label>"
+    + names.map(function (n, i) { var v = "T" + (i + 1); return '<label class="file" style="cursor:pointer;margin:6px 0 0;font-weight:400"><input type="radio" name="task" value="' + v + '"' + (v === curTask ? " checked" : "") + ' onchange="saveDraft()"><div class="sp"><b>' + esc(n) + "</b></div></label>"; }).join("")
+    + '<div class="grid2"><div><label>' + esc(t2("board")) + '</label><select id="sBoard" onchange="saveDraft()"><option' + (d.board === "ESP32" ? "" : " selected") + ">Arduino Uno</option><option" + (d.board === "ESP32" ? " selected" : "") + ">ESP32</option></select></div>"
+    + "<div><label>" + esc(t2("problem")) + '</label><input id="sProb" value="' + esc(d.problem || "") + '" placeholder="' + esc(t2("problem_ph")) + '" oninput="saveDraft()"></div></div>'
+    + "<label>" + esc(t2("code")) + ' *</label><textarea class="code" id="sCode" spellcheck="false" placeholder="' + esc(t2("code_ph")) + '" oninput="saveDraft()">' + esc(d.code || "") + "</textarea>"
+    + '<details class="box"><summary>' + esc(t2("log")) + '</summary><div class="in"><textarea class="code" id="sLog" style="min-height:90px" spellcheck="false" placeholder="' + esc(t2("log_ph")) + '" oninput="saveDraft()">' + esc(d.log || "") + "</textarea></div></details>"
+    + '<button class="btn wide" style="margin-top:12px" id="sSend" onclick="submitDemo()"' + (ME.in_class ? "" : " disabled") + ">" + esc(t2("send")) + '</button><div id="sMsg"></div></div>';
+  h += '<div class="card" style="border-style:dashed;border-color:var(--warn)"><h2>' + esc(t2("help_t")) + '</h2><div class="muted">' + esc(t2("help_hint")) + '</div><div id="helpBox"></div></div>';
+  app.innerHTML = h;
+  paintHelp();
+  clearInterval(STU.meTimer);
+  STU.meTimer = setInterval(async function () {
+    if (location.hash !== "#/s/submit" || !ME || ME.role !== "demo" || document.visibilityState !== "visible") return;
+    var was = ME.in_class + "|" + ME.class_week + "|" + JSON.stringify(ME.demo_tasks);
+    await refreshMe();
+    if (was !== ME.in_class + "|" + ME.class_week + "|" + JSON.stringify(ME.demo_tasks)) { saveDraft(); await loadDemoP2(); demoSubmitPage(); }
+  }, 30000);
+}
+function addDemoMate() {
+  var n = cleanName(($("dmMate") || {}).value);
+  if (!n) return;
+  if (STU.partners.indexOf(n) < 0) {
+    if (STU.partners.length >= 3) { alertBox(t2("pt_max")); return; }
+    STU.partners.push(n);
+    try { sessionStorage.setItem("iot_partners", JSON.stringify(STU.partners)); } catch (e) {}
+  }
+  saveDraft(); demoSubmitPage();
+}
+async function submitDemo() {
+  var code = $("sCode").value, msg = $("sMsg");
+  if (!code.trim()) { msg.innerHTML = '<div class="err">' + esc(t2("need_code")) + "</div>"; return; }
+  var task = (document.querySelector('input[name="task"]:checked') || {}).value || "T1";
+  var btn = $("sSend"); btn.disabled = true; msg.innerHTML = "";
+  var r = await sb.rpc("demo_submit", { p_task: task, p_board: $("sBoard").value, p_problem: $("sProb").value, p_code: code, p_log: ($("sLog") || {}).value || "", p_partners: STU.partners });
+  btn.disabled = false;
+  if (r.error) { msg.innerHTML = '<div class="err">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
+  var j = r.data, text = (j.updated ? t2("updated") : t2("sent")) + "  " + j.class_name + " · " + j.task_name;
+  if (j.partners && j.partners.length) text += "\n👥 " + t2("with") + j.partners.join("、");
+  await loadDemoP2(); demoSubmitPage();
+  $("sMsg").innerHTML = '<div class="okbox" style="white-space:pre-line">' + esc(text) + "</div>";
+}
+
+/* ---------- 老师：体验班 ---------- */
+function demoClassSheetHTML(c) {
+  var names = demoTaskNames(c.demo_tasks), subs = sessionSubs(c), people = {};
+  subs.forEach(function (s) { people[s.name.toLowerCase()] = 1; });
+  var allSubs = (T.subs || []).filter(function (s) { return s.class_id === c.id; });
+  return '<div class="tile" style="text-align:center;margin-top:10px"><small>学生打这个 Code + 名字进来（不用 PIN）</small><b class="mono" style="font-size:38px;letter-spacing:8px">' + esc(c.code) + "</b>"
+    + '<div class="muted">网址：' + esc(APP_URL) + " → 🎪 体验班</div></div>"
+    + '<div class="tiles"><div class="tile"><small>进来过</small><b>' + demoMembersOf(c).length + '</b></div><div class="tile"><small>这堂交了 Code</small><b>' + Object.keys(people).length + "</b></div></div>"
+    + '<label>这次做几样东西（一行一样，最多 10 样）</label><textarea id="dTasks" style="min-height:110px">' + esc((c.demo_tasks && c.demo_tasks.length ? c.demo_tasks : names).join("\n")) + "</textarea>"
+    + '<button class="btn ghost sm" style="margin-top:8px" onclick="saveDemoTasks(' + jsq(c.id) + ')">💾 保存任务</button>'
+    + '<div class="acts" style="margin-top:14px"><button class="btn red" onclick="clearDemo(' + jsq(c.id) + ')">🧹 清空这个体验班（' + allSubs.length + " 份 Code）</button></div>"
+    + '<div class="muted" style="margin-top:6px">清空前会先把全部 Code 打包成 zip 下载到你电脑，下载好了才删。清空后学生要重新打名字。</div>';
+}
+async function saveDemoTasks(cid) {
+  var list = $("dTasks").value.split(/\n+/).map(function (x) { return x.trim().slice(0, 40); }).filter(Boolean);
+  if (!list.length) { alertBox("至少要 1 样"); return; }
+  if (list.length > 10) { alertBox("最多 10 样"); return; }
+  var r = await sb.from("classes").update({ demo_tasks: list }).eq("id", cid);
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  findClass(cid).demo_tasks = list; toast("✅ 任务存好了：" + list.join("、"));
+}
+async function clearDemo(cid) {
+  var c = findClass(cid), items = (T.subs || []).filter(function (s) { return s.class_id === cid && !s.student_id; });
+  if (!await askClear(["要清空体验班「" + c.name + "」：", "· " + items.length + " 份 Code、举手纪录、进来过的名字", "", "会先下载一个 zip（全部 Code + 名单.csv），下载好了才删。"])) return;
+  if (items.length) {
+    try {
+      await loadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+      var codes = await fetchCode(items.map(function (s) { return s.id; }));
+      var zip = new window.JSZip(), used = {}, rows = [["名字", "同组同学", "任务", "日期", "交的时间", "问题", "资料夹"]];
+      items.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; }).forEach(function (s) {
+        var sk = sketchSafe(s.name) + "_" + s.task.toLowerCase(), base = sk, n = 2;
+        while (used[sk]) { sk = base + "_" + n; n++; }
+        used[sk] = 1;
+        var person = folderSafe(s.name), cd = codes[s.id] || {};
+        zip.file(person + "/" + sk + "/" + sk + ".ino", cd.code || "");
+        if (cd.log) zip.file(person + "/" + sk + "/serial_log.txt", cd.log);
+        rows.push([s.name, (s.partners || []).join("、"), subTaskName(s), s.date, fmtTime(s.created_at), s.problem || "", person + "/" + sk]);
+      });
+      zip.file("名单.csv", "﻿" + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n"));
+      saveBlob(await zip.generateAsync({ type: "blob" }), folderSafe("体验班_" + c.name + "_" + todayMYT()) + ".zip");
+    } catch (e) { alertBox("打包失败，所以没有删任何东西：" + errText(e)); return; }
+  }
+  var r = await sb.rpc("demo_clear", { p_class: cid });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  closeSheets(); await refreshTeacher(true);
+  alertBox("✅ 清空了：" + r.data.count + " 份 Code（" + r.data.people + " 位）" + (items.length ? "\nzip 已经下载到你电脑。" : ""));
+}
+function csvCell(v) { v = String(v == null ? "" : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+
+/* =================================================================
+   导入网站报名（Netlify → Forms → signup → Download CSV）
+   ================================================================= */
+var SIGNUP_COLUMNS = {
+  name: ["student_name", "studentname", "student", "学生姓名", "name"], school: ["school", "学校"], grade: ["grade", "年级"],
+  parent: ["parent_name", "parentname", "parent", "家长姓名"], phone: ["parent_phone", "parentphone", "phone", "家长电话", "telephone"],
+  consent: ["consent", "同意"], created: ["created_at", "created", "submitted_at", "date", "timestamp", "time"], id: ["id", "submission_id"]
+};
+var IMPORT_STATUS = { "new": ["新报名", "ok"], later: ["先联络", "warn"], dup_name: ["已在名单", ""], imported: ["导入过", ""], ignored: ["已忽略", ""], no_consent: ["没勾同意", "bad"], bad_grade: ["年级不明", "bad"], repeat: ["重复报名", ""] };
+var IMPORT = null, IMPORT_HIDE_OLD = true;
+function gradeLevel() { return (COURSE && COURSE.grade_level) || {}; }
+function entryLevels() { var out = []; Object.keys(gradeLevel()).forEach(function (g) { var l = gradeLevel()[g]; if (l && out.indexOf(l) < 0) out.push(l); }); return out.length ? out : LEVELS.slice(); }
+function parseCSV(text) {
+  text = String(text || "").replace(/^﻿/, "");
+  var rows = [], row = [], cell = "", q = false;
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function normHeader(h) { return String(h || "").trim().toLowerCase().replace(/[\s\-]+/g, "_"); }
+function parseSignup(text) {
+  var rows = parseCSV(text);
+  if (!rows.length) throw new Error("CSV 是空的");
+  var heads = rows[0].map(normHeader), idx = {};
+  Object.keys(SIGNUP_COLUMNS).forEach(function (k) { for (var i = 0; i < SIGNUP_COLUMNS[k].length; i++) { var j = heads.indexOf(normHeader(SIGNUP_COLUMNS[k][i])); if (j >= 0) { idx[k] = j; break; } } });
+  if (idx.name == null || idx.grade == null) throw new Error("这个 CSV 看起来不是网站报名表下载的（找不到学生姓名或年级栏）");
+  var out = [];
+  rows.slice(1).forEach(function (raw) {
+    if (!raw.some(function (c) { return String(c).trim(); })) return;
+    function col(k) { var i = idx[k]; return i != null && i < raw.length ? String(raw[i]).trim() : ""; }
+    var name = cleanName(col("name")); if (!name) return;
+    var phone = col("phone"), created = col("created"), sid = col("id");
+    out.push({ key: sid || (nameKey(name) + "|" + phone.replace(/\D/g, "") + "|" + created), name: name, school: col("school").slice(0, 80), grade: col("grade").slice(0, 20),
+      parent: col("parent").slice(0, 60), phone: phone.slice(0, 30), created: created.slice(0, 30), consent: idx.consent == null ? true : !!col("consent") });
+  });
+  return out;
+}
+async function importKeys() {
+  var r = await sb.from("app_settings").select("value").eq("key", "signup_import").maybeSingle();
+  var v = (r.data && r.data.value) || {};
+  return { imported: v.imported || [], ignored: v.ignored || [] };
+}
+function openImport() {
+  openSheet('<h2>📥 导入网站报名</h2><div class="infotext show">在 Netlify 打开网站 → <b>Forms</b> → <b>signup</b> → 下载 CSV，再在这里选那个档。<br>系统照年级（course.json 的 grade_level）帮你分 Level，每一格都可以改。先给你看预览，确认了才加进名单；以前导入过、忽略过的会自动标出来。</div>'
+    + '<input type="file" id="impFile" accept=".csv,text/csv" onchange="importPreview()"><div id="impBox"></div>');
+}
+function importPreview() {
+  var inp = $("impFile"); if (!inp.files.length) return;
+  var rd = new FileReader();
+  rd.onload = async function () {
+    try {
+      var rows = parseSignup(String(rd.result || "")), keys = await importKeys(), seen = {}, gl = gradeLevel();
+      rows.forEach(function (r) {
+        var lv = gl[r.grade]; r.level = lv || ""; r.status = "new"; r.note = "";
+        if (lv === undefined) { r.status = "bad_grade"; r.note = "看不懂这个年级，请你自己选"; }
+        else if (lv === "") { r.status = "later"; r.note = "年级太小：先联络家长"; }
+        if (keys.ignored.indexOf(r.key) >= 0) { r.status = "ignored"; r.note = "你以前按了忽略"; }
+        else if (keys.imported.indexOf(r.key) >= 0) { r.status = "imported"; r.note = "以前导入过"; }
+        else if (r.level && T.students.some(function (s) { return s.level === r.level && nameKey(s.name) === nameKey(r.name); })) { r.status = "dup_name"; r.note = "名单上已经有同名学生"; }
+        else if (!r.consent) { r.status = "no_consent"; r.note = "没有勾同意"; }
+        var dk = nameKey(r.name) + "|" + r.phone.replace(/\D/g, "");
+        if (seen[dk] && r.status === "new") { r.status = "repeat"; r.note = "同一个人报了两次（以第一份为准）"; }
+        seen[dk] = 1;
+        r.action = (r.status === "new" && r.level) ? r.level : "";
+        r.class_id = defaultImportClass(r.action);
+      });
+      IMPORT = { rows: rows, keys: keys };
+      renderImport();
+    } catch (e) { alertBox(errText(e)); inp.value = ""; }
+  };
+  rd.readAsText(inp.files[0], "utf-8");
+}
+function importClasses(level) { return T.classes.filter(function (c) { return c.level === level && !c.archived && !c.demo; }); }
+function defaultImportClass(level) { var l = importClasses(level); return l.length === 1 ? l[0].id : ""; }
+function isOldImport(r) { return r.status === "imported" || r.status === "ignored"; }
+function renderImport() {
+  var box = $("impBox"); if (!box || !IMPORT) return;
+  var rows = IMPORT.rows, EL = entryLevels();
+  if (!rows.length) { box.innerHTML = '<div class="empty">这个档里没有报名。</div>'; return; }
+  var old = rows.filter(isOldImport).length, add = rows.filter(function (r) { return EL.indexOf(r.action) >= 0; }).length, ign = rows.filter(function (r) { return r.action === "ignore"; }).length;
+  var h = '<div class="muted" style="margin:10px 0">共 ' + rows.length + " 份报名" + (old ? "，其中 " + old + ' 份以前处理过 <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-weight:400"><input type="checkbox"' + (IMPORT_HIDE_OLD ? " checked" : "") + ' onchange="IMPORT_HIDE_OLD=this.checked;renderImport()"> 隐藏处理过的</label>' : "") + "。</div>";
+  var picked = rows.filter(function (r) { return r._pick; }).length;
+  h += '<div class="card flat" style="padding:12px;margin:8px 0;border-color:var(--accent)"><div class="row" style="gap:8px"><b>☑ 一次设定好几位</b><span class="sp"></span>'
+    + '<button class="btn ghost sm" onclick="pickImport(\'new\')">勾全部新报名</button><button class="btn ghost sm" onclick="pickImport(\'none\')">全部不勾</button></div>'
+    + '<div class="muted" style="margin-top:4px">已勾 <b>' + picked + '</b> 位。选好下面的 Level 和班，按「套用」。</div>'
+    + '<div class="grid2" style="margin-top:6px"><select id="bulkLv" onchange="fillBulkClass()"><option value="">进哪里…</option>' + EL.map(function (l) { return '<option value="' + esc(l) + '">➕ 进 ' + esc(l) + "</option>"; }).join("") + '<option value="">先不加</option></select>'
+    + '<select id="bulkCls"><option value="">⚠ 还没绑班</option></select></div>'
+    + '<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="applyBulk()"' + (picked ? "" : " disabled") + '>✅ 套用到打勾的 ' + picked + ' 位</button><button class="btn ghost sm" onclick="bulkIgnore()"' + (picked ? "" : " disabled") + ">🚫 忽略打勾的</button></div></div>";
+  var shown = 0;
+  rows.forEach(function (r, i) {
+    if (IMPORT_HIDE_OLD && isOldImport(r)) return;
+    shown++;
+    var st = IMPORT_STATUS[r.status] || [r.status, ""], wa = waNumber(r.phone);
+    var acts = [["", "先不加"]].concat(EL.map(function (l) { return [l, "➕ 进 " + l]; })).concat([["ignore", "🚫 忽略（以后不再显示）"]]);
+    var grades = Object.keys(gradeLevel()), go = (r.grade && grades.indexOf(r.grade) < 0 ? '<option value="' + esc(r.grade) + '" selected>' + esc(r.grade) + "（原本填的）</option>" : "") + (!r.grade ? '<option value="" selected>请选择</option>' : "")
+      + grades.map(function (g) { return '<option value="' + esc(g) + '"' + (g === r.grade ? " selected" : "") + ">" + esc(g) + "</option>"; }).join("");
+    h += '<div class="stu" style="margin-top:8px' + (EL.indexOf(r.action) >= 0 ? ";border-color:var(--ok)" : (r.action === "ignore" ? ";opacity:.6" : "")) + '">'
+      + '<div class="row"><input type="checkbox"' + (r._pick ? " checked" : "") + ' onchange="IMPORT.rows[' + i + ']._pick=this.checked;renderImport()"><span class="pill ' + st[1] + '">' + esc(st[0]) + "</span>" + (r.note ? '<span class="muted">' + esc(r.note) + "</span>" : "") + '<span class="sp"></span><span class="muted mono" style="font-size:12px">' + esc(String(r.created || "").replace("T", " ").slice(0, 16)) + "</span></div>"
+      + '<div class="grid2" style="margin-top:6px"><div><label>学生</label><input value="' + esc(r.name) + '" onchange="editImport(' + i + ",'name',this.value)\"></div>"
+      + '<div><label>年级</label><select onchange="editImport(' + i + ",'grade',this.value)\">" + go + "</select></div>"
+      + '<div><label>学校</label><input value="' + esc(r.school) + '" onchange="editImport(' + i + ",'school',this.value)\"></div>"
+      + '<div><label>家长</label><input value="' + esc(r.parent) + '" onchange="editImport(' + i + ",'parent',this.value)\"></div>"
+      + '<div><label>电话' + (wa ? ' · <a href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">💬</a>' : "") + '</label><input value="' + esc(r.phone) + '" onchange="editImport(' + i + ",'phone',this.value)\"></div>"
+      + '<div><label>进哪里</label><select onchange="setImportAction(' + i + ',this.value)">' + acts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (r.action === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></div>"
+      + (EL.indexOf(r.action) >= 0 ? '<div><label>班</label><select onchange="IMPORT.rows[' + i + '].class_id=this.value"><option value="">⚠ 还没绑班</option>' + importClasses(r.action).map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === r.class_id ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select></div>" : "")
+      + "</div></div>";
+  });
+  if (!shown) h += '<div class="empty">没有新的报名，全部都处理过了。</div>';
+  h += '<div class="acts"><button class="btn green" onclick="commitImport()">✅ 确认（加 ' + add + " 位" + (ign ? "，忽略 " + ign + " 份" : "") + "）</button></div>";
+  box.innerHTML = h;
+}
+function pickImport(mode) {
+  IMPORT.rows.forEach(function (r) { if (IMPORT_HIDE_OLD && isOldImport(r)) return; r._pick = mode === "new" ? (r.status === "new" || r.status === "bad_grade" || r.status === "later") : false; });
+  renderImport();
+}
+function fillBulkClass() {
+  var lv = $("bulkLv").value, sel = $("bulkCls");
+  sel.innerHTML = '<option value="">⚠ 还没绑班</option>' + (lv ? importClasses(lv).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>"; }).join("") : "");
+  var l = lv ? importClasses(lv) : []; if (l.length === 1) sel.value = l[0].id;
+}
+function applyBulk() {
+  var lv = $("bulkLv").value, cid = $("bulkCls").value, n = 0;
+  IMPORT.rows.forEach(function (r) { if (!r._pick) return; r.action = lv; r.class_id = lv ? cid : ""; if (lv) r.level = lv; r._pick = false; n++; });
+  renderImport(); toast("✅ 套用到 " + n + " 位");
+}
+function bulkIgnore() {
+  var n = 0; IMPORT.rows.forEach(function (r) { if (!r._pick) return; r.action = "ignore"; r._pick = false; n++; });
+  renderImport(); toast("🚫 忽略了 " + n + " 位");
+}
+function editImport(i, field, value) {
+  var r = IMPORT.rows[i]; r[field] = String(value || "").trim();
+  if (field === "grade" && (r.grade in gradeLevel())) { r.level = gradeLevel()[r.grade]; if (r.action !== "ignore") { r.action = r.level; r.class_id = defaultImportClass(r.level); } renderImport(); }
+}
+function setImportAction(i, a) { var r = IMPORT.rows[i]; r.action = a; if (entryLevels().indexOf(a) >= 0) r.class_id = defaultImportClass(a); renderImport(); }
+async function commitImport() {
+  var EL = entryLevels(), add = IMPORT.rows.filter(function (r) { return EL.indexOf(r.action) >= 0; }), ign = IMPORT.rows.filter(function (r) { return r.action === "ignore"; });
+  if (!add.length && !ign.length) { alertBox("没有要加或要忽略的。"); return; }
+  if (add.some(function (r) { return !cleanName(r.name); })) { alertBox("有一位学生的名字是空的，先填好。"); return; }
+  var noClass = add.filter(function (r) { return !r.class_id; }).length;
+  if (!await ask({ title: "确认导入", text: "加 " + add.length + " 位学生进名单" + (ign.length ? "，忽略 " + ign.length + " 份报名" : "") + "？" + (noClass ? "\n其中 " + noClass + " 位还没绑班，之后可以在名单里选。" : ""), yes: "✅ 确认" })) return;
+  var added = [], skipped = [], today = todayMYT(), keys = IMPORT.keys;
+  for (var i = 0; i < add.length; i++) {
+    var r = add[i], name = cleanName(r.name);
+    if (T.students.some(function (s) { return s.level === r.action && nameKey(s.name) === nameKey(name); })) { skipped.push(name + "（" + r.action + " 已经有同名学生）"); continue; }
+    var ins = await sb.from("students").insert({ level: r.action, name: name, class_id: r.class_id || null, grade: r.grade, school: r.school, parent: r.parent, phone: r.phone,
+      join_date: today, start_date: firstSat(today) || null, note: "网站报名" + (r.created ? " " + String(r.created).slice(0, 10) : "") }).select().single();
+    if (ins.error) { skipped.push(name + "（" + friendlyDbError(ins.error) + "）"); continue; }
+    T.students.push(ins.data); added.push(name + "（" + r.action + " · PIN " + ins.data.pin + "）");
+    if (r.key && keys.imported.indexOf(r.key) < 0) keys.imported.push(r.key);
+  }
+  ign.forEach(function (r) { if (r.key && keys.ignored.indexOf(r.key) < 0) keys.ignored.push(r.key); });
+  var up = await sb.from("app_settings").upsert({ key: "signup_import", value: keys }, { onConflict: "key" });
+  if (up.error) toast("导入记录没存到：" + friendlyDbError(up.error), true);
+  IMPORT = null; closeSheets(); pageTracker();
+  alertBox("✅ 加了 " + added.length + " 位" + (added.length ? "：\n" + added.join("\n") : "") + (ign.length ? "\n忽略了 " + ign.length + " 份" : "") + (skipped.length ? "\n\n跳过：\n" + skipped.join("\n") : ""));
+}
+
+/* =================================================================
+   ✅ 开班前检查
+   ================================================================= */
+async function pagePrecheck() {
+  var app = $("app");
+  app.innerHTML = moreSeg("precheck") + '<div class="row" style="margin-top:6px"><h1>✅ 开班前检查</h1></div><div class="loading"><i></i><i></i><i></i></div>';
+  await loadTeacher();
+  var res = await Promise.all([sb.rpc("backup_status"), sb.from("push_subs").select("endpoint", { count: "exact", head: true })]);
+  var st = res[0].data || {}, pushN = res[1].count || 0, checks = [];
+  function add(status, title, detail) { checks.push([status, title, detail]); }
+  var act = T.classes.filter(function (c) { return !c.archived; }), real = act.filter(function (c) { return !c.demo; }), demos = act.filter(function (c) { return c.demo; });
+  add("ok", "网站在线", "学生网址：" + APP_URL + "（在中心、在家都能用；中心要真的连得上网络）");
+  if (!real.length) add("warn", "还没有班", "去「🏫 上课」开班。");
+  else {
+    var open = act.filter(function (c) { return inClassToday(c); }).map(function (c) { return c.name; });
+    add("ok", "班级：共 " + real.length + " 个" + (demos.length ? "（另外体验班 " + demos.length + " 个）" : ""), open.length ? "现在上课中：" + open.join("、") : "现在没有班在上课。上课时记得按「▶ 开始上课」，学生交的才算出席。");
+  }
+  var stuN = T.students.length, unb = unbound();
+  if (!stuN) add("warn", "学生名单：0 位", "先去「📊 追踪表 → 学生名单」加学生，或导入网站报名，不要上课时才加。");
+  else add("ok", "学生名单：" + stuN + " 位", "PIN 在「追踪表 → 学生名单」点进学生就看得到。");
+  if (unb.length) add("warn", "有 " + unb.length + " 位学生还没绑班", unb.map(function (s) { return s.level + " " + s.name; }).join("、") + "。没绑班的学生交不了 Code。去「追踪表 → ⚠ 未绑班」选班。");
+  var noPhone = T.students.filter(function (s) { return !waNumber(s.phone); });
+  if (noPhone.length) add("warn", noPhone.length + " 位学生没有家长电话", noPhone.slice(0, 12).map(function (s) { return s.name; }).join("、") + (noPhone.length > 12 ? "…" : "") + "。WhatsApp 家长要用。");
+  add(T.files.length ? "ok" : "warn", T.files.length ? "发给学生的文件：" + T.files.length + " 个" : "还没发文件", T.files.length ? "学生登入后在「文件」看得到。" : "第一堂要用的范例可以先发好。");
+  if (COURSE) add("ok", "课程表 course.json 读到了", LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · "));
+  else add("fail", "读不到 course.json", "把 Server.py 旁边 Course 文件夹里的 course.json 上传到 GitHub repo 最外层。");
+  if (!st.connected) add("fail", "Google Drive 备份还没连接", "去「⚙️ 设定」按「连接 Google Drive」。");
+  else if (st.last_error) add("fail", "上次备份失败", st.last_error);
+  else add(st.last_at ? "ok" : "warn", "备份：" + (st.last_at ? "最后一次 " + fmtTime(st.last_at) : "还没备份过"), "有改动 1 分钟内备份到 Google Drive" + (st.email ? "（" + st.email + "）" : "") + "。");
+  add(pushN ? "ok" : "warn", pushN ? "6 天没登入提醒：" + pushN + " 台装置" : "还没开推播提醒", pushN ? "Supabase 不会因为闲置被暂停。" : "去「⚙️ 设定」开推播，免得长假 Supabase 被暂停。");
+  var used = T.files.reduce(function (a, f) { return a + (Number(f.size) || 0); }, 0);
+  add(used < STORAGE_LIMIT * 0.8 ? "ok" : "warn", "文件空间：" + sizeText(used) + " / 1 GB", used < STORAGE_LIMIT * 0.8 ? "空间够。" : "快满了，删掉旧的文件。");
+  demos.forEach(function (c) { var n = (T.subs || []).filter(function (s) { return s.class_id === c.id; }).length; if (n) add("warn", "体验班「" + c.name + "」还有 " + n + " 份旧的 Code", "下一次体验课前，点开那个班按「🧹 清空」（会先下载 zip）。"); });
+  var lines = ["学生网址：" + APP_URL, "学生：名字 + 6 位 PIN 登入"];
+  demos.forEach(function (c) { lines.push("体验班「" + c.name + "」：按 🎪 体验班，Code " + c.code); });
+  window._addrText = lines.join("\n");
+  var icon = { ok: "✅", warn: "⚠️", fail: "❌" };
+  app.innerHTML = moreSeg("precheck") + '<div class="row" style="margin-top:6px"><h1>✅ 开班前检查</h1><span class="sp"></span><button class="btn ghost sm" onclick="pagePrecheck()">🔍 再检查一次</button></div>'
+    + '<div class="card glow"><h2>📋 写在白板 / 发 WhatsApp</h2><pre class="codev" style="white-space:pre-wrap">' + esc(window._addrText) + '</pre><div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" onclick="copyText(window._addrText).then(function(ok){toast(ok?\'✅ 已复制\':\'复制失败\')})">📋 复制</button>'
+    + (st.connected ? '<button class="btn ghost sm" onclick="backupNow(this)">💾 立刻备份一次</button>' : "") + '</div><div class="muted" style="margin-top:6px">检查时间：' + esc(fmtTime(new Date().toISOString())) + "</div></div>"
+    + '<div class="card"><h2>检查结果</h2>' + checks.map(function (c) {
+      return '<div class="file" style="align-items:flex-start;border-color:' + (c[0] === "ok" ? "var(--ok)" : (c[0] === "fail" ? "var(--bad)" : "var(--warn)")) + '"><span class="fi">' + icon[c[0]] + '</span><div class="sp"><div class="fn">' + esc(c[1]) + '</div><div class="muted" style="word-break:break-word">' + esc(c[2]) + "</div></div></div>";
+    }).join("") + "</div>";
+}
+
+var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck };
 
 /* =================================================================
    学生页
    ================================================================= */
 async function loadStudent() {
+  if (ME && ME.role === "demo") { S = { progress: {}, files: [] }; STU.mates = null; await loadDemoP2(); return; }
   var r = await Promise.all([sb.rpc("my_progress"), sb.rpc("my_files")]);
   S = { progress: {}, files: [] };
   if (!r[0].error) (r[0].data || []).forEach(function (p) { S.progress[p.week] = p; });
@@ -2245,7 +2641,7 @@ document.documentElement.lang = LANG === "en" ? "en" : "zh";
 sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT" && ME) { ME = null; route(); } });
 document.addEventListener("visibilitychange", function () {
   if (document.visibilityState !== "visible" || !ME) return;
-  if (ME.role === "student") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); refreshMe().then(loadStudent).then(route); }
+  if (ME.role === "student" || ME.role === "demo") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); refreshMe().then(loadStudent).then(route); }
   if (ME.role === "teacher" && T && Date.now() - (T.loadedAt || 0) > 5 * 60 * 1000 && !document.querySelector("#modals .back")) { sb.rpc("teacher_ping"); refreshTeacher(true); }
 });
 (async function () { paintTop(); await loadCourse(); await boot(); })();
