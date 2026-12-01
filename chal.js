@@ -45,8 +45,13 @@ var CHAL = null;
 async function stuChal() {
   $("app").innerHTML = (ME.role === "student" ? whoHTML() : "") + '<div class="chalpg"><div class="row" style="gap:8px;align-items:center;margin-bottom:10px"><h1>🧩 ' + cT("挑战", "Challenges") + "</h1>"
     + tipI(esc(cT("每天 3 题 + 每周一个代码侦探、一个接线挑战。每题第一次过关有奖励：一次就过 +20 ⚡ +1 经验，其他 +10 ⚡。", "Daily 3 + one code case and one wiring puzzle a week. First clear only: first try +20 ⚡ +1 XP, otherwise +10 ⚡.")))
-    + '</div><div id="dailyBanner"></div><div id="chalMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div></div>';
+    + '</div><div id="saleBanner"></div><div id="dailyBanner"></div><div id="chalMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div></div>';
   if (ME.role === "student") refreshDailyBanner(true);
+  sb.rpc("pet_sale_info").then(function (rs) {
+    var sl = rs && !rs.error && rs.data, el2 = $("saleBanner"); if (!sl || !el2) return;
+    var zhe = (10 - sl.pct / 10).toFixed(sl.pct % 10 ? 1 : 0).replace(/\.0$/, "");
+    el2.innerHTML = '<div class="salebn" onclick="go(\'#/s/pet\')"><div class="sb-l">🎉</div><div class="sb-m"><b>' + cT("全场 " + zhe + " 折！", sl.pct + "% off!") + "</b><span>" + cT("🐾 宠物商店：装扮、家具便宜 " + sl.pct + "%" + (sl.until ? "，到 " + sl.until.slice(5).replace("-", "/") : ""), "🐾 Pet shop: everything " + sl.pct + "% off" + (sl.until ? " until " + sl.until : "")) + '</span></div><div class="sb-r">' + cT("去逛 ›", "Shop ›") + "</div></div>";
+  });
   var r = await sb.rpc("chal_list");
   var el = $("chalMain"); if (!el) return;
   if (r.error || !r.data || !r.data.ok) { el.innerHTML = '<div class="card"><div class="bad">' + esc(r.error ? friendlyDbError(r.error) : ((r.data && r.data.error) || cT("读不到", "Couldn't load"))) + "</div></div>" + chalGamesBtn(); return; }

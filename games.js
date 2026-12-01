@@ -446,7 +446,10 @@ function petDraw(){
   }
   var st=IOTPET.STAGES, s=p.stage, nxt=st[s+1], cur=st[s][0], BOT=IOTPET.isBot(p), FAM=BOT?'bot':'pet';
   var mood=IOTPET.moodOf(p), hr=new Date().getHours();
-  var h='<div class="room'+(p.hospital?' hosp':'')+(PEDIT?' editing':'')+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT)+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" onclick="petPoke()" id="petEl">'+IOTPET.svg(p,{size:300})+'</div></div>'+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
+  var h='';
+  if(PD.sale){ var zhe=(10-PD.sale.pct/10).toFixed(PD.sale.pct%10?1:0).replace(/\.0$/,''), left=PD.sale.until?Math.floor((new Date(PD.sale.until+'T23:59:59+08:00')-new Date())/86400000):null;
+    h+='<div class="salebn" onclick="PTAB=\'hat\';petDraw();setTimeout(function(){var e=document.querySelector(\'.shop\');if(e)e.scrollIntoView({behavior:\'smooth\'});},50)"><div class="sb-l">🎉</div><div class="sb-m"><b>全场 '+zhe+' 折！</b><span>所有装扮、家具便宜 '+PD.sale.pct+'%'+(PD.sale.food?'，连食物也打折':'')+(PD.sale.until?'　·　'+(left<=0?'今天最后一天！':'还剩 '+left+' 天'):'')+'</span></div><div class="sb-r">去逛 ›</div></div>'; }
+  h+='<div class="room'+(p.hospital?' hosp':'')+(PEDIT?' editing':'')+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT)+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" onclick="petPoke()" id="petEl">'+IOTPET.svg(p,{size:300})+'</div></div>'+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
   if(!p.hospital) h+='<div class="roombar"><button onclick="petEditRoom()">✏️ 布置房间</button><small>墙上的东西、家具、小窝、地毯都可以拖到你喜欢的位置</small></div>';
   if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 累倒住院了……<br>做完这些任何一样就能把它接回家：<b>📝 每日 3 题答对 2 题</b>、<b>🕵️ 侦探 / 🔌 接线过关一题</b>（补做旧周也算）、或小游戏过一个 Boss 关。</div>';
@@ -464,8 +467,7 @@ function petDraw(){
   if(ROOMFREE[PTAB]) h+='<div class="rules" style="margin:0 0 10px">🏠 这一类可以全部摆出来！买了会放进房间，再按房间下面的「✏️ 布置房间」拖到你喜欢的位置。</div>';
   h+='<div class="shop">';
   var seasons=PD.seasons||[];
-  if(PD.sale) h+='<div class="rules" style="background:#fef9c3;border-color:#fde047;color:#713f12;margin:0 0 10px">🎉 <b>全场 '+(10-PD.sale.pct/10).toFixed(PD.sale.pct%10?1:0).replace(/\.0$/,'')+' 折！</b>（便宜 '+PD.sale.pct+'%'+(PD.sale.food?'，食物也打折':'，食物不打折')+'）'+(PD.sale.until?'　到 '+esc(PD.sale.until)+' 为止':'')+'</div>';
-  if(PD.season_names && PD.season_names.length) h+='<div class="rules" style="background:#fff1f2;border-color:#fecdd3;margin:0 0 10px">🎊 节日商店开张：'+PD.season_names.map(esc).join('、')+'！限定装扮只在这几天卖，买了永远是你的。</div>';
+  if(PD.season_names && PD.season_names.length) h+='<div class="rules" style="background:#fff1f2;border-color:#fecdd3;margin:0 0 10px;grid-column:1/-1">🎊 节日商店开张：'+PD.season_names.map(esc).join('、')+'！限定装扮只在这几天卖，买了永远是你的。</div>';
   IOTPET.ITEMS.filter(function(it){ var own=(p.owned||[]).indexOf(it.id)>=0; return it.slot===PTAB && (!it.fam || it.fam===FAM || own) && (!it.season || seasons.indexOf(it.season)>=0 || own); }).forEach(function(it){
     var own=(p.owned||[]).indexOf(it.id)>=0, wearing=ROOMFREE[it.slot]?(p.room||[]).some(function(r){ return r.id===it.id; }):(p.wear||{})[it.slot]===it.id, btn;
     if(ROOMFREE[it.slot] && wearing) btn='<button class="wear" onclick="petRoomPut(\''+it.id+'\',false)">✓ 在房间里，按一下收起来</button>';
