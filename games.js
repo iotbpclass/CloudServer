@@ -260,7 +260,8 @@ async function petApi(fn, args) {
 }
 async function stuPet() {
   await loadPetItems();
-  $("app").innerHTML = '<div class="card petpg"><div id="petView"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  $("app").innerHTML = '<div id="dailyBanner"></div><div class="card petpg"><div id="petView"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  if (typeof refreshDailyBanner === "function") refreshDailyBanner(true);
   PEDIT = null; PDRAG = null;
   await petLoad();
 }

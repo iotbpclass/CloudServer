@@ -903,3 +903,72 @@ function bfxMob(fx, A, s0, ps, cs, hitPet, shake) {
     }, 260);
   }
 }
+
+/* =====================================================================
+   学生：📝 每日 3 题（从自己 Level 已经上过的周抽；答错 2 天后再出；每对 1 题 +3 ⚡，全对 +1 经验）
+   入口：交 Code 页、宠物页上面的提醒卡（#dailyBanner）
+   ===================================================================== */
+var DD = null, DANS = {}, DBUSY = false;
+function dT(zh, en) { return LANG === "en" ? en : zh; }
+function stuDaily() {
+  DANS = {}; DBUSY = false;
+  $("app").innerHTML = '<div class="card quizpg"><div id="dailyView"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  dailyLoad();
+}
+async function dailyLoad() {
+  var r = await sb.rpc("daily_get");
+  DD = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
+  dailyDraw();
+}
+function dailyHead() {
+  return '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">📝 ' + dT("每日 3 题", "Daily 3") + "</h1>"
+    + tipI(esc(dT("每天从你上过的周抽 3 题。每答对 1 题 +3 ⚡，全对宠物长大一点。答错的题过两天会再考你一次。", "3 questions a day from weeks you've had. +3 ⚡ per right answer, all right = your pet grows. Missed ones come back in 2 days.")))
+    + '<span class="sp"></span>' + (DD && DD.streak ? '<span class="pill warn">🔥 ' + dT("连续 " + DD.streak + " 天", DD.streak + "-day streak") + "</span>" : "") + "</div>";
+}
+function dailyDraw(keep) {
+  var v = $("dailyView"); if (!v) return;
+  if (!DD || !DD.ok) { v.innerHTML = dailyHead() + '<div class="bad" style="margin-top:12px">' + esc((DD && DD.error) || dT("读不到，请重新整理。", "Couldn't load. Please refresh.")) + "</div>"; return; }
+  var h = dailyHead();
+  if (DD.done) {
+    h += '<div class="score"><b>' + DD.score + " / " + DD.total + "</b><span>" + (DD.bones ? "🐾 +" + DD.bones + " ⚡" : dT("这次没拿到能量，明天加油", "No bones this time — try again tomorrow")) + (DD.xp ? dT("　🎉 全对！宠物长大一点", "　🎉 All right! Your pet grew") : "") + "</span></div>";
+    (DD.review || []).forEach(function (q, i) {
+      h += '<div class="q ' + (q.right ? "ok" : "bad") + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.src === "复习" ? dT("复习", "Review") : dT("每日", "Daily")) + "（" + esc(q.week) + "）</b></div><div class=\"qt\">" + esc(q.q) + "</div>"
+        + '<div class="res ' + (q.right ? "ok" : "bad") + '">' + (q.right ? dT("✅ 答对了", "✅ Correct") : dT("❌ 你的答案：", "❌ Your answer: ") + esc(q.answer || dT("（没答）", "(blank)"))) + "</div>"
+        + (q.right ? "" : '<div class="res ok">' + dT("正确答案：", "Answer: ") + esc(q.correct) + "</div>")
+        + (q.right ? "" : '<div class="muted" style="margin-top:4px">🔁 ' + dT("这题两天后会再考你一次", "This one comes back in 2 days") + "</div>")
+        + (q.why ? '<div class="why">💡 ' + esc(q.why) + "</div>" : "") + "</div>";
+    });
+    h += '<div class="empty" style="margin-top:10px">' + dT("今天的做完了，明天再来！", "Done for today — see you tomorrow!") + '</div><button class="btn wide ghost" onclick="go(\'#/s/pet\')">🐾 ' + dT("去看宠物", "Go to my pet") + "</button>";
+    v.innerHTML = h; return;
+  }
+  (DD.qs || []).forEach(function (q, i) {
+    var has = DANS[i] != null && String(DANS[i]).trim();
+    h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.src === "复习" ? dT("复习", "Review") : dT("每日", "Daily")) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div><div class="qt">' + esc(q.q) + "</div>";
+    if (q.type === "mc") h += '<div class="ch">' + q.choices.map(function (c) { return '<button class="' + (DANS[i] === c ? "on" : "") + '" onclick="dailyPick(' + i + "," + esc(JSON.stringify(c)) + ')">' + esc(c) + "</button>"; }).join("") + "</div>";
+    else h += '<input value="' + esc(DANS[i] || "") + '" placeholder="' + dT("打你的答案", "Type your answer") + '" oninput="DANS[' + i + ']=this.value;var e=$(\'dq' + i + '\');if(e)e.classList.toggle(\'answered\',!!this.value.trim())">';
+    h += "</div>";
+  });
+  h += '<button class="btn wide" onclick="dailySubmit()" ' + (DBUSY ? "disabled" : "") + ">" + dT("交卷 ✔", "Submit ✔") + '</button><div id="dmsg"></div>';
+  var y = window.scrollY; v.innerHTML = h; if (keep) window.scrollTo(0, y);
+}
+function dailyPick(i, c) { DANS[i] = c; dailyDraw(true); }
+async function dailySubmit() {
+  var blank = DD.qs.filter(function (_, i) { return !(DANS[i] != null && String(DANS[i]).trim()); }).length;
+  if (blank && !await ask({ title: dT("交卷？", "Submit?"), text: dT("还有 " + blank + " 题没答，确定要交吗？", blank + " unanswered. Submit anyway?"), yes: dT("交卷 ✔", "Submit ✔") })) return;
+  DBUSY = true; dailyDraw(true);
+  var r = await sb.rpc("daily_submit", { p_answers: DD.qs.map(function (_, i) { return DANS[i] == null ? "" : String(DANS[i]); }) });
+  DBUSY = false;
+  if (r.error) { dailyDraw(true); $("dmsg").innerHTML = '<div class="bad">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
+  DD = r.data; DANS = {}; window.scrollTo(0, 0); dailyDraw();
+  if (DD.done && DD.score === DD.total) try { sentFx(dT("+" + DD.bones + " ⚡，宠物长大一点", "+" + DD.bones + " ⚡ and your pet grew"), dT("全对！", "All right!"), "🎉"); } catch (e) {}
+}
+async function refreshDailyBanner(onPet) {
+  var el = $("dailyBanner");
+  if (!el || !ME || ME.role !== "student") return;
+  var r = await sb.rpc("daily_status");
+  el = $("dailyBanner"); if (!el) return;
+  var s = (r && r.data) || {};
+  if (!s.ok) { el.innerHTML = ""; return; }
+  if (s.done) { el.innerHTML = onPet ? '<div class="card qbanner done" onclick="go(\'#/s/daily\')"><span class="ic">✅</span><div class="sp"><b>' + dT("今天的 3 题做完了", "Today's 3 done") + '</b><div class="muted">' + (s.streak ? "🔥 " + dT("连续 " + s.streak + " 天", s.streak + "-day streak") : "") + '</div></div><span>›</span></div>' : ""; return; }
+  el.innerHTML = '<div class="card qbanner daily" onclick="go(\'#/s/daily\')"><span class="ic">📝</span><div class="sp"><b>' + dT("今天的 3 题还没做", "Today's 3 questions are waiting") + '</b><div class="muted">' + dT("答对有 ⚡", "Right answers = ⚡") + (s.due ? " · 🔁 " + dT(s.due + " 题复习", s.due + " to review") : "") + (s.streak ? " · 🔥 " + dT("连续 " + s.streak + " 天", s.streak + "-day streak") : "") + "</div></div><span>›</span></div>";
+}

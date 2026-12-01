@@ -564,6 +564,7 @@ html.dark .petpg .xpbar{background:var(--line)}
    ================================================================= */
 @keyframes popIn{from{transform:scale(.92);opacity:0}}@keyframes uiFade{from{opacity:0}}
 .qbanner{display:flex;align-items:center;gap:12px;cursor:pointer;padding:12px 16px;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),var(--shadow)}
+.qbanner.daily{border-color:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent),var(--shadow)}.qbanner.done{border-color:var(--line);box-shadow:var(--shadow);opacity:.85}.qbanner.done b{font-size:15px}
 .qbanner .ic{font-size:30px}.qbanner .sp{flex:1}.qbanner b{font-size:17px}
 .qbanner.boss{border-color:#a855f7;background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(239,68,68,.12));animation:qbPulse 1.6s ease-in-out infinite}
 @keyframes qbPulse{50%{box-shadow:0 0 0 6px rgba(168,85,247,.25),var(--shadow)}}
@@ -1295,6 +1296,7 @@ function stuNavActive(sp) {
   if (sp === "play") return "games";
   if (sp === "quiz") return "submit";
   if (sp === "code") return "progress";
+  if (sp === "daily") return "pet";
   if ((sp === "files" || sp === "take") && ME && ME.role === "student" && !studentNav().some(function (x) { return x[0] === sp; })) return "more";
   return sp;
 }
@@ -3046,7 +3048,7 @@ async function stuSubmit() {
   var has = function (t) { return tasks.some(function (x) { return x[0] === t; }); };
   var firstOpen = tasks.filter(function (x) { return !subd[x[0]]; })[0];
   var curTask = (has(d.task) && !subd[d.task]) ? d.task : (firstOpen ? firstOpen[0] : (has(d.task) ? d.task : tasks[tasks.length - 1][0]));
-  var h = whoHTML() + '<div id="quizBanner"></div>';
+  var h = whoHTML() + '<div id="quizBanner"></div><div id="dailyBanner"></div>';
   if (ME.finishing) h += '<button class="nextbar t-ok" style="width:100%;text-align:left;cursor:pointer;color:var(--ink);font-family:inherit" onclick="go(\'#/s/take\')"><div class="sp"><b>' + esc(t2("fin_bar")) + '</b><div class="muted">' + esc(t2("fin_bar_d")) + '</div></div><span class="btn sm">📦 →</span></button>';
   if (!ME.class_id) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_noclass")) + "</div></div>"; return; }
   if (ME.archived) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_arch")) + "</div></div>"; return; }
@@ -3076,7 +3078,7 @@ async function stuSubmit() {
     + '<div id="helpBox"></div></div>';
   app.innerHTML = h;
   pickTask(true);
-  refreshQuizBanner();
+  refreshQuizBanner(); refreshDailyBanner(false);
   paintHelp();
   clearInterval(STU.meTimer);
   STU.meTimer = setInterval(async function () {
@@ -4176,7 +4178,7 @@ async function teacherCodeLib(sid) {
   b.querySelector(".sheet").innerHTML = h;
 }
 
-var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, code: stuCode, files: stuFiles, take: stuTake, more: stuMore, games: stuGames, pet: stuPet, play: playPage, quiz: stuQuiz };
+var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, code: stuCode, files: stuFiles, take: stuTake, more: stuMore, games: stuGames, pet: stuPet, play: playPage, quiz: stuQuiz, daily: stuDaily };
 
 /* =================================================================
    启动
