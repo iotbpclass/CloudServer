@@ -75,7 +75,7 @@ async function stuGames() {
   gamesForLevel(MYGAMES.kind === "demo" ? DEMO_LEVEL : MYGAMES.level, MYGAMES.games.map(function (g) { return { id: g.id, no: g.no, levels: [] }; }))
     .forEach(function (g, i) { order[g.id] = i + 1; });
   var list = MYGAMES.games.slice().sort(function (a, b) { return order[a.id] - order[b.id]; });
-  var h = '<div class="row" style="margin-top:6px"><h1>' + esc(gx("g_title")) + '</h1></div><div class="muted">' + esc(gx("g_sub")) + "</div>";
+  var h = '<button class="btn ghost sm" onclick="go(\'#/s/chal\')">← ' + cT("挑战", "Challenges") + '</button><div class="row" style="margin-top:6px"><h1>' + esc(gx("g_title")) + '</h1></div><div class="muted">' + esc(gx("g_sub")) + "</div>";
   h += '<div class="card petstrip" onclick="go(\'#/s/pet\')">' + (p
     ? '<span class="pv">' + IOTPET.svg(p, { size: 64 }) + '</span><div class="sp"><b>' + esc(p.name) + '</b> <span class="muted">' + esc(gx("g_mypet")) + '</span><div>' + (p.hospital ? "🏥" : hpHearts(p)) + "　⚡ " + p.bones + "</div></div><span>›</span>"
     : '<span class="pv" style="font-size:44px">🥚</span><div class="sp"><b>' + esc(gx("g_adopt")) + "</b>" + (pd.stars ? '<div class="muted">⭐ ' + pd.stars + " → " + (pd.stars * 10) + " ⚡</div>" : "") + "</div><span>›</span>") + "</div>";

@@ -943,6 +943,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 <script src="pet.js"></script>
 <script src="games.js"></script>
 <script src="quiz.js"></script>
+<script src="chal.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -1289,14 +1290,13 @@ function paintTop() {
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "上课"], ["code", "📥", "Code"], ["tracker", "📊", "追踪表"], ["takehome", "📦", "带回家"], ["quiz", "🎮", "互动"], ["settings", "⚙️", "设定"]];
-function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")], ["games", "🎮", gx("games")], ["pet", "🐾", gx("pet")]]; var n = [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["games", "🎮", gx("games")], ["pet", "🐾", gx("pet")]];
+function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]]; var n = [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]];
   if (ME && ME.finishing) n.push(["take", "📦", t2("nav_take")]);   // 成品化周才摆出来
   n.push(["more", "⋯", t2("more_h")]); return n; }
 function stuNavActive(sp) {
-  if (sp === "play") return "games";
+  if (sp === "play" || sp === "games" || sp === "daily" || sp === "det" || sp === "wire") return "chal";
   if (sp === "quiz") return "submit";
   if (sp === "code") return "progress";
-  if (sp === "daily") return "pet";
   if ((sp === "files" || sp === "take") && ME && ME.role === "student" && !studentNav().some(function (x) { return x[0] === sp; })) return "more";
   return sp;
 }
@@ -1308,7 +1308,7 @@ function stuMore() {
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
   if (p === "files") return "code";
-  if (["games", "stars", "play", "quiz"].indexOf(p) >= 0) return "quiz";
+  if (["games", "stars", "play", "quiz", "chal"].indexOf(p) >= 0) return "quiz";
   if (p === "precheck") return "settings";
   return p;
 }
@@ -1316,11 +1316,11 @@ function navDots() {
   if (!T) return {};
   var live = {}; T.classes.forEach(function (c) { if (inClassToday(c)) live[c.id + "|" + c.week + "|" + c.date] = 1; });
   var todo = (T.subs || []).some(function (s) { return !s.checked && live[s.class_id + "|" + s.week + "|" + s.date]; });
-  return { classes: T.classes.some(needWeek) || waitingHelp().length > 0, code: todo };
+  return { classes: T.classes.some(needWeek) || waitingHelp().length > 0, code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }) };
 }
 // 每一组页面顶部的小 tab：Code（交的 Code / 发文件）、互动（问答 / 星星榜 / 小游戏）、设定（设定 / 开班前检查）
 function moreSeg(active) {
-  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"]], [["settings", "⚙️ 设定"], ["precheck", "✅ 开班前检查"]]];
+  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"]], [["settings", "⚙️ 设定"], ["precheck", "✅ 开班前检查"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + "</button>"; }).join("") + "</div>";
 }
@@ -1359,7 +1359,7 @@ function route() {
   }
   if (role === "student" || role === "demo") {
     var sp = parts[0] === "s" ? parts[1] : "";
-    if (role === "demo" && ["submit", "files", "games", "pet", "play"].indexOf(sp) < 0) sp = "";
+    if (role === "demo" && ["submit", "files", "games", "pet", "play", "chal", "wire"].indexOf(sp) < 0) sp = "";
     if (!sp || !STUDENT_PAGES[sp]) { go("#/s/submit"); return; }
     if (sp === "quiz" && role !== "student") { go("#/s/submit"); return; }
     paintNav("s", studentNav(), stuNavActive(sp));
@@ -1610,6 +1610,8 @@ function classCardHTML(c, isNow) {
   else if (!demo) chips += '<span class="pill" title="学生人数">👥 ' + st.total + "</span>";
   if (hw) chips += '<span class="pill bad" title="举手">🙋 ' + hw + "</span>";
   if (needWeek(c)) chips += '<span class="pill warn" title="上次已经上过 ' + esc(c.week) + '">要换周</span>';
+  var gdue = typeof gamesDue === "function" ? gamesDue(c) : [];
+  if (gdue.length) chips += '<span class="pill bad" title="本周该开的小游戏还没开">🎮 该开游戏</span>';
   var head = '<span class="live' + (c.open ? " on" : "") + '"></span><span class="nm">' + esc(c.name) + '</span><span class="lvl">' + esc(c.level) + "</span>"
     + (demo ? '<span class="mono dcode">' + esc(c.code) + "</span>" : '<span class="wk">' + esc(c.week) + "</span>")
     + (isNow && !c.open ? '<span class="pill acc">现在这班</span>' : "") + '<span class="sp"></span>' + chips;
@@ -1626,6 +1628,7 @@ function classCardHTML(c, isNow) {
     line = esc(c.week) + " 出席 " + st.present + "/" + st.total + " · 完成 " + st.done + "/" + st.total;
   } else line = "还没开始上课";
   body += '<div class="muted" style="margin-top:8px;min-height:26px;display:flex;align-items:center;gap:4px;flex-wrap:wrap">' + line + '</div><div class="bar" style="margin-top:6px"><i style="width:' + pct + '%"></i></div>';
+  if (gdue.length) body += gamesDueBar(c);
   var prim = c.open ? '<button class="btn sm" onclick="UI.code.cls=' + id + ';go(\'#/t/code\')">📥 看 Code</button>'
     : '<button class="btn sm" onclick="openClass(' + id + ')">▶ 开始上课</button>';
   body += '<div class="acts">' + prim + (demo ? "" : '<button class="btn ghost sm" onclick="trackerFor(' + id + ')">📊 追踪表</button>')
@@ -1637,7 +1640,7 @@ function classCardHTML(c, isNow) {
       ["✏️ 改班名", function () { renameClass(c.id); }],
       ["📦 归档", function () { archiveClass(c.id, true); }, "", "学期结束不用了。学生还可以下载文件。"],
       ["🗑 删除这个班", function () { deleteClass(c.id); }, "red"]]) + "</div>";
-  return foldHTML("cls:" + c.id, c.open || isNow, head, body, "cls" + (c.open ? " glow" : "") + (hw ? " hot" : "") + (classFresh(c.id) ? " flashin" : ""), hw > 0);
+  return foldHTML("cls:" + c.id, c.open || isNow || gdue.length > 0, head, body, "cls" + (c.open ? " glow" : "") + (hw ? " hot" : "") + (classFresh(c.id) ? " flashin" : ""), hw > 0);
 }
 function newClassSheet() {
   var ip2 = infoPair("班名不用写 Level，例如「星期六 10am」。<br>体验班：给体验课、假期营用。学生打班级 Code + 名字就进来，不用 PIN，不会进追踪表。");
@@ -3684,7 +3687,7 @@ async function pagePrecheck() {
   app.innerHTML = h;
 }
 
-var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck, games: pageGames, stars: pageStars, play: teacherPlay, quiz: pageQuiz };
+var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck, games: pageGames, stars: pageStars, play: teacherPlay, quiz: pageQuiz, chal: pageChal };
 
 /* =================================================================
    学生页
@@ -4178,7 +4181,7 @@ async function teacherCodeLib(sid) {
   b.querySelector(".sheet").innerHTML = h;
 }
 
-var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, code: stuCode, files: stuFiles, take: stuTake, more: stuMore, games: stuGames, pet: stuPet, play: playPage, quiz: stuQuiz, daily: stuDaily };
+var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, code: stuCode, files: stuFiles, take: stuTake, more: stuMore, games: stuGames, pet: stuPet, play: playPage, quiz: stuQuiz, daily: stuDaily, chal: stuChal, det: stuDet, wire: stuWire };
 
 /* =================================================================
    启动
