@@ -430,6 +430,9 @@ function roomSVG(hosp, hr, w, pname, room, editing){
    (hasRug?'':rmRug(''))+(hasBed?'':rmBed('',pname))+fl.map(function(x){ return x.g; }).join('')+'</svg>';
 }
 function hpStr(p){ return hpHearts(p); }
+function saleOn(it){ var s=PD&&PD.sale; return !!(s && s.pct>0 && (it.slot!=='food' || s.food)); }
+function salePrice(it){ return saleOn(it) ? Math.round(it.price*(100-PD.sale.pct)/100) : it.price; }
+function priceTxt(it){ return saleOn(it) ? '<s style="opacity:.6">'+it.price+'</s> '+salePrice(it) : String(it.price); }
 function petDraw(){
   var v=document.getElementById('petView');
   if(!PD){ v.innerHTML='<div class="empty">读不到，请重新整理。</div>'; return; }
@@ -446,7 +449,7 @@ function petDraw(){
   var h='<div class="room'+(p.hospital?' hosp':'')+(PEDIT?' editing':'')+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT)+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" onclick="petPoke()" id="petEl">'+IOTPET.svg(p,{size:300})+'</div></div>'+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
   if(!p.hospital) h+='<div class="roombar"><button onclick="petEditRoom()">✏️ 布置房间</button><small>墙上的东西、家具、小窝、地毯都可以拖到你喜欢的位置</small></div>';
-  if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 累倒住院了……<br>去「🎮 小游戏」过<b>任何一个游戏的 Boss 关（★）</b>，就能把它接回家（也可以请老师治好）。</div>';
+  if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 累倒住院了……<br>做完这些任何一样就能把它接回家：<b>📝 每日 3 题答对 2 题</b>、<b>🕵️ 侦探 / 🔌 接线过关一题</b>（补做旧周也算）、或小游戏过一个 Boss 关。</div>';
   else if(mood==='weak') h+='<div class="weakban">😣 '+esc(p.name)+' 好虚弱……喂它吃东西，或者去过一个 Boss 关让它恢复。</div>';
   h+='<div class="pbar"><div><small>名字</small><div class="pname"><b>'+esc(p.name)+'</b><button onclick="petRename()" title="改名">✏️</button></div><small style="margin-top:4px">'+IOTPET.SP[p.species].nm+' · '+IOTPET.stageName(p,s)+'</small>'+
      (nxt?'<div class="xpbar"><i style="width:'+Math.round((p.xp-cur)/(nxt[0]-cur)*100)+'%"></i></div><small>再拿 '+(nxt[0]-p.xp)+' 颗星'+(BOT?'升级成':'长成')+'「'+IOTPET.stageName(p,s+1)+'」</small>':'<small>⭐ 已经'+(BOT?'升到最高级':'长到最大')+'了！</small>')+'</div>'+
@@ -461,23 +464,24 @@ function petDraw(){
   if(ROOMFREE[PTAB]) h+='<div class="rules" style="margin:0 0 10px">🏠 这一类可以全部摆出来！买了会放进房间，再按房间下面的「✏️ 布置房间」拖到你喜欢的位置。</div>';
   h+='<div class="shop">';
   var seasons=PD.seasons||[];
+  if(PD.sale) h+='<div class="rules" style="background:#fef9c3;border-color:#fde047;color:#713f12;margin:0 0 10px">🎉 <b>全场 '+(10-PD.sale.pct/10).toFixed(PD.sale.pct%10?1:0).replace(/\.0$/,'')+' 折！</b>（便宜 '+PD.sale.pct+'%'+(PD.sale.food?'，食物也打折':'，食物不打折')+'）'+(PD.sale.until?'　到 '+esc(PD.sale.until)+' 为止':'')+'</div>';
   if(PD.season_names && PD.season_names.length) h+='<div class="rules" style="background:#fff1f2;border-color:#fecdd3;margin:0 0 10px">🎊 节日商店开张：'+PD.season_names.map(esc).join('、')+'！限定装扮只在这几天卖，买了永远是你的。</div>';
   IOTPET.ITEMS.filter(function(it){ var own=(p.owned||[]).indexOf(it.id)>=0; return it.slot===PTAB && (!it.fam || it.fam===FAM || own) && (!it.season || seasons.indexOf(it.season)>=0 || own); }).forEach(function(it){
     var own=(p.owned||[]).indexOf(it.id)>=0, wearing=ROOMFREE[it.slot]?(p.room||[]).some(function(r){ return r.id===it.id; }):(p.wear||{})[it.slot]===it.id, btn;
     if(ROOMFREE[it.slot] && wearing) btn='<button class="wear" onclick="petRoomPut(\''+it.id+'\',false)">✓ 在房间里，按一下收起来</button>';
     else if(ROOMFREE[it.slot] && own) btn='<button onclick="petRoomPut(\''+it.id+'\',true)">摆进房间</button>';
-    else if(it.slot==='food') btn='<button '+(p.bones<it.price||p.hospital||p.hp>=p.max_hp?'class="off"':'')+' onclick="petBuy(\''+it.id+'\')">'+(BOT?'充电':'喂它')+'（'+it.price+' ⚡）</button>';
+    else if(it.slot==='food') btn='<button '+(p.bones<salePrice(it)||p.hospital||p.hp>=p.max_hp?'class="off"':'')+' onclick="petBuy(\''+it.id+'\')">'+(BOT?'充电':'喂它')+'（'+priceTxt(it)+' ⚡）</button>';
     else if(wearing) btn='<button class="wear" onclick="petWear(\''+it.slot+'\',null)">'+(ROOMSLOT[it.slot]?'✓ 摆着，按一下收起来':'✓ 穿着，按一下脱掉')+'</button>';
     else if(own) btn='<button onclick="petWear(\''+it.slot+'\',\''+it.id+'\')">'+(ROOMSLOT[it.slot]?'摆上':'穿上')+'</button>';
     else if(it.stage) btn='<button class="off">'+(BOT?'升到':'长到')+'「'+IOTPET.stageName(p,it.stage)+'」送你</button>';
     else if(it.earn) btn='<button class="off">🏅 买不到，只能赚</button>';
-    else btn='<button '+(p.bones<it.price?'class="off"':'')+' onclick="petBuy(\''+it.id+'\')">买（'+it.price+' ⚡）</button>';
+    else btn='<button '+(p.bones<salePrice(it)?'class="off"':'')+' onclick="petBuy(\''+it.id+'\')">买（'+priceTxt(it)+' ⚡）</button>';
     var tag=it.earn?'🏅 专属 · ':(it.season?'🎊 限定 · ':'');
     h+='<div class="item'+(wearing?' wearing':'')+'"'+(it.earn&&!own?' style="opacity:.75;border-style:dashed"':'')+'><span class="ic">'+it.ic+'</span><b>'+esc(it.nm)+'</b><small>'+esc(tag+(it.tip||(own?'已经有了':'')))+'</small>'+btn+'</div>';
   });
   h+='</div>';
   h+='<div class="log"><b>📖 '+esc(p.name)+' 的日记</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(x.msg)+'</div>'; }).join('')+'</div>';
-  h+='<div class="rules"><b>怎样照顾它？</b><br>⭐ 在游戏拿星星 → 1 颗星 10 ⚡，星星越多它长越大<br>🏆 过 Boss 关（★）→ +1 ❤️（同一个游戏一天算一次）<br>💔 Boss 关的 3 颗心扣光 → −1 ❤️；❤️ 归零它会住院，再过一个 Boss 关就接回来<br>✅ 作品验收通过 → 基础 +30 ⚡；每个 ★挑战 再 +20 ⚡、+1 ❤️（都会长大）<br>📝 当堂问答 → 每答对 1 题 +3 ⚡，全部答对再长大一点<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 练习时做错、没来上课都不会扣，放心试！</div>';
+  h+='<div class="rules"><b>怎样照顾它？</b><br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，要记得来喂它；吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！</div>';
   v.innerHTML=h;
 }
 function petPoke(){
@@ -1095,13 +1099,16 @@ async function uploadCourse() {
 var PSHOP = { rows: null, fam: "pet" };
 var PSLOT = { food: "🍖 吃的（加健康）", hat: "🎩 头部", neck: "🎀 脖子 / 胸口", face: "👓 脸", back: "🦸 背后", toy: "⚽ 玩具 / 工具", paper: "🧱 墙纸", wall: "🖼️ 墙上", furn: "🪴 家具", bed: "🛏️ 小窝", rug: "🟫 地毯" };
 async function pagePetShop() {
-  var ip = infoPair("<b>健康（0–100%）</b>：每天自然饿 −3%；吃东西加回来；小游戏过 Boss +10%、没过 −10%；当堂 Boss 战自己答错一题 −3%（重来的不扣），大爆炸全班 −10%（一场只扣一次）；作品挑战过关 +10%。<br>饿到 0 就住院：过任何一个小游戏 Boss 关接回家（回到 30%），或你在「⭐ 星星榜」按「治好」。<br><b>价钱</b>：建议价是照「一星期 + 每日题才买得起一件装饰」算的。你可以每一样自己改，改了马上生效；清空 = 用回建议价。买过的东西不会因为改价被收回。");
+  var ip = infoPair("<b>健康（0–100%）</b>：每天自然饿 −3%；吃东西加回来；小游戏过 Boss +10%、没过 −10%；当堂 Boss 战自己答错一题 −3%（重来的不扣），大爆炸全班 −10%（一场只扣一次）；作品挑战过关 +10%。<br>健康到 0 就住院（饿到、或 Boss 战被打到）。出院（回到 30%）：每日 3 题答对 2 题以上、侦探 / 接线过关一题（补做旧周也算）、小游戏 Boss 过关，或你在「⭐ 星星榜」按「治好」（回到 100%）。<br><b>价钱</b>：建议价是照「一星期 + 每日题才买得起一件装饰」算的。你可以每一样自己改，改了马上生效；清空 = 用回建议价。买过的东西不会因为改价被收回。");
   var h = moreSeg("pets") + '<div class="row" style="margin-top:6px"><h1>🐾 宠物商店</h1>' + ip.btn + "</div>" + ip.box;
+  h += '<div class="card" id="psSale"><div class="loading"><i></i><i></i><i></i></div></div>';
   h += '<div class="seg" style="margin:8px 0"><button class="' + (PSHOP.fam === "pet" ? "on" : "") + '" onclick="PSHOP.fam=\'pet\';psDraw()">🐾 动物</button><button class="' + (PSHOP.fam === "bot" ? "on" : "") + '" onclick="PSHOP.fam=\'bot\';psDraw()">🤖 机器人</button></div><div id="psMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   $("app").innerHTML = h;
   var r = await sb.from("pet_items").select("*").order("sort");
   if (r.error) { $("psMain").innerHTML = '<div class="card"><div class="err">' + esc(friendlyDbError(r.error)) + "</div></div>"; return; }
   PSHOP.rows = r.data || [];
+  var rs = await sb.from("pet_sale").select("*").eq("id", 1).maybeSingle();
+  PSHOP.sale = rs.error ? null : rs.data; psSaleDraw();
   if (!("price_set" in (PSHOP.rows[0] || {}))) { $("psMain").innerHTML = '<div class="card"><div class="err">还没跑 setup3j.sql，不能改价钱。</div></div>'; return; }
   psDraw();
 }
@@ -1129,4 +1136,21 @@ async function psSet(id, v) {
   if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); return; }
   PSHOP.rows.forEach(function (x) { if (x.id === id) x.price_set = n; });
   toast(n == null ? "↺ 用回建议价" : "✅ 改好了：" + n + " ⚡"); psDraw();
+}
+
+function psSaleDraw() {
+  var el = $("psSale"); if (!el) return;
+  var s = PSHOP.sale || { pct: 0, until: null, food: false }, on = s.pct > 0 && (!s.until || s.until >= todayMYT());
+  el.innerHTML = '<h3 style="margin-top:0">🏷️ 全场打折 ' + (on ? '<span class="pill ok">打折中：便宜 ' + s.pct + '%' + (s.until ? "，到 " + esc(s.until) : "") + "</span>" : '<span class="pill">没有打折</span>') + " " + tipI("填「便宜几 %」：例如 20 = 打 8 折。全部可以买的东西一起打折（你改过价的，照你的价再打折）。可以设结束日期，过了自动恢复原价。食物预设不打折，免得大家囤吃的。") + "</h3>"
+    + '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div><label>便宜几 %</label><input type="number" id="psPct" min="0" max="90" style="width:90px" value="' + (s.pct || "") + '" placeholder="例如 20"></div>'
+    + '<div><label>到哪一天（可以空白）</label><input type="date" id="psUntil" value="' + (s.until || "") + '"></div>'
+    + '<label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="psFood"' + (s.food ? " checked" : "") + "> 食物也打折</label>"
+    + '<button class="btn sm" onclick="psSaleSave()">💾 开始打折</button>' + (on ? '<button class="btn ghost sm" onclick="psSaleSave(true)">停止打折</button>' : "") + "</div>";
+}
+async function psSaleSave(stop) {
+  var pct = stop ? 0 : Math.max(0, Math.min(90, parseInt($("psPct").value, 10) || 0));
+  var r = await sb.rpc("pet_sale_set", { p_pct: pct, p_until: stop ? null : ($("psUntil").value || null), p_food: stop ? false : $("psFood").checked });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  PSHOP.sale = { pct: pct, until: stop ? null : ($("psUntil").value || null), food: stop ? false : $("psFood").checked };
+  toast(pct ? "🎉 全场便宜 " + pct + "% 开始了" : "已经停止打折"); psSaleDraw();
 }
