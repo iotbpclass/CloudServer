@@ -268,6 +268,15 @@ details.mini>div{color:var(--ink2);font-size:13.5px;margin-top:4px}
 .lrow .nm{font-weight:800;cursor:pointer}.lrow .nm:hover{color:var(--accent)}
 .lrow .sp{flex:1;min-width:0}
 .lrow .pickbox{position:static}
+/* 💾 Code 库 */
+.clrow{width:100%;text-align:left;cursor:pointer;color:var(--ink);font-family:inherit;margin-top:6px}.clrow:hover{border-color:var(--accent)}
+.clv .sp b,.clv .sp small{display:block}.clrow .sp b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clrow .sp small{display:block}.clrow .chev{color:var(--ink2);font-size:20px}
+.clph{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:10px}.clph img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:1px solid var(--line);display:block}
+.dropz{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:18px 14px;border:2px dashed var(--line);border-radius:16px;background:var(--panel2);color:var(--ink);cursor:pointer;font-family:inherit;text-align:left}
+.dropz .fi{font-size:28px}.dropz .sp{flex:1}.dropz small{display:block}.dropz.got{border-style:solid;border-color:var(--ok)}.dropz:hover{border-color:var(--accent)}
+.keepck{display:inline-flex;align-items:center;gap:8px;margin:10px 6px 0 0;font-weight:700;cursor:pointer}.keepck input{width:18px;height:18px}
+.thumb{position:relative;width:72px;height:72px}.thumb img{width:100%;height:100%;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+.thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:12px;cursor:pointer;line-height:22px;padding:0}
 /* 热力图 */
 .heat table{border-collapse:separate;border-spacing:3px;font-size:11px}
 .heat th{font-family:var(--mono);color:var(--ink3);font-weight:600;padding:0;min-width:18px;cursor:pointer}
@@ -1283,6 +1292,7 @@ function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤",
 function stuNavActive(sp) {
   if (sp === "play") return "games";
   if (sp === "quiz") return "submit";
+  if (sp === "code") return "progress";
   if ((sp === "files" || sp === "take") && ME && ME.role === "student" && !studentNav().some(function (x) { return x[0] === sp; })) return "more";
   return sp;
 }
@@ -2010,7 +2020,7 @@ function heatPop(sid, w) {
     + '<div class="hp-r">' + b(isPresent(p.attend), "✓ 出席", "setAttend(" + id + ",'✓')", "a-ok") + b(p.attend === "缺", "缺席", "setAttend(" + id + ",'缺')", "a-abs") + "</div>"
     + (pr && !rk ? '<div class="hp-r">' + b(false, "🟡 确认待检查：" + esc(p.pending), "confirmPending(" + id + ")", "pend") + "</div>" : "")
     + '<div class="hp-r">' + b(!rk, "未完成", "heatComplete(" + id + ",'未完成')") + ["基础", "挑战1", "挑战2"].map(function (t, i) { return b(rk === i + 1, ["基", "挑1", "挑2"][i], "heatComplete(" + id + ",'" + t + " ✓')", "tkb"); }).join("") + "</div>"
-    + '<div class="hp-r"><button onclick="heatPopClose();openCell(' + id + ')">✏️ 总结 / WhatsApp</button><button onclick="heatPopClose();viewStudentCode(' + id + ",'" + w + "')\">📥 Code</button></div>";
+    + '<div class="hp-r"><button onclick="heatPopClose();openCell(' + id + ')">✏️ 总结 / WhatsApp</button><button onclick="heatPopClose();viewStudentCode(' + id + ",'" + w + "')\">📥 Code</button><button onclick=\"heatPopClose();teacherCodeLib(" + id + ")\">💾 Code 库</button></div>";
   var pop = document.createElement("div"); pop.id = "heatPop"; pop.className = "hpop"; pop.innerHTML = h;
   document.body.appendChild(pop);
   var r = cell.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
@@ -2390,7 +2400,7 @@ async function testPush(btn) {
 /* =================================================================
    第 2 阶段：交 Code、检查、存资料夹、举手、作品带回家、收据
    ================================================================= */
-var SUB_COLS = "id,student_id,name,class_id,class_name,level,week,date,slot,task,board,problem,home,group_id,partners,submitted_by,checked,checked_at,created_at,updated_at";
+var SUB_COLS = "id,student_id,name,class_id,class_name,level,week,date,slot,task,board,problem,home,group_id,partners,submitted_by,checked,checked_at,created_at,updated_at,kind,file_path,photos";
 var TASK_LABEL = { "基础": "基础", "挑战1": "挑战 1", "挑战2": "挑战 2" };
 var TASK_SUFFIX = { "基础": "base", "挑战1": "c1", "挑战2": "c2" };
 function taskName(t) { return TASK_LABEL[t] || t || "基础"; }
@@ -2552,14 +2562,16 @@ async function viewSubs(ids) {
   var h = '<button class="x" type="button" onclick="closeSheets()">✕</button><h2>📄 ' + esc(list[0].name) + ' <span class="lvl">' + esc(list[0].level) + "</span></h2>";
   list.forEach(function (s) {
     var c = codes[s.id] || {};
-    h += '<div class="card flat" style="padding:12px"><div class="row"><span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</span>" + (s.home ? '<span class="pill acc">🏠 在家交</span>' : "") + '<span class="muted">' + esc(s.week) + " · " + esc(fmtTime(s.created_at)) + " · " + esc(s.board) + "</span></div>"
+    h += '<div class="card flat" style="padding:12px"><div class="row"><span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</span>" + (s.home ? '<span class="pill acc">🏠 在家交</span>' : "") + '<span class="muted">' + esc(s.week) + " · " + esc(fmtTime(s.created_at)) + (s.kind === "mblock" ? " · 🧩 mBlock" : " · " + esc(s.board)) + "</span></div>"
       + (s.partners && s.partners.length ? '<div class="muted">👥 跟 ' + esc(s.partners.join("、")) + " 共用电脑</div>" : "")
       + (s.problem ? '<div class="muted">卡在：' + esc(s.problem) + "</div>" : "")
-      + '<pre class="codev">' + esc(c.code || "") + "</pre>" + (c.log ? '<div class="muted">串口 Log：</div><pre class="codev log">' + esc(c.log) + "</pre>" : "")
+      + (s.kind === "mblock" ? '<div class="file"><span class="fi">🧩</span><div class="sp"><div class="fn">mBlock 作业</div><div class="muted">' + (s.photos && s.photos.length ? "🖼️ " + s.photos.length + " 张照片" : "没有照片") + '</div></div></div><div class="vsph" data-ph="' + esc(JSON.stringify(s.photos || [])) + '"></div>'
+        : '<pre class="codev">' + esc(c.code || "") + "</pre>") + (c.log ? '<div class="muted">串口 Log：</div><pre class="codev log">' + esc(c.log) + "</pre>" : "")
       + '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ' + (s.checked ? "ghost" : "green") + ' sm" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ',true)">' + (s.checked ? "✓ 检查过了（取消）" : "✓ 检查过，算完成") + "</button>"
-      + '<button class="btn ghost sm" onclick="copyCodeOf(this,' + jsq(s.id) + ')">📋 复制代码</button><button class="btn ghost sm" onclick="downloadIno([' + jsq(s.id) + '])">⬇ .ino</button></div></div>';
+      + (s.kind === "mblock" ? '<button class="btn ghost sm" onclick="downloadIno([' + jsq(s.id) + '])">⬇ .mblock</button>' : '<button class="btn ghost sm" onclick="copyCodeOf(this,' + jsq(s.id) + ')">📋 复制代码</button><button class="btn ghost sm" onclick="downloadIno([' + jsq(s.id) + '])">⬇ .ino</button>') + "</div></div>";
   });
   b.querySelector(".sheet").innerHTML = h;
+  b.querySelectorAll(".vsph").forEach(function (el) { var ps = JSON.parse(el.getAttribute("data-ph") || "[]"); if (ps.length) photosHTML(ps).then(function (x) { el.innerHTML = x; }); });
   b._codes = codes;
   window._lastCodes = codes;
 }
@@ -2583,6 +2595,7 @@ async function copyForAI(btn, ids) {
   if (chs.length) lines.push("这周的挑战：" + chs.map(function (x, i) { return "★挑战" + (i + 1) + " " + x; }).join(" / "));
   list.forEach(function (x) {
     var c = codes[x.id] || {};
+    if (x.kind === "mblock") { lines.push("", "—— 任务：" + subTaskName(x) + (x.home ? "（在家交）" : "") + " ——", "学生说遇到的问题：" + (x.problem || "（没填）"), "（这份是 mBlock 积木作业，没有文字代码" + (x.photos && x.photos.length ? "，有 " + x.photos.length + " 张照片在老师页" : "") + "）"); return; }
     lines.push("", "—— 任务：" + subTaskName(x) + (x.home ? "（在家交）" : "") + " ——", "学生说遇到的问题：" + (x.problem || "（没填）"), "```", c.code || "", "```");
     if (c.log) lines.push("串口 Log：", "```", c.log, "```");
   });
@@ -2608,13 +2621,14 @@ function inoPlan(list) {   // → [{path:[...], name, id}]
   list.forEach(function (s) {
     var sk = sketchSafe(s.name), suf = TASK_SUFFIX[s.task] || (/^T\d+$/.test(s.task) ? s.task.toLowerCase() : "base"), d = String(s.date || "").replace(/-/g, "");
     var hist = sk + "_" + s.week + "_" + suf + "_" + d;
-    out.push({ path: ["ByName", folderSafe(s.name), hist], name: hist + ".ino", id: s.id });
+    var ext = s.kind === "mblock" ? ".mblock" : ".ino";
+    out.push({ path: ["ByName", folderSafe(s.name), hist], name: hist + ext, id: s.id });
     var clsFolder = folderSafe((s.class_name || "class") + "_" + s.level + "_" + s.week + "_" + d + (s.home ? "_home" : ""));
     var used = usedByClass[clsFolder] = usedByClass[clsFolder] || {};
     var base = sk + "_" + suf, cs = base, n = 2;
     while (used[cs]) { cs = sk + "_" + n + "_" + suf; n++; }
     used[cs] = true;
-    out.push({ path: ["ByClass", clsFolder, cs], name: cs + ".ino", id: s.id });
+    out.push({ path: ["ByClass", clsFolder, cs], name: cs + ext, id: s.id });
   });
   return out;
 }
@@ -2644,6 +2658,7 @@ async function getSaveDir(pickNew) {
   await idbDir("put", h);
   return h;
 }
+async function subContent(s, codes) { return s.kind === "mblock" && s.file_path ? await clBlob(s.file_path) : ((codes[s.id] || {}).code || ""); }
 async function saveToFolder(ids, pickNew) {
   var list = ids.map(subById).filter(Boolean);
   if (!list.length) return;
@@ -2656,7 +2671,7 @@ async function saveToFolder(ids, pickNew) {
       var d = dir;
       for (var k = 0; k < plan[i].path.length; k++) d = await d.getDirectoryHandle(plan[i].path[k], { create: true });
       var fh = await d.getFileHandle(plan[i].name, { create: true });
-      var w = await fh.createWritable(); await w.write((codes[plan[i].id] || {}).code || ""); await w.close();
+      var w = await fh.createWritable(); await w.write(await subContent(subById(plan[i].id), codes)); await w.close();
     }
     toast("💾 存好了 " + list.length + " 份 → 「" + dir.name + "」的 ByName / ByClass");
   } catch (e) {
@@ -2671,7 +2686,8 @@ async function downloadZip(ids) {
     await loadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
     var codes = await fetchCode(list.map(function (s) { return s.id; }));
     var zip = new window.JSZip();
-    inoPlan(list).forEach(function (p) { zip.file(p.path.concat([p.name]).join("/"), (codes[p.id] || {}).code || ""); });
+    var plan = inoPlan(list);
+    for (var i = 0; i < plan.length; i++) zip.file(plan[i].path.concat([plan[i].name]).join("/"), await subContent(subById(plan[i].id), codes));
     var blob = await zip.generateAsync({ type: "blob" });
     saveBlob(blob, "IoT_Submissions_" + todayMYT().replace(/-/g, "") + ".zip");
   } catch (e) { alertBox("下载不了：" + errText(e)); }
@@ -2680,7 +2696,9 @@ async function downloadIno(ids) {
   var codes = await fetchCode(ids);
   ids.forEach(function (id) {
     var s = subById(id); if (!s) return;
-    saveBlob(new Blob([(codes[id] || {}).code || ""], { type: "text/plain;charset=utf-8" }), sketchSafe(s.name) + "_" + s.week + "_" + (TASK_SUFFIX[s.task] || String(s.task || "base").toLowerCase()) + ".ino");
+    var nm = sketchSafe(s.name) + "_" + s.week + "_" + (TASK_SUFFIX[s.task] || String(s.task || "base").toLowerCase());
+    if (s.kind === "mblock") { clDownload(s.file_path, nm + ".mblock"); return; }
+    saveBlob(new Blob([(codes[id] || {}).code || ""], { type: "text/plain;charset=utf-8" }), nm + ".ino");
   });
 }
 function saveBlob(blob, name) {
@@ -2755,7 +2773,7 @@ function pageCode() {
         var fresh = st.list.some(function (s) { return isFresh(s.id); });
         h += '<div class="stu' + (fresh ? " flashin" : "") + '" style="position:relative' + (done ? ";opacity:.78" : "") + (picked ? ";border-color:var(--accent)" : "") + '">'
           + '<input type="checkbox" class="pickbox"' + (picked ? " checked" : "") + ' onchange="pickSubs(' + jsq(st.key) + "," + jsq(JSON.stringify(ids)) + ',this.checked)">'
-          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + pinTag(st.list[0] && st.list[0].student_id) + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list[0].student_id || isDemoCls(findClass(st.list[0].class_id)) ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
+          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + pinTag(st.list[0] && st.list[0].student_id) + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list.some(function (s) { return s.kind === "mblock"; }) ? '<span class="pill">🧩 mBlock</span>' : "") + (st.list[0].student_id || isDemoCls(findClass(st.list[0].class_id)) ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
           + (mates.length ? '<div class="muted">👥 跟 ' + esc(mates.join("、")) + " 共用电脑</div>" : "")
           + '<div class="att" style="margin-top:8px">' + st.list.map(function (s) { return '<button class="' + (s.checked ? "on a-ok" : "") + '" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ')" title="' + (s.checked ? "检查过了（按一下取消）" : "按一下＝检查过，算完成") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</button>"; }).join("") + "</div>"
           + (prob ? '<div class="muted" style="margin-top:6px">卡在：' + esc(prob) + "</div>" : "")
@@ -2960,7 +2978,7 @@ try { STU.partners = JSON.parse(sessionStorage.getItem("iot_partners") || "[]") 
 function draftKey() { return "iot_draft_" + (ME && ME.id); }
 function saveDraft() {
   try {
-    var d = { code: ($("sCode") || {}).value || "", log: ($("sLog") || {}).value || "", problem: ($("sProb") || {}).value || "",
+    var d = { code: $("sCode") ? $("sCode").value : (loadDraft().code || ""), kind: STU.kind || loadDraft().kind || "", keep: $("sKeep") ? $("sKeep").checked : !!loadDraft().keep, log: ($("sLog") || {}).value || "", problem: ($("sProb") || {}).value || "",
       board: ($("sBoard") || {}).value || "", task: (document.querySelector('input[name="task"]:checked') || {}).value || "" };
     localStorage.setItem(draftKey(), JSON.stringify(d));
   } catch (e) {}
@@ -3039,7 +3057,8 @@ async function stuSubmit() {
       return '<label><input type="radio" name="task" value="' + x[0] + '"' + (x[0] === curTask ? " checked" : "") + ' onchange="pickTask()"><span>' + esc(taskLabelS(x[0])) + (m ? "<em>" + (m === 2 ? "✓" : "○") + "</em>" : "") + "</span></label>";
     }).join("") + tipI(esc(t2("task_hint"))) + "</div>"
     + '<div class="muted" id="tkDesc" style="margin-top:6px;min-height:1.2em"></div>'
-    + '<textarea class="code big" id="sCode" spellcheck="false" style="margin-top:8px" aria-label="' + esc(t2("code")) + '" placeholder="' + esc(t2("code_ph")) + '" oninput="saveDraft()">' + esc(d.code || "") + "</textarea>"
+    + '<div id="sKindBox">' + subKindHTML(d) + "</div>"
+    + '<label class="keepck"><input type="checkbox" id="sKeep"' + (d.keep ? " checked" : "") + ' onchange="saveDraft()"> ' + esc(t4("keep")) + "</label>" + tipI(esc(t4("keep_tip")))
     + '<button class="btn wide" style="margin-top:12px;padding:15px;font-size:16px" id="sSend" onclick="submitCode()">' + esc(t2("send")) + '</button><div id="sMsg"></div></div>';
   // 不常用的收起来：板子、串口 Log、同组
   var board = d.board === "ESP32" ? "ESP32" : "Arduino Uno";
@@ -3092,17 +3111,30 @@ function togglePartner(n) {
   saveDraft(); stuSubmit();
 }
 async function submitCode() {
-  var code = $("sCode").value, msg = $("sMsg");
-  if (!code.trim()) { msg.innerHTML = '<div class="err">' + esc(t2("need_code")) + "</div>"; return; }
+  var kind = subKind(), code = kind === "ino" ? $("sCode").value : "", msg = $("sMsg");
+  if (kind === "ino" && !code.trim()) { msg.innerHTML = '<div class="err">' + esc(t2("need_code")) + "</div>"; return; }
+  if (kind === "mblock" && !STU.mb.file) { msg.innerHTML = '<div class="err">' + esc(t4("need_mb")) + "</div>"; return; }
   var task = (document.querySelector('input[name="task"]:checked') || {}).value || "基础";
   var btn = $("sSend"); btn.disabled = true; msg.innerHTML = "";
-  var r = await sb.rpc("submit_code", { p_task: task, p_board: $("sBoard").value, p_problem: $("sProb").value, p_code: code, p_log: ($("sLog") || {}).value || "", p_partners: STU.partners });
-  btn.disabled = false;
-  if (r.error) { msg.innerHTML = '<div class="err">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
+  var file = "", photos = [];
+  if (kind === "mblock") {
+    btn.textContent = t4("uploading");
+    try {
+      file = await clUpload(STU.mb.file, "sub", "mblock", "application/octet-stream");
+      for (var i = 0; i < STU.mb.photos.length; i++) photos.push(await clUpload(STU.mb.photos[i].blob, "sub", "jpg", "image/jpeg"));
+    } catch (e) { clRemove([file].concat(photos)); btn.disabled = false; btn.textContent = t2("send"); msg.innerHTML = '<div class="err">' + esc(friendlyDbError(e)) + "</div>"; return; }
+  }
+  var r = await sb.rpc("submit_code", { p_task: task, p_board: $("sBoard").value, p_problem: $("sProb").value, p_code: code, p_log: ($("sLog") || {}).value || "", p_partners: STU.partners, p_kind: kind, p_file: file, p_photos: photos });
+  btn.disabled = false; btn.textContent = t2("send");
+  if (r.error) { clRemove([file].concat(photos)); msg.innerHTML = '<div class="err">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
+  var keepNote = "";
+  if ($("sKeep") && $("sKeep").checked) keepNote = await keepCopy(kind, task, code, STU.mb.file);
+  if (kind === "mblock") { STU.mb.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); STU.mb = { file: null, photos: [] }; }
   var j = r.data;
   var text = (j.updated ? t2("updated") : t2("sent")) + "  " + j.class_name + " · " + j.week + " · " + taskLabelS(j.task);
   if (j.home) text += "\n" + t2("sent_home");
   if (j.partners && j.partners.length) text += "\n👥 " + t2("with") + j.partners.join("、");
+  if (keepNote) text += "\n" + keepNote;
   await loadStudentP2();
   stuSubmit();
   sentFx(j.week + " · " + taskLabelS(j.task) + (j.home ? " · 🏠" : ""));
@@ -3139,6 +3171,7 @@ function thFill(x) {
 function choiceText(c) { return c === "now" ? t2("c_now") : (c === "picked" ? t2("c_picked") : t2("c_later")); }
 async function stuTake() {
   var r = await sb.rpc("my_takehome");
+  if (ME.role === "student") { try { await clLoad(); } catch (e) {} }
   STU.th = r.data || { ok: false, error: r.error ? friendlyDbError(r.error) : "" };
   var j = STU.th, rt0 = j.ok ? ((LANG === "en" ? j.rule.rule_en : j.rule.rule) || "") : "";
   var h = whoHTML() + "<h1>" + esc(t2("take_h")) + " " + (rt0 || (j.ok && j.allow_now) ? tipI((j.ok && j.allow_now ? esc(t2("take_sub")) + "<br>" : "") + (rt0 ? "📏 " + esc(rt0) : "")) : "") + "</h1>";
@@ -3156,7 +3189,7 @@ async function stuTake() {
       if (taken[w] || !tp || tp.indexOf("（前段）") >= 0 || periodOf(j.level, w) !== j.semester) continue;
       can.push([w, tp]);
     }
-    h += '<div class="card glow"><h2>' + t2("finishing") + "</h2>" + (can.length ? can.map(function (x) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x[0]) + '</span><div class="sp">' + esc(x[1]) + '</div><button class="btn sm" onclick="pickWeek(' + jsq(x[0]) + "," + jsq(x[1]) + ')">' + t2("pick") + "</button></div>"; }).join("") : '<div class="empty">' + t2("no_later") + "</div>") + "</div>";
+    h += '<div class="card glow"><h2>' + t2("finishing") + "</h2>" + (can.length ? can.map(function (x) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x[0]) + '</span><div class="sp">' + esc(x[1]) + '</div>' + clWeekBtns(x[0]) + '<button class="btn sm" onclick="pickWeek(' + jsq(x[0]) + "," + jsq(x[1]) + ')">' + t2("pick") + "</button></div>"; }).join("") : '<div class="empty">' + t2("no_later") + "</div>") + "</div>";
   }
   h += '<div class="card"><h2>' + t2("this_week") + '：<span class="mono" style="color:var(--accent)">' + esc(j.week) + "</span> " + esc(topicOf(j.level, j.week)) + "</h2>";
   if (!j.allow_now) h += '<div class="row" style="margin:8px 0;gap:6px"><span class="pill">' + (LANG === "en" ? "Pick at finishing week" : "成品化周再挑") + "</span>" + tipI(t2("no_now")) + "</div>";
@@ -3171,7 +3204,7 @@ async function stuTake() {
   if (!(j.records || []).some(function (x) { return x.choice !== "later"; })) h += '<div class="card"><div class="empty">' + t2("none") + "</div></div>";
   (j.records || []).filter(function (x) { return x.choice !== "later"; }).forEach(function (x) {
     var cls = x.choice === "now" ? "ok" : (x.choice === "picked" ? "acc" : "");
-    h += '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x.week) + '</span><div class="sp">' + esc(x.project) + '</div><span class="pill ' + cls + '">' + choiceText(x.choice) + "</span>"
+    h += '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x.week) + '</span><div class="sp">' + esc(x.project) + '</div>' + clWeekBtns(x.week) + '<span class="pill ' + cls + '">' + choiceText(x.choice) + "</span>"
       + (x.fee === "免费" ? '<span class="pill ok">' + t2("free") + "</span>" : (x.fee === "自费" ? '<span class="pill bad">' + t2("paid") + " · " + (x.paid ? t2("paid_ok") : t2("unpaid")) + "</span>" : "")) + "</div>";
   });
   $("app").innerHTML = thFill(h);
@@ -3720,7 +3753,7 @@ function stuProgress() {
     else if (n === weekNum(cur) && !p0.attend) continue;
     else break;
   }
-  var h = whoHTML() + "<h1>📊 " + esc(tx("my_progress")) + "</h1>";
+  var h = whoHTML() + progSeg("p") + "<h1>📊 " + esc(tx("my_progress")) + "</h1>";
   // 36 格进度条
   h += '<div class="card"><div class="heat stuheat"><div class="strip">' + WEEKS.map(function (w) {
     var p = P[w] || {}, rk = completeRank(p.complete);
@@ -3765,7 +3798,342 @@ function stuFiles() {
   });
   $("app").innerHTML = h;
 }
-var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, files: stuFiles, take: stuTake, more: stuMore, games: stuGames, pet: stuPet, play: playPage, quiz: stuQuiz };
+/* =================================================================
+   💾 我的 Code 库（学生）+ mBlock 交作业
+   交过的作业自动进来；自己存的 .ino / .mblock / 照片在 student-files/<自己>/lib/
+   ================================================================= */
+var SFB = "student-files";
+var TX4 = {
+  zh: {
+    tab_prog: "📊 进度", tab_code: "💾 我的 Code", code_h: "我的 Code",
+    code_tip: "换哪一台电脑都一样，登入就看得到。<br>交过的作业会自动放进来；自己改到一半的也可以存。<br><b>⬇️ 下载</b>的 .ino 用 Arduino IDE 打开（IDE 问要不要建资料夹，按好）。<br>.mblock 用 mBlock 的「文件 → 从电脑打开」。",
+    up: "⬆️ 上传文件", paste: "📋 贴上 Code", mine: "📁 我自己存的", subs: "📤 交过的作业", none_mine: "还没有。改到一半的 Code、mBlock 文件、照片都可以存在这里。",
+    none_subs: "还没交过作业。", quota: "{A}/{B} 份 · 照片 {C}/{D}", ver: "版本", copy: "📋 复制", dl: "⬇️ 下载", edit: "✏️ 拿来改", save_new: "⬆️ 存新版本",
+    old: "🕘 旧版本", rename: "✏️ 改名", del: "🗑 删掉", del_q: "删掉「{T}」？旧版本也会一起删，删了就没了。", libs: "用到的 library", no_libs: "没有用到额外的 library",
+    lib_tip: "回中心换了电脑，先在 Arduino IDE 的 Library Manager 装好这些，才编译得过。", copied: "✅ 已复制", saved: "✅ 存好了", copied_to: "✅ 复制了一份到「我自己存的」，原本交的不会变",
+    title: "名字", title_ph: "例如：W12_nightlight_v2", code: "Code", save: "💾 存起来", restore: "退回这个版本", restored: "✅ 退回去了", no_old: "还没有旧版本。",
+    now: "现在", photo: "照片", mblock_file: "mBlock 文件", checked: "✓ 老师检查过", pending: "○ 等老师检查", home: "🏠 在家交", group: "👥 同组：",
+    kind_ino: "Arduino (.ino)", kind_mb: "🧩 mBlock", up_ino: "⬆️ 上传 .ino", pick_mb: "选 .mblock 文件", picked_mb: "已选：", add_photo: "📷 加照片", photo_tip: "可以拍作品、接线或积木截图，最多 3 张。",
+    need_mb: "还没选 .mblock 文件。", bad_mb: "这不是 .mblock 文件（mBlock 里按「文件 → 保存到你的电脑」存出来的那个）。", too_big: "文件太大了（最多 3 MB）。", uploading: "上传中…",
+    max3: "照片最多 3 张。", not_ino: "请选 .ino 文件。", unsupported: "只收 .ino、.mblock 和照片。", ver_n: "{N} 个旧版本",
+    keep: "💾 也存一份到「我的 Code」", keep_tip: "会自动取名字，例如 W03_base。同一周同一个任务再交，就存成新版本。", kept: "💾 也存进「我的 Code」了：", keep_fail: "交好了，但存进「我的 Code」失败：",
+    bad_name: "名字只能用英文字母、数字、_ 和 -（Arduino 不收中文名字）", renamed: "名字有中文或符号，自动改成："
+  },
+  en: {
+    tab_prog: "📊 Progress", tab_code: "💾 My Code", code_h: "My Code",
+    code_tip: "Same on every computer — just log in.<br>Everything you submitted is saved here automatically; you can also save work in progress.<br><b>⬇️ Download</b> a .ino and open it in Arduino IDE (say yes if it asks to create a folder).<br>Open a .mblock in mBlock with File → Open from your computer.",
+    up: "⬆️ Upload file", paste: "📋 Paste code", mine: "📁 Saved by me", subs: "📤 Submitted work", none_mine: "Nothing yet. Save half-done code, mBlock files or photos here.",
+    none_subs: "You haven't submitted anything yet.", quota: "{A}/{B} files · photos {C}/{D}", ver: "versions", copy: "📋 Copy", dl: "⬇️ Download", edit: "✏️ Edit a copy", save_new: "⬆️ Save new version",
+    old: "🕘 Old versions", rename: "✏️ Rename", del: "🗑 Delete", del_q: "Delete “{T}”? Old versions go too. This can't be undone.", libs: "Libraries used", no_libs: "No extra libraries",
+    lib_tip: "On a different computer, install these in Arduino IDE's Library Manager first, or it won't compile.", copied: "✅ Copied", saved: "✅ Saved", copied_to: "✅ A copy is now in “Saved by me”. Your submission stays the same.",
+    title: "Name", title_ph: "e.g. W12_nightlight_v2", code: "Code", save: "💾 Save", restore: "Go back to this version", restored: "✅ Restored", no_old: "No old versions yet.",
+    now: "Now", photo: "Photo", mblock_file: "mBlock file", checked: "✓ Checked by teacher", pending: "○ Waiting for teacher", home: "🏠 Sent from home", group: "👥 Group: ",
+    kind_ino: "Arduino (.ino)", kind_mb: "🧩 mBlock", up_ino: "⬆️ Upload .ino", pick_mb: "Choose .mblock file", picked_mb: "Chosen: ", add_photo: "📷 Add photo", photo_tip: "Your project, wiring or a screenshot of your blocks. Up to 3.",
+    need_mb: "Choose your .mblock file first.", bad_mb: "That's not a .mblock file (in mBlock: File → Save to your computer).", too_big: "File too big (max 3 MB).", uploading: "Uploading…",
+    max3: "Up to 3 photos.", not_ino: "Please choose a .ino file.", unsupported: "Only .ino, .mblock and photos.", ver_n: "{N} old versions",
+    keep: "💾 Also save to “My Code”", keep_tip: "Named automatically, e.g. W03_base. Submitting the same week and task again saves a new version.", kept: "💾 Also saved to “My Code”: ", keep_fail: "Submitted, but saving to “My Code” failed: ",
+    bad_name: "Names can only use English letters, numbers, _ and - (Arduino doesn't accept other characters)", renamed: "Name changed to: "
+  }
+};
+function t4(k) { return (TX4[LANG] && TX4[LANG][k] != null) ? TX4[LANG][k] : (TX4.zh[k] || k); }
+var CL = { lib: null, uid: null };
+
+/* ---------- 共用：上传、下载、压缩、library ---------- */
+async function clUid() {
+  if (CL.uid) return CL.uid;
+  var r = await sb.auth.getUser(); CL.uid = r && r.data && r.data.user ? r.data.user.id : null;
+  if (!CL.uid) throw new Error(LANG === "en" ? "Please log in again" : "请重新登入");
+  return CL.uid;
+}
+async function clUpload(blob, sub, ext, type) {
+  if (blob.size > 3 * 1024 * 1024) throw new Error(t4("too_big"));
+  var path = (await clUid()) + "/" + sub + "/" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8) + "." + ext;
+  var r = await sb.storage.from(SFB).upload(path, blob, { contentType: type || blob.type || "application/octet-stream", upsert: false });
+  if (r.error) throw r.error;
+  return path;
+}
+function clRemove(paths) { paths = (paths || []).filter(Boolean); if (paths.length) sb.storage.from(SFB).remove(paths).catch(function () {}); }
+async function clBlob(path) { var r = await sb.storage.from(SFB).download(path); if (r.error) throw r.error; return r.data; }
+async function clDownload(path, name) { try { saveBlob(await clBlob(path), name); } catch (e) { alertBox(errText(e)); } }
+async function clUrl(path) { var r = await sb.storage.from(SFB).createSignedUrl(path, 3600); return r.data ? (r.data.signedUrl || r.data.signedURL) : ""; }
+function clCompress(file) {   // 照片缩到 1600px、JPEG，大约 300 KB
+  return new Promise(function (ok, bad) {
+    var img = new Image(), u = URL.createObjectURL(file);
+    img.onload = function () {
+      var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u); c.toBlob(function (b) { b ? ok(b) : bad(new Error("photo")); }, "image/jpeg", .8);
+    };
+    img.onerror = function () { URL.revokeObjectURL(u); bad(new Error(LANG === "en" ? "Can't read this photo" : "这张照片读不了")); };
+    img.src = u;
+  });
+}
+function clPickFile(accept, cb) { var i = document.createElement("input"); i.type = "file"; i.accept = accept; i.onchange = function () { if (i.files[0]) cb(i.files[0]); }; i.click(); }
+function readText(file) { return new Promise(function (ok, bad) { var r = new FileReader(); r.onload = function () { ok(String(r.result || "")); }; r.onerror = bad; r.readAsText(file); }); }
+function extOf(n) { var m = /\.([A-Za-z0-9]+)$/.exec(n || ""); return m ? m[1].toLowerCase() : ""; }
+function inoLibs(code) {
+  var out = [], re = /#include\s*[<"]([^>"]+)[>"]/g, m;
+  while ((m = re.exec(code || ""))) { var n = m[1].replace(/\.h$/i, ""); if (n !== "Arduino" && out.indexOf(n) < 0) out.push(n); }
+  return out;
+}
+function libsHTML(code) {
+  var l = inoLibs(code);
+  return '<div class="row" style="gap:6px;margin:8px 0;flex-wrap:wrap"><span class="muted">📚 ' + esc(t4("libs")) + "</span>"
+    + (l.length ? l.map(function (x) { return '<span class="pill acc mono">' + esc(x) + "</span>"; }).join("") + tipI(esc(t4("lib_tip"))) : '<span class="pill">' + esc(t4("no_libs")) + "</span>") + "</div>";
+}
+function subInoName(s) { return s.week.replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[s.task] || "base") + "." + (s.kind === "mblock" ? "mblock" : "ino"); }
+function fileDlName(f) { var b = safeTitle(f.title); return b + "." + (f.kind === "photo" ? "jpg" : f.kind); }
+var NAME_OK = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+function safeTitle(n) { var t = String(n || "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/_+/g, "_").replace(/^[_-]+|[_-]+$/g, ""); return (t || "code").slice(0, 60); }
+function wkTitle(week, task) { return String(week).replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[task] || "base"); }
+function kindIcon(k) { return k === "mblock" ? "🧩" : (k === "photo" ? "🖼️" : "📄"); }
+function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+async function photosHTML(paths) {
+  if (!paths || !paths.length) return "";
+  var urls = await Promise.all(paths.map(clUrl));
+  return '<div class="clph">' + urls.map(function (u, i) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="' + esc(t4("photo")) + " " + (i + 1) + '" loading="lazy"></a>'; }).join("") + "</div>";
+}
+
+/* ---------- 学生：💾 我的 Code ---------- */
+function progSeg(on) { return '<div class="seg" style="margin:4px 0 2px"><button class="' + (on === "p" ? "on" : "") + '" onclick="go(\'#/s/progress\')">' + esc(t4("tab_prog")) + '</button><button class="' + (on === "c" ? "on" : "") + '" onclick="go(\'#/s/code\')">' + esc(t4("tab_code")) + "</button></div>"; }
+async function clLoad() { var r = await sb.rpc("my_code_lib"); if (r.error) throw r.error; CL.lib = r.data; return CL.lib; }
+async function stuCode() {
+  var app = $("app");
+  app.innerHTML = whoHTML() + progSeg("c") + '<div class="loading"><i></i><i></i><i></i></div>';
+  try { await clLoad(); } catch (e) { app.innerHTML = whoHTML() + progSeg("c") + '<div class="card"><div class="err">' + esc(friendlyDbError(e)) + "</div></div>"; return; }
+  var L = CL.lib, files = L.files || [], subs = L.subs || [];
+  var nf = files.filter(function (f) { return f.kind !== "photo"; }).length, np = files.length - nf;
+  var ip = infoPair(t4("code_tip"));
+  var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box;
+  h += '<div class="row" style="gap:8px;margin:10px 0"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + "</button></div>";
+  var mine = files.length ? '<div class="llist">' + files.map(function (f) {
+    return '<button type="button" class="lrow clrow" onclick="clOpenFile(' + jsq(f.id) + ')"><span class="fi">' + kindIcon(f.kind) + '</span><span class="sp"><b>' + esc(f.title) + '</b><small class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16))
+      + (f.kind !== "ino" && f.size ? " · " + fmtSize(f.size) : "") + (f.nver ? " · " + esc(t4("ver_n").replace("{N}", f.nver)) : "") + "</small></span><span class=\"chev\">›</span></button>";
+  }).join("") + "</div>" : '<div class="empty">' + esc(t4("none_mine")) + "</div>";
+  h += foldHTML("cl:mine", true, "<b>" + esc(t4("mine")) + '</b><span class="pill">' + files.length + "</span>", mine, "", false);
+  h += '<div class="sec">' + esc(t4("subs")) + "</div>";
+  if (!subs.length) h += '<div class="card"><div class="empty">' + esc(t4("none_subs")) + "</div></div>";
+  var byW = [], idx = {};
+  subs.forEach(function (s) { if (!(s.week in idx)) { idx[s.week] = byW.length; byW.push({ w: s.week, items: [] }); } byW[idx[s.week]].items.push(s); });
+  h += '<div class="flist one">' + byW.map(function (g, gi) {
+    var head = '<span class="wk">' + g.w + '</span><span class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(topicOf(g.items[0].level || ME.level, g.w)) + "</span>"
+      + g.items.map(function (s) { return '<span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.kind === "mblock" ? "🧩 " : "") + esc(taskLabelS(s.task)) + "</span>"; }).join("");
+    var body = '<div class="llist">' + g.items.map(function (s) {
+      return '<button type="button" class="lrow clrow" onclick="clOpenSub(' + jsq(s.id) + ')"><span class="fi">' + kindIcon(s.kind) + '</span><span class="sp"><b>' + esc(taskLabelS(s.task)) + '</b><small class="muted">'
+        + esc(fmtTime(s.created_at).slice(0, 16)) + " · " + esc(s.checked ? t4("checked") : t4("pending")) + (s.photos && s.photos.length ? " · 🖼️ " + s.photos.length : "") + '</small></span><span class="chev">›</span></button>';
+    }).join("") + "</div>";
+    return foldHTML("cl:w:" + g.w, gi === 0, head, body, "", false);
+  }).join("") + "</div>";
+  app.innerHTML = h;
+}
+function clSub(id) { return ((CL.lib || {}).subs || []).filter(function (s) { return s.id === id; })[0]; }
+function clFile(id) { return ((CL.lib || {}).files || []).filter(function (f) { return f.id === id; })[0]; }
+function clSheet(html) { return openSheet(html); }
+async function clOpenSub(id, lib) {
+  var s = lib ? (lib.subs || []).filter(function (x) { return x.id === id; })[0] : clSub(id); if (!s) return;
+  var teacher = !!lib;
+  var h = "<h2>" + kindIcon(s.kind) + " " + esc(s.week) + " · " + esc(taskLabelS(s.task)) + ' <small class="muted">' + esc(topicOf(s.level, s.week)) + "</small></h2>"
+    + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill ' + (s.checked ? "ok" : "warn") + '">' + esc(s.checked ? t4("checked") : t4("pending")) + "</span>" + (s.home ? '<span class="pill acc">' + esc(t4("home")) + "</span>" : "")
+    + '<span class="muted">' + esc(fmtTime(s.created_at).slice(0, 16)) + "</span></div>" + (s.partners && s.partners.length ? '<div class="muted" style="margin-top:4px">' + esc(t4("group")) + esc(s.partners.join("、")) + "</div>" : "");
+  if (s.kind === "mblock") h += '<div class="file"><span class="fi">🧩</span><div class="sp"><div class="fn">' + esc(subInoName(s)) + '</div><div class="muted">' + esc(t4("mblock_file")) + "</div></div></div><div id=\"clPh\"></div>";
+  else h += libsHTML(s.code) + '<pre class="codev">' + esc(s.code) + "</pre>";
+  h += '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" onclick="clDlSub(' + jsq(s.id) + (teacher ? ",true" : "") + ')">' + esc(t4("dl")) + "</button>"
+    + (s.kind === "ino" ? '<button class="btn ghost sm" onclick="clCopy(this,' + jsq(s.id) + ",'sub'" + (teacher ? ",true" : "") + ')">' + esc(t4("copy")) + "</button>" : "")
+    + (teacher ? "" : '<button class="btn ghost sm" onclick="clEditCopy(' + jsq(s.id) + ')">' + esc(t4("edit")) + "</button>") + "</div>";
+  clSheet(h);
+  if (s.photos && s.photos.length) { var el = $("clPh") || document.querySelector("#modals .sheet"); var ph = await photosHTML(s.photos); if (el) el.insertAdjacentHTML("beforeend", ph); }
+}
+var CL_T = null;   // 老师看某个学生时的 lib
+async function clDlSub(id, teacher) {
+  var s = ((teacher ? CL_T : CL.lib) || {}).subs.filter(function (x) { return x.id === id; })[0]; if (!s) return;
+  if (s.kind === "mblock") return clDownload(s.file_path, subInoName(s));
+  saveBlob(new Blob([s.code], { type: "text/plain;charset=utf-8" }), subInoName(s));
+}
+async function clCopy(btn, id, what, teacher) {
+  var L = (teacher ? CL_T : CL.lib) || {}, x = (what === "sub" ? L.subs : L.files).filter(function (y) { return y.id === id; })[0];
+  flash(btn, (await copyText(x ? x.code : "")) ? t4("copied") : "✗");
+}
+async function clEditCopy(id) {
+  var s = clSub(id); if (!s) return;
+  var title = wkTitle(s.week, s.task) + "_edit";
+  try {
+    var r;
+    if (s.kind === "mblock") {
+      var b = await clBlob(s.file_path), p = await clUpload(b, "lib", "mblock", "application/octet-stream");
+      r = await sb.rpc("code_file_save", { p_id: null, p_title: title, p_kind: "mblock", p_code: "", p_path: p, p_size: b.size, p_src: s.id });
+      if (r.error) clRemove([p]);
+    } else r = await sb.rpc("code_file_save", { p_id: null, p_title: title, p_kind: "ino", p_code: s.code, p_path: "", p_size: s.code.length, p_src: s.id });
+    if (r.error) throw r.error;
+    closeSheets(); toast(t4("copied_to")); await stuCode(); clOpenFile(r.data.id);
+  } catch (e) { alertBox(friendlyDbError(e)); }
+}
+async function clOpenFile(id, lib) {
+  var f = lib ? (lib.files || []).filter(function (x) { return x.id === id; })[0] : clFile(id); if (!f) return;
+  var teacher = !!lib, q = jsq(f.id);
+  var h = "<h2>" + kindIcon(f.kind) + " " + esc(f.title) + "</h2>"
+    + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16)) + (f.size && f.kind !== "ino" ? " · " + fmtSize(f.size) : "") + "</span>" + (f.nver ? '<span class="pill">' + esc(t4("ver_n").replace("{N}", f.nver)) + "</span>" : "") + "</div>";
+  if (f.kind === "ino") h += libsHTML(f.code) + '<pre class="codev">' + esc(f.code) + "</pre>";
+  else if (f.kind === "mblock") h += '<div class="file"><span class="fi">🧩</span><div class="sp"><div class="fn">' + esc(fileDlName(f)) + '</div><div class="muted">' + esc(t4("mblock_file")) + "</div></div></div>";
+  else h += '<div id="clPh"></div>';
+  h += '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" onclick="clDlFile(' + q + (teacher ? ",true" : "") + ')">' + esc(t4("dl")) + "</button>"
+    + (f.kind === "ino" ? '<button class="btn ghost sm" onclick="clCopy(this,' + q + ",'file'" + (teacher ? ",true" : "") + ')">' + esc(t4("copy")) + "</button>" : "")
+    + (!teacher && f.kind !== "photo" ? '<button class="btn ghost sm" onclick="clSaveVersion(' + q + ')">' + esc(t4("save_new")) + "</button>" : "")
+    + (f.kind !== "photo" ? '<button class="btn ghost sm" onclick="clVersions(' + q + (teacher ? ",true" : "") + ')">' + esc(t4("old")) + "</button>" : "")
+    + (teacher ? "" : dots(f.title, [[t4("rename"), function () { clRename(f.id); }], [t4("del"), function () { clDelete(f.id); }, "red"]])) + "</div>";
+  clSheet(h);
+  if (f.kind === "photo") { var el = $("clPh"); if (el) el.innerHTML = await photosHTML([f.file_path]); }
+}
+function clDlFile(id, teacher) {
+  var f = ((teacher ? CL_T : CL.lib) || {}).files.filter(function (x) { return x.id === id; })[0]; if (!f) return;
+  if (f.kind === "ino") saveBlob(new Blob([f.code], { type: "text/plain;charset=utf-8" }), fileDlName(f));
+  else clDownload(f.file_path, fileDlName(f));
+}
+// 上传：看副档名决定是 .ino / .mblock / 照片
+function clUploadNew() { clPickFile(".ino,.mblock,image/*", function (file) { clSaveFile(null, file); }); }
+async function clSaveFile(id, file) {
+  var e = extOf(file.name), raw = file.name.replace(/\.[^.]+$/, ""), title = safeTitle(raw), path = "", r;
+  if (!id && title !== raw) toast(t4("renamed") + title);
+  var cur = id ? clFile(id) : null;
+  try {
+    toast(t4("uploading"));
+    if (e === "ino" && (!cur || cur.kind === "ino")) {
+      var code = await readText(file);
+      r = await sb.rpc("code_file_save", { p_id: id, p_title: id ? "" : title, p_kind: "ino", p_code: code, p_path: "", p_size: code.length, p_src: null });
+    } else if (e === "mblock" && (!cur || cur.kind === "mblock")) {
+      path = await clUpload(file, "lib", "mblock", "application/octet-stream");
+      r = await sb.rpc("code_file_save", { p_id: id, p_title: id ? "" : title, p_kind: "mblock", p_code: "", p_path: path, p_size: file.size, p_src: null });
+    } else if (/^image\//.test(file.type) && !id) {
+      var b = await clCompress(file); path = await clUpload(b, "lib", "jpg", "image/jpeg");
+      r = await sb.rpc("code_file_save", { p_id: null, p_title: title, p_kind: "photo", p_code: "", p_path: path, p_size: b.size, p_src: null });
+    } else { alertBox(cur ? (cur.kind === "ino" ? t4("not_ino") : t4("bad_mb")) : t4("unsupported")); return; }
+    if (r.error) { clRemove([path]); throw r.error; }
+    clRemove(r.data.drop);
+    closeSheets(); toast(t4("saved")); await stuCode();
+    if (id) clOpenFile(id);
+  } catch (err) { clRemove([path]); alertBox(friendlyDbError(err)); }
+}
+function clSaveVersion(id) {
+  var f = clFile(id); if (!f) return;
+  if (f.kind === "mblock") return clPickFile(".mblock", function (file) { clSaveFile(id, file); });
+  clPasteSheet(id);
+}
+function clPasteSheet(id) {
+  var f = id ? clFile(id) : null;
+  clSheet("<h2>" + esc(f ? t4("save_new") : t4("paste")) + "</h2>"
+    + (f ? '<div class="muted">' + esc(f.title) + "</div>" : "<label>" + esc(t4("title")) + '</label><input id="clTitle" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9_-]*" placeholder="' + esc(t4("title_ph")) + '">')
+    + '<label>' + esc(t4("code")) + '</label><textarea class="code big" id="clCode" spellcheck="false">' + esc(f ? f.code : "") + "</textarea>"
+    + '<div class="row" style="gap:6px;margin-top:10px"><button class="btn" onclick="clPasteSave(' + (f ? jsq(f.id) : "null") + ')">' + esc(t4("save")) + "</button>"
+    + '<button class="btn ghost" onclick="clPickFile(\'.ino\',function(x){readText(x).then(function(t){$(\'clCode\').value=t;var ti=$(\'clTitle\');if(ti&&!ti.value)ti.value=safeTitle(x.name.replace(/\\.[^.]+$/,\'\'));});})">' + esc(t4("up_ino")) + "</button></div>");
+}
+async function clPasteSave(id) {
+  var code = $("clCode").value, title = id ? "" : ($("clTitle").value || "").trim();
+  if (!id && !NAME_OK.test(title)) { alertBox(t4("bad_name")); return; }
+  var r = await sb.rpc("code_file_save", { p_id: id, p_title: title, p_kind: "ino", p_code: code, p_path: "", p_size: code.length, p_src: null });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  closeSheets(); toast(t4("saved")); await stuCode(); clOpenFile(r.data.id);
+}
+async function clVersions(id, teacher) {
+  var f = ((teacher ? CL_T : CL.lib) || {}).files.filter(function (x) { return x.id === id; })[0]; if (!f) return;
+  var r = await sb.rpc("code_file_versions_of", { p_id: id });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  CL.vers = r.data || [];
+  var h = "<h2>" + esc(t4("old")) + '</h2><div class="muted">' + esc(f.title) + "</div>";
+  if (!CL.vers.length) h += '<div class="empty">' + esc(t4("no_old")) + "</div>";
+  h += '<div class="llist" style="margin-top:8px">' + CL.vers.map(function (v, i) {
+    return '<div class="lrow clv"><span class="fi">🕘</span><span class="sp"><b>'  + esc(fmtTime(v.created_at).slice(0, 16)) + '</b><small class="muted">' + (f.kind === "ino" ? esc(String(v.code).split("\n").length + (LANG === "en" ? " lines" : " 行")) : esc(fmtSize(v.size || 0))) + "</small></span>"
+      + '<button class="btn ghost sm" onclick="clVerDl(' + i + "," + jsq(id) + (teacher ? ",true" : "") + ')">⬇️</button>' + (teacher ? "" : '<button class="btn sm" onclick="clRestore(' + jsq(id) + "," + jsq(v.id) + ')">' + esc(t4("restore")) + "</button>") + "</div>";
+  }).join("") + "</div>";
+  clSheet(h);
+}
+function clVerDl(i, id, teacher) {
+  var v = CL.vers[i], f = ((teacher ? CL_T : CL.lib) || {}).files.filter(function (x) { return x.id === id; })[0]; if (!v || !f) return;
+  var nm = sketchSafe(f.title) + "_" + String(v.created_at).slice(0, 10).replace(/-/g, "") + "." + f.kind;
+  if (f.kind === "ino") saveBlob(new Blob([v.code], { type: "text/plain;charset=utf-8" }), nm); else clDownload(v.file_path, nm);
+}
+async function clRestore(id, ver) {
+  var r = await sb.rpc("code_file_restore", { p_id: id, p_ver: ver });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  closeSheets(); toast(t4("restored")); await stuCode(); clOpenFile(id);
+}
+async function clRename(id) {
+  var f = clFile(id); if (!f) return;
+  var n = await ask({ title: t4("rename"), input: true, value: f.title, yes: tx("yes"), no: tx("cancel") });
+  if (typeof n !== "string" || !n.trim()) return;
+  if (!NAME_OK.test(n.trim())) { alertBox(t4("bad_name")); return; }
+  var r = await sb.rpc("code_file_rename", { p_id: id, p_title: n });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  closeSheets(); await stuCode(); clOpenFile(id);
+}
+async function clDelete(id) {
+  var f = clFile(id); if (!f) return;
+  if (!await ask({ title: t4("del"), text: t4("del_q").replace("{T}", f.title), yes: t4("del"), no: tx("cancel"), danger: true })) return;
+  var r = await sb.rpc("code_file_delete", { p_id: id });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  clRemove(r.data.drop); closeSheets(); await stuCode();
+}
+// 带回家页：那一周交过的作业 → 按钮
+function clWeekBtns(w) {
+  var s = ((CL.lib || {}).subs || []).filter(function (x) { return x.week === w; });
+  return s.map(function (x) { return '<button class="btn ghost sm" onclick="clOpenSub(' + jsq(x.id) + ')" title="' + esc(t4("tab_code")) + '">' + kindIcon(x.kind) + " " + esc(taskLabelS(x.task)) + "</button>"; }).join("");
+}
+
+/* ---------- 交 Code 页：Arduino / mBlock ---------- */
+STU.mb = { file: null, photos: [] };
+function subKind() { var d = loadDraft(); return STU.kind || d.kind || (ME && ME.level === "L1" ? "mblock" : "ino"); }
+function subKindHTML(d) {
+  var k = subKind();
+  var h = '<div class="seg" style="margin-top:10px" role="tablist"><button type="button" class="' + (k === "ino" ? "on" : "") + '" onclick="setSubKind(\'ino\')">' + esc(t4("kind_ino")) + '</button><button type="button" class="' + (k === "mblock" ? "on" : "") + '" onclick="setSubKind(\'mblock\')">' + esc(t4("kind_mb")) + "</button></div>";
+  if (k === "ino") return h + '<textarea class="code big" id="sCode" spellcheck="false" style="margin-top:8px" aria-label="' + esc(t2("code")) + '" placeholder="' + esc(t2("code_ph")) + '" oninput="saveDraft()">' + esc(d.code || "") + "</textarea>"
+    + '<button type="button" class="btn ghost sm" style="margin-top:6px" onclick="clPickFile(\'.ino\',subInoFile)">' + esc(t4("up_ino")) + "</button>";
+  var f = STU.mb.file;
+  return h + '<button type="button" class="dropz' + (f ? " got" : "") + '" onclick="clPickFile(\'.mblock\',subMbFile)"><span class="fi">🧩</span><span class="sp"><b>' + esc(f ? t4("picked_mb") + f.name : t4("pick_mb")) + "</b>"
+    + (f ? '<small class="muted">' + esc(fmtSize(f.size)) + "</small>" : "") + "</span></button>"
+    + '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap" id="sPhotos">' + STU.mb.photos.map(function (p, i) { return '<span class="thumb"><img src="' + p.url + '" alt=""><button type="button" onclick="subPhotoDel(' + i + ')" aria-label="✕">✕</button></span>'; }).join("")
+    + (STU.mb.photos.length < 3 ? '<button type="button" class="btn ghost sm" onclick="clPickFile(\'image/*\',subPhotoAdd)">' + esc(t4("add_photo")) + "</button>" + tipI(esc(t4("photo_tip"))) : "") + "</div>";
+}
+function setSubKind(k) { saveDraft(); STU.kind = k; saveDraft(); var b = $("sKindBox"); if (b) b.innerHTML = subKindHTML(loadDraft()); }
+async function subInoFile(file) { if (extOf(file.name) !== "ino") { alertBox(t4("not_ino")); return; } $("sCode").value = await readText(file); saveDraft(); }
+function subMbFile(file) {
+  if (extOf(file.name) !== "mblock") { alertBox(t4("bad_mb")); return; }
+  if (file.size > 3 * 1024 * 1024) { alertBox(t4("too_big")); return; }
+  STU.mb.file = file; setSubKind("mblock");
+}
+async function subPhotoAdd(file) {
+  if (STU.mb.photos.length >= 3) { alertBox(t4("max3")); return; }
+  try { var b = await clCompress(file); STU.mb.photos.push({ blob: b, url: URL.createObjectURL(b) }); setSubKind("mblock"); } catch (e) { alertBox(errText(e)); }
+}
+function subPhotoDel(i) { STU.mb.photos.splice(i, 1); setSubKind("mblock"); }
+
+// 交 Code 时打勾：存一份到「我的 Code」，名字 W03_base；同名同种就存成新版本
+async function keepCopy(kind, task, code, file) {
+  var title = wkTitle(ME.class_week, task), path = "";
+  try {
+    var L = await clLoad(), same = (L.files || []).filter(function (f) { return f.title === title && f.kind === kind; })[0];
+    if (kind === "mblock") path = await clUpload(file, "lib", "mblock", "application/octet-stream");
+    var r = await sb.rpc("code_file_save", { p_id: same ? same.id : null, p_title: same ? "" : title, p_kind: kind, p_code: kind === "ino" ? code : "", p_path: path, p_size: kind === "ino" ? code.length : file.size, p_src: null });
+    if (r.error) throw r.error;
+    clRemove(r.data.drop);
+    return t4("kept") + title;
+  } catch (e) { clRemove([path]); return t4("keep_fail") + friendlyDbError(e); }
+}
+
+/* ---------- 老师：看某个学生的 Code 库 ---------- */
+async function teacherCodeLib(sid) {
+  var s = findStudent(sid);
+  var b = openSheet("<h2>💾 " + esc(s ? s.name : "") + ' 的 Code 库</h2><div class="loading"><i></i><i></i><i></i></div>');
+  var r = await sb.rpc("code_lib_of", { p_student: sid });
+  if (r.error) { b.close(); alertBox(friendlyDbError(r.error)); return; }
+  CL_T = r.data;
+  var L = CL_T, files = L.files || [], subs = L.subs || [];
+  var h = '<button class="x" type="button" onclick="closeSheets()">✕</button><h2>💾 ' + esc(s ? s.name : "") + " 的 Code 库 " + tipI("学生自己存的和交过的作业。老师只能看、下载，不能删。") + "</h2>";
+  h += '<div class="sec" style="margin-top:6px">📁 自己存的 <span class="pill">' + files.length + "</span></div>";
+  h += files.length ? '<div class="llist">' + files.map(function (f) { return '<button type="button" class="lrow clrow" onclick="clOpenFile(' + jsq(f.id) + ',CL_T)"><span class="fi">' + kindIcon(f.kind) + '</span><span class="sp"><b>' + esc(f.title) + '</b><small class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16)) + (f.nver ? " · " + f.nver + " 个旧版本" : "") + '</small></span><span class="chev">›</span></button>'; }).join("") + "</div>" : '<div class="empty">还没有。</div>';
+  h += '<div class="sec">📤 交过的作业 <span class="pill">' + subs.length + "</span></div>";
+  h += subs.length ? '<div class="llist">' + subs.map(function (x) { return '<button type="button" class="lrow clrow" onclick="clOpenSub(' + jsq(x.id) + ',CL_T)"><span class="fi">' + kindIcon(x.kind) + '</span><span class="sp"><b>' + esc(x.week) + " · " + esc(taskName(x.task)) + '</b><small class="muted">' + esc(topicOf(x.level, x.week)) + " · " + (x.checked ? "✓ 检查过" : "○ 待检查") + '</small></span><span class="chev">›</span></button>'; }).join("") + "</div>" : '<div class="empty">还没交过。</div>';
+  b.querySelector(".sheet").innerHTML = h;
+}
+
+var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, code: stuCode, files: stuFiles, take: stuTake, more: stuMore, games: stuGames, pet: stuPet, play: playPage, quiz: stuQuiz };
 
 /* =================================================================
    启动
