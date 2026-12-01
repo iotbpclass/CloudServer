@@ -274,6 +274,8 @@ details.mini>div{color:var(--ink2);font-size:13.5px;margin-top:4px}
 .clph{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:10px}.clph img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:1px solid var(--line);display:block}
 .dropz{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:18px 14px;border:2px dashed var(--line);border-radius:16px;background:var(--panel2);color:var(--ink);cursor:pointer;font-family:inherit;text-align:left}
 .dropz .fi{font-size:28px}.dropz .sp{flex:1}.dropz small{display:block}.dropz.got{border-style:solid;border-color:var(--ok)}.dropz:hover{border-color:var(--accent)}
+body.dragon::after{content:attr(data-drop);position:fixed;inset:12px;z-index:9999;display:flex;align-items:center;justify-content:center;border:3px dashed var(--accent);border-radius:24px;background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--accent);font-size:26px;font-weight:800;pointer-events:none}
+.droph{font-size:13px;align-self:center}
 .keepck{display:inline-flex;align-items:center;gap:8px;margin:10px 6px 0 0;font-weight:700;cursor:pointer}.keepck input{width:18px;height:18px}
 .thumb{position:relative;width:72px;height:72px}.thumb img{width:100%;height:100%;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
 .thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:12px;cursor:pointer;line-height:22px;padding:0}
@@ -3817,7 +3819,8 @@ var TX4 = {
     need_mb: "还没选 .mblock 文件。", bad_mb: "这不是 .mblock 文件（mBlock 里按「文件 → 保存到你的电脑」存出来的那个）。", too_big: "文件太大了（最多 3 MB）。", uploading: "上传中…",
     max3: "照片最多 3 张。", not_ino: "请选 .ino 文件。", unsupported: "只收 .ino、.mblock 和照片。", ver_n: "{N} 个旧版本",
     keep: "💾 也存一份到「我的 Code」", keep_tip: "会自动取名字，例如 W03_base。同一周同一个任务再交，就存成新版本。", kept: "💾 也存进「我的 Code」了：", keep_fail: "交好了，但存进「我的 Code」失败：",
-    bad_name: "名字只能用英文字母、数字、_ 和 -（Arduino 不收中文名字）", renamed: "名字有中文或符号，自动改成："
+    bad_name: "名字只能用英文字母、数字、_ 和 -（Arduino 不收中文名字）", renamed: "名字有中文或符号，自动改成：",
+    drop: "或者把文件拖进来（可以一次很多个）", drop_here: "放开就上传", saved_n: "✅ 存好了 {N} 个", failed_n: "这些没存到："
   },
   en: {
     tab_prog: "📊 Progress", tab_code: "💾 My Code", code_h: "My Code",
@@ -3832,7 +3835,8 @@ var TX4 = {
     need_mb: "Choose your .mblock file first.", bad_mb: "That's not a .mblock file (in mBlock: File → Save to your computer).", too_big: "File too big (max 3 MB).", uploading: "Uploading…",
     max3: "Up to 3 photos.", not_ino: "Please choose a .ino file.", unsupported: "Only .ino, .mblock and photos.", ver_n: "{N} old versions",
     keep: "💾 Also save to “My Code”", keep_tip: "Named automatically, e.g. W03_base. Submitting the same week and task again saves a new version.", kept: "💾 Also saved to “My Code”: ", keep_fail: "Submitted, but saving to “My Code” failed: ",
-    bad_name: "Names can only use English letters, numbers, _ and - (Arduino doesn't accept other characters)", renamed: "Name changed to: "
+    bad_name: "Names can only use English letters, numbers, _ and - (Arduino doesn't accept other characters)", renamed: "Name changed to: ",
+    drop: "or drag files here (several at once is fine)", drop_here: "Drop to upload", saved_n: "✅ Saved {N} files", failed_n: "These weren't saved:"
   }
 };
 function t4(k) { return (TX4[LANG] && TX4[LANG][k] != null) ? TX4[LANG][k] : (TX4.zh[k] || k); }
@@ -3868,7 +3872,7 @@ function clCompress(file) {   // 照片缩到 1600px、JPEG，大约 300 KB
     img.src = u;
   });
 }
-function clPickFile(accept, cb) { var i = document.createElement("input"); i.type = "file"; i.accept = accept; i.onchange = function () { if (i.files[0]) cb(i.files[0]); }; i.click(); }
+function clPickFile(accept, cb, multi) { var i = document.createElement("input"); i.type = "file"; i.accept = accept; if (multi) i.multiple = true; i.onchange = function () { if (!i.files.length) return; multi ? cb([].slice.call(i.files)) : cb(i.files[0]); }; i.click(); }
 function readText(file) { return new Promise(function (ok, bad) { var r = new FileReader(); r.onload = function () { ok(String(r.result || "")); }; r.onerror = bad; r.readAsText(file); }); }
 function extOf(n) { var m = /\.([A-Za-z0-9]+)$/.exec(n || ""); return m ? m[1].toLowerCase() : ""; }
 function inoLibs(code) {
@@ -3905,7 +3909,7 @@ async function stuCode() {
   var nf = files.filter(function (f) { return f.kind !== "photo"; }).length, np = files.length - nf;
   var ip = infoPair(t4("code_tip"));
   var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box;
-  h += '<div class="row" style="gap:8px;margin:10px 0"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + "</button></div>";
+  h += '<div class="row" style="gap:8px;margin:10px 0"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button><span class="muted droph">' + esc(t4("drop")) + "</span></div>";
   var mine = files.length ? '<div class="llist">' + files.map(function (f) {
     return '<button type="button" class="lrow clrow" onclick="clOpenFile(' + jsq(f.id) + ')"><span class="fi">' + kindIcon(f.kind) + '</span><span class="sp"><b>' + esc(f.title) + '</b><small class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16))
       + (f.kind !== "ino" && f.size ? " · " + fmtSize(f.size) : "") + (f.nver ? " · " + esc(t4("ver_n").replace("{N}", f.nver)) : "") + "</small></span><span class=\"chev\">›</span></button>";
@@ -3989,13 +3993,27 @@ function clDlFile(id, teacher) {
   else clDownload(f.file_path, fileDlName(f));
 }
 // 上传：看副档名决定是 .ino / .mblock / 照片
-function clUploadNew() { clPickFile(".ino,.mblock,image/*", function (file) { clSaveFile(null, file); }); }
-async function clSaveFile(id, file) {
+function clUploadNew() { clPickFile(".ino,.mblock,image/*", clUploadMany, true); }
+// 一次传很多个（多选或拖进来）：一个一个存，最后才重画；有错的列出来
+async function clUploadMany(files) {
+  files = [].slice.call(files || []); if (!files.length) return;
+  if (files.length === 1) return clSaveFile(null, files[0]);
+  var ok = 0, bad = [], renamed = [];
+  for (var i = 0; i < files.length; i++) {
+    toast(t4("uploading") + " " + (i + 1) + "/" + files.length);
+    var res = await clSaveFile(null, files[i], true);
+    if (res === true) ok++; else if (typeof res === "string" && res.indexOf("→") > 0) { ok++; renamed.push(res); } else bad.push(files[i].name + "：" + res);
+  }
+  await stuCode();
+  toast(t4("saved_n").replace("{N}", ok));
+  if (bad.length || renamed.length) alertBox((renamed.length ? t4("renamed") + "\n" + renamed.join("\n") + (bad.length ? "\n\n" : "") : "") + (bad.length ? t4("failed_n") + "\n" + bad.join("\n") : ""));
+}
+async function clSaveFile(id, file, quiet) {
   var e = extOf(file.name), raw = file.name.replace(/\.[^.]+$/, ""), title = safeTitle(raw), path = "", r;
-  if (!id && title !== raw) toast(t4("renamed") + title);
+  if (!id && title !== raw && !quiet) toast(t4("renamed") + title);
   var cur = id ? clFile(id) : null;
   try {
-    toast(t4("uploading"));
+    if (!quiet) toast(t4("uploading"));
     if (e === "ino" && (!cur || cur.kind === "ino")) {
       var code = await readText(file);
       r = await sb.rpc("code_file_save", { p_id: id, p_title: id ? "" : title, p_kind: "ino", p_code: code, p_path: "", p_size: code.length, p_src: null });
@@ -4005,12 +4023,13 @@ async function clSaveFile(id, file) {
     } else if (/^image\//.test(file.type) && !id) {
       var b = await clCompress(file); path = await clUpload(b, "lib", "jpg", "image/jpeg");
       r = await sb.rpc("code_file_save", { p_id: null, p_title: title, p_kind: "photo", p_code: "", p_path: path, p_size: b.size, p_src: null });
-    } else { alertBox(cur ? (cur.kind === "ino" ? t4("not_ino") : t4("bad_mb")) : t4("unsupported")); return; }
+    } else { var m = cur ? (cur.kind === "ino" ? t4("not_ino") : t4("bad_mb")) : t4("unsupported"); if (quiet) return m; alertBox(m); return; }
     if (r.error) { clRemove([path]); throw r.error; }
     clRemove(r.data.drop);
+    if (quiet) return title !== raw ? raw + " → " + title : true;
     closeSheets(); toast(t4("saved")); await stuCode();
     if (id) clOpenFile(id);
-  } catch (err) { clRemove([path]); alertBox(friendlyDbError(err)); }
+  } catch (err) { clRemove([path]); if (quiet) return friendlyDbError(err); alertBox(friendlyDbError(err)); }
 }
 function clSaveVersion(id) {
   var f = clFile(id); if (!f) return;
@@ -4075,6 +4094,30 @@ async function clDelete(id) {
 function clWeekBtns(w) {
   var s = ((CL.lib || {}).subs || []).filter(function (x) { return x.week === w; });
   return s.map(function (x) { return '<button class="btn ghost sm" onclick="clOpenSub(' + jsq(x.id) + ')" title="' + esc(t4("tab_code")) + '">' + kindIcon(x.kind) + " " + esc(taskLabelS(x.task)) + "</button>"; }).join("");
+}
+
+// 拖文件进来：在「我的 Code」= 上传；在「交 Code」= .ino 填进框、.mblock 选文件、照片加进去
+var DRAGN = 0;
+function dropTarget() { if (!ME || ME.role !== "student") return ""; if (/^#\/s\/code/.test(location.hash)) return "code"; return $("sKindBox") ? "submit" : ""; }
+function dragHasFiles(e) { return e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0; }
+document.addEventListener("dragenter", function (e) { if (!dragHasFiles(e) || !dropTarget()) return; e.preventDefault(); DRAGN++; document.body.classList.add("dragon"); document.body.setAttribute("data-drop", t4("drop_here")); });
+document.addEventListener("dragover", function (e) { if (!dragHasFiles(e) || !dropTarget()) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+document.addEventListener("dragleave", function (e) { if (!dragHasFiles(e)) return; DRAGN = Math.max(0, DRAGN - 1); if (!DRAGN) document.body.classList.remove("dragon"); });
+document.addEventListener("drop", function (e) {
+  DRAGN = 0; document.body.classList.remove("dragon");
+  var t = dropTarget(); if (!t || !dragHasFiles(e)) return; e.preventDefault();
+  var fs = [].slice.call(e.dataTransfer.files || []); if (!fs.length) return;
+  if (t === "code") return clUploadMany(fs);
+  subDropFiles(fs);
+});
+async function subDropFiles(fs) {
+  for (var i = 0; i < fs.length; i++) {
+    var f = fs[i], e = extOf(f.name);
+    if (e === "ino") { if (subKind() !== "ino") setSubKind("ino"); $("sCode").value = await readText(f); saveDraft(); }
+    else if (e === "mblock") subMbFile(f);
+    else if (/^image\//.test(f.type)) { if (subKind() !== "mblock") setSubKind("mblock"); await subPhotoAdd(f); }
+    else alertBox(t4("unsupported"));
+  }
 }
 
 /* ---------- 交 Code 页：Arduino / mBlock ---------- */
