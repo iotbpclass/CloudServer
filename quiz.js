@@ -564,8 +564,8 @@ async function importBank() {
 /* ---------- 上课页：点开班里的「📝 当堂问答」 ---------- */
 function quizRowHTML(c) {
   var q = (T.quizOpen || {})[c.id];
-  return '<div class="file" style="margin-top:10px"><span class="fi">📝</span><div class="sp"><div class="fn">当堂问答' + (q ? ' · <b style="color:var(--ok)">开着 ' + esc(q.week) + "</b>" : "") + '</div><div class="muted">'
-    + (q ? "已作答 " + q.done + " 人" : "本周 5 题 + 上周 5 题，一开就是 👾 Boss 等候室") + "</div></div>"
+  return '<div class="file" style="margin-top:10px"><span class="fi">📝</span><div class="sp"><div class="fn">当堂问答' + (q ? ' · <b style="color:var(--ok)">开着 ' + esc(q.week) + "</b>" : "") + " " + tipI("本周 5 题 + 上周 5 题，一开就是 👾 Boss 等候室。") + "</div>"
+    + (q ? '<div class="muted">已作答 ' + q.done + " 人</div>" : "") + "</div>"
     + (q ? '<button class="btn ghost sm" onclick="closeSheets();QA.cid=' + jsq(c.id) + ';QA.autoRace=true;go(\'#/t/quiz\')">📽 投影</button><button class="btn ghost sm" onclick="qaClose(' + jsq(c.id) + ')">■ 关</button>'
       : '<button class="btn sm" onclick="sheetQuizOpen(' + jsq(c.id) + ')">▶ 开放</button>') + "</div>";
 }
