@@ -1125,13 +1125,13 @@ function psDraw() {
   var rows = PSHOP.rows.filter(function (x) { return !x.fam || x.fam === PSHOP.fam; }), h = "";
   Object.keys(PSLOT).forEach(function (sl) {
     var list = rows.filter(function (x) { return x.slot === sl; }); if (!list.length) return;
-    h += '<div class="card"><h3 style="margin-top:0">' + PSLOT[sl] + '</h3><div style="overflow:auto"><table class="tbl" style="width:100%;font-size:14px"><tr><th style="text-align:left">东西</th><th>建议价</th><th>现在卖</th><th></th></tr>'
+    h += '<div class="card"><h3 style="margin-top:0">' + PSLOT[sl] + '</h3><div style="overflow:auto"><table class="tbl" style="width:100%;font-size:14px;table-layout:fixed;min-width:520px"><colgroup><col style="width:46%"><col style="width:14%"><col style="width:18%"><col style="width:22%"></colgroup><tr><th style="text-align:left">东西</th><th style="text-align:center">建议价</th><th style="text-align:center">现在卖</th><th></th></tr>'
       + list.map(function (x) {
         var nosell = x.earn || (x.stage != null && !x.price);
         var tag = nosell ? '<span class="pill">' + (x.earn ? "赚的" : "长大送的") + "，不卖</span>" : (x.season ? '<span class="pill warn">节日限定</span>' : "");
         var cur = x.price_set != null ? x.price_set : x.price;
-        return '<tr><td style="text-align:left">' + esc(x.ic) + " " + esc(x.nm) + " " + tag + (x.slot === "food" && x.hp ? ' <span class="muted">+' + x.hp + "% 健康</span>" : "") + "</td><td class=\"mono\">" + x.price + "</td>"
-          + "<td>" + (nosell ? "—" : '<input type="number" min="0" max="99999" style="width:90px" value="' + (x.price_set != null ? x.price_set : "") + '" placeholder="' + x.price + '" onchange="psSet(' + jsq(x.id) + ',this.value)">') + "</td>"
+        return '<tr><td style="text-align:left;overflow:hidden;text-overflow:ellipsis">' + esc(x.ic) + " " + esc(x.nm) + " " + tag + (x.slot === "food" && x.hp ? ' <span class="muted">+' + x.hp + "% 健康</span>" : "") + "</td><td class=\"mono\" style=\"text-align:center\">" + x.price + "</td>"
+          + "<td style=\"text-align:center\">" + (nosell ? "—" : '<input type="number" min="0" max="99999" style="width:90px;text-align:center" value="' + (x.price_set != null ? x.price_set : "") + '" placeholder="' + x.price + '" onchange="psSet(' + jsq(x.id) + ',this.value)">') + "</td>"
           + "<td>" + (x.price_set != null ? '<button class="btn ghost sm" onclick="psSet(' + jsq(x.id) + ',\'\')" title="用回建议价">↺</button>' : "") + (x.price_set != null && !nosell ? ' <span class="pill acc">改过：' + cur + " ⚡</span>" : "") + "</td></tr>";
       }).join("") + "</table></div></div>";
   });
