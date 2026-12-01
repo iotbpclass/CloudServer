@@ -966,6 +966,7 @@ var sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
 
 var ME = null;        // whoami() 的结果
 var COURSE = null;    // course.json
+if (typeof cT !== "function") window.cT = function (zh, en) { return (typeof LANG !== "undefined" && LANG === "en") ? en : zh; };   // chal.js 还没载入也不会卡
 var CURR = {};        // 每个 Level 补满 W1-W36 的课程表
 var T = null;         // 老师的资料
 var S = null;         // 学生的资料
@@ -3688,7 +3689,8 @@ async function pagePrecheck() {
   app.innerHTML = h;
 }
 
-var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck, games: pageGames, stars: pageStars, play: teacherPlay, quiz: pageQuiz, chal: pageChal, pets: pagePetShop };
+// 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
+var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页
@@ -4182,7 +4184,8 @@ async function teacherCodeLib(sid) {
   b.querySelector(".sheet").innerHTML = h;
 }
 
-var STUDENT_PAGES = { submit: stuSubmit, progress: stuProgress, code: stuCode, files: stuFiles, take: stuTake, more: stuMore, games: stuGames, pet: stuPet, play: playPage, quiz: stuQuiz, daily: stuDaily, chal: stuChal, det: stuDet, wire: stuWire };
+// 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
+var STUDENT_PAGES = (function () { var m = { submit: "stuSubmit", progress: "stuProgress", code: "stuCode", files: "stuFiles", take: "stuTake", more: "stuMore", games: "stuGames", pet: "stuPet", play: "playPage", quiz: "stuQuiz", daily: "stuDaily", chal: "stuChal", det: "stuDet", wire: "stuWire" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    启动
