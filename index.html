@@ -492,7 +492,8 @@ html.dark .petpg .adoptgrp{color:var(--mut)}
 .petpg .pname button{border:0;background:none;cursor:pointer;font-size:15px}
 .petpg .xpbar{height:10px;border-radius:99px;background:#f1e3c8;overflow:hidden;margin-top:6px}
 .petpg .xpbar i{display:block;height:100%;background:linear-gradient(90deg,#fbbf24,#f59e0b)}
-.petpg .hp{font-size:20px;letter-spacing:1px}
+.petpg .hp{font-size:18px;font-weight:800;display:flex;align-items:center;gap:8px}.petpg .hp .hpb{width:120px;height:12px}
+.hpb{display:inline-block;width:56px;height:8px;border-radius:6px;background:rgba(148,163,184,.3);overflow:hidden;vertical-align:middle}.hpb i{display:block;height:100%;border-radius:6px}
 .petpg .hospban{background:#fff1f2;border:2px solid #fda4af;color:#9f1239;border-radius:14px;padding:12px 14px;margin-top:12px;font-weight:700;line-height:1.6}
 .petpg .weakban{background:#fff7ed;border:2px solid #fdba74;color:#9a3412;border-radius:14px;padding:10px 14px;margin-top:12px;font-weight:700}
 .petpg .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 8px}
@@ -1308,7 +1309,7 @@ function stuMore() {
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
   if (p === "files") return "code";
-  if (["games", "stars", "play", "quiz", "chal"].indexOf(p) >= 0) return "quiz";
+  if (["games", "stars", "play", "quiz", "chal", "pets"].indexOf(p) >= 0) return "quiz";
   if (p === "precheck") return "settings";
   return p;
 }
@@ -1320,7 +1321,7 @@ function navDots() {
 }
 // 每一组页面顶部的小 tab：Code（交的 Code / 发文件）、互动（问答 / 星星榜 / 小游戏）、设定（设定 / 开班前检查）
 function moreSeg(active) {
-  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"]], [["settings", "⚙️ 设定"], ["precheck", "✅ 开班前检查"]]];
+  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"]], [["settings", "⚙️ 设定"], ["precheck", "✅ 开班前检查"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + "</button>"; }).join("") + "</div>";
 }
@@ -3687,7 +3688,7 @@ async function pagePrecheck() {
   app.innerHTML = h;
 }
 
-var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck, games: pageGames, stars: pageStars, play: teacherPlay, quiz: pageQuiz, chal: pageChal };
+var TEACHER_PAGES = { classes: pageClasses, code: pageCode, tracker: pageTracker, takehome: pageTakehome, files: pageFiles, settings: pageSettings, precheck: pagePrecheck, games: pageGames, stars: pageStars, play: teacherPlay, quiz: pageQuiz, chal: pageChal, pets: pagePetShop };
 
 /* =================================================================
    学生页

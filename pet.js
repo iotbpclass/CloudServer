@@ -18,7 +18,7 @@
   var ITEMS = [];
   var STAGES = [[0, "宝宝"], [10, "小朋友"], [30, "少年"], [60, "大人"], [100, "IoT 工程师"]];
   function stageOf(xp){ var s=0; for(var i=0;i<STAGES.length;i++) if(xp>=STAGES[i][0]) s=i; return s; }
-  function moodOf(p){ if(!p) return "ok"; if(p.hospital) return "hospital"; if(p.hp<=2) return "weak"; if(p.hp>=5) return "happy"; return "ok"; }
+  function moodOf(p){ if(!p) return "ok"; if(p.hospital) return "hospital"; if(p.hp<=30) return "weak"; if(p.hp>=80) return "happy"; return "ok"; }
 
   var CSS = ".ipet .ip-bob{animation:ipbob 2.6s ease-in-out infinite}@keyframes ipbob{50%{transform:translateY(2.5px)}}"+
     ".ipet .ip-breathe{animation:ipbr 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center bottom}@keyframes ipbr{50%{transform:scale(1.025,.975)}}"+

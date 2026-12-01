@@ -23,7 +23,8 @@ async function loadPetItems() {
   if (r.error) return;
   IOTPET.ITEMS = (r.data || []).map(function (x) {
     var o = {};
-    Object.keys(x).forEach(function (k) { if (x[k] !== null && k !== "sort") o[k] = x[k]; });
+    Object.keys(x).forEach(function (k) { if (x[k] !== null && k !== "sort" && k !== "price_set") o[k] = x[k]; });
+    if (x.price_set != null) o.price = x.price_set;   // 老师改过的价钱
     return o;
   });
 }
@@ -57,7 +58,7 @@ var GX = {
     g_exit: "← Exit game", g_loading: "Loading game…", g_fail: "Cannot load this game: ", g_teacher: "👩‍🏫 Teacher mode (stars not saved)" }
 };
 function gx(k) { return (GX[LANG] && GX[LANG][k] != null) ? GX[LANG][k] : (GX.zh[k] || k); }
-function hpHearts(p) { var h = ""; for (var i = 0; i < 5; i++) h += i < p.hp ? "❤️" : "🤍"; return h; }
+function hpHearts(p) { var v = Math.max(0, Math.min(100, p.hp || 0)), c = v <= 30 ? "#ef4444" : v < 70 ? "#f59e0b" : "#22c55e"; return '<span class="hpb"><i style="width:' + v + "%;background:" + c + '"></i></span> ' + v + "%"; }
 
 /* =====================================================================
    学生：🎮 小游戏列表
@@ -110,7 +111,7 @@ function gameBridgeJS() {
     var box = document.createElement("div"); box.id = "iotbox";
     var say = document.createElement("div"); say.id = "iotsay"; say.style.display = "none";
     function send(m) { m.iot = 1; try { parent.postMessage(m, "*"); } catch (e) {} }
-    function hp(p) { var h = ""; for (var i = 0; i < 5; i++) h += i < p.hp ? "❤️" : "🤍"; return h; }
+    function hp(p) { return "❤️ " + Math.max(0, Math.min(100, p.hp || 0)) + "%"; }
     function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
     function petSvg(cls) { return (window.IOTPET && PET) ? window.IOTPET.svg(PET, { size: 58, cls: cls || "" }) : ""; }
     function render(msg, cls) {
@@ -163,7 +164,7 @@ function gameBridgeJS() {
     function start() {
       document.body.appendChild(box); document.body.appendChild(say); render("");
       if (PET && PET.hospital) talk(PET.name + " 在医院……过这个游戏的 Boss 关就能接它回家！", "", 5000);
-      else if (PET && PET.hp <= 2) talk("我好虚弱……过 Boss 关帮我加油！", "", 4000);
+      else if (PET && PET.hp <= 30) talk("我好虚弱……过 Boss 关帮我加油！", "", 4000);
       new MutationObserver(later).observe(document.getElementById("root") || document.body, { subtree: true, childList: true, characterData: true });
       later();
     }
@@ -428,7 +429,7 @@ function roomSVG(hosp, hr, w, pname, room, editing){
    '<g transform="translate(560 70)"><rect width="150" height="12" rx="4" fill="#B07A48"/>'+[0,1,2,3,4].map(function(i){var on=i<=PD.pet.stage;return '<text x="'+(14+i*30)+'" y="-6" font-size="24" opacity="'+(on?1:.2)+'">'+['🍼','🎒','🛹','🏅','🏆'][i]+'</text>';}).join('')+'<text x="75" y="34" text-anchor="middle" font-size="13" font-weight="900" fill="#9a7a50" font-family="sans-serif">长大纪念</text></g>'+wallH+
    (hasRug?'':rmRug(''))+(hasBed?'':rmBed('',pname))+fl.map(function(x){ return x.g; }).join('')+'</svg>';
 }
-function hpStr(p){ var h=''; for(var i=0;i<p.max_hp;i++) h+=i<p.hp?'❤️':'🤍'; return h; }
+function hpStr(p){ return hpHearts(p); }
 function petDraw(){
   var v=document.getElementById('petView');
   if(!PD){ v.innerHTML='<div class="empty">读不到，请重新整理。</div>'; return; }
@@ -445,11 +446,11 @@ function petDraw(){
   var h='<div class="room'+(p.hospital?' hosp':'')+(PEDIT?' editing':'')+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT)+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" onclick="petPoke()" id="petEl">'+IOTPET.svg(p,{size:300})+'</div></div>'+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
   if(!p.hospital) h+='<div class="roombar"><button onclick="petEditRoom()">✏️ 布置房间</button><small>墙上的东西、家具、小窝、地毯都可以拖到你喜欢的位置</small></div>';
-  if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 累倒住院了……<br>去「🎮 小游戏」过<b>任何一个游戏的 Boss 关（★）</b>，就能把它接回家。</div>';
+  if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 累倒住院了……<br>去「🎮 小游戏」过<b>任何一个游戏的 Boss 关（★）</b>，就能把它接回家（也可以请老师治好）。</div>';
   else if(mood==='weak') h+='<div class="weakban">😣 '+esc(p.name)+' 好虚弱……喂它吃东西，或者去过一个 Boss 关让它恢复。</div>';
   h+='<div class="pbar"><div><small>名字</small><div class="pname"><b>'+esc(p.name)+'</b><button onclick="petRename()" title="改名">✏️</button></div><small style="margin-top:4px">'+IOTPET.SP[p.species].nm+' · '+IOTPET.stageName(p,s)+'</small>'+
      (nxt?'<div class="xpbar"><i style="width:'+Math.round((p.xp-cur)/(nxt[0]-cur)*100)+'%"></i></div><small>再拿 '+(nxt[0]-p.xp)+' 颗星'+(BOT?'升级成':'长成')+'「'+IOTPET.stageName(p,s+1)+'」</small>':'<small>⭐ 已经'+(BOT?'升到最高级':'长到最大')+'了！</small>')+'</div>'+
-     '<div><small>健康</small><div class="hp">'+hpStr(p)+'</div><small>过 Boss 关 +1 ❤️</small></div>'+
+     '<div><small>健康</small><div class="hp">'+hpStr(p)+'</div><small>每天自然饿 −3%｜吃东西、过 Boss 关会回来</small></div>'+
      '<div><small>能量</small><b>⚡ '+p.bones+'</b><small>1 颗星 = 10 ⚡</small></div></div>';
   var tabs=BOT?[['food','🔋 能量'],['hat','📡 头部零件'],['neck','⚙️ 胸口'],['face','🥽 面罩'],['back','🚀 推进器'],['toy','🔧 工具']]
               :[['food','🍖 食物'],['hat','🎩 帽子'],['neck','🎀 脖子'],['face','👓 脸'],['back','🦸 背后'],['toy','⚽ 玩具']];
@@ -774,7 +775,7 @@ function totalOf(g) { var t = 0; SD.students.forEach(function (s) { var r = s.st
 function petCell(s) {
   var p = s.pet; if (!p) return '<span class="s0">还没领养</span>';
   return '<span class="pmini">' + IOTPET.svg(p, { size: 34 }) + '</span><span class="pinfo2"><b>' + esc(p.name) + "</b><br>" + (p.hospital ? "🏥 住院" : '<span class="php">' + hpHearts(p) + "</span>") + " ⚡" + p.bones + "</span>"
-    + ((p.hospital || p.hp < 5) ? '<button class="mini heal" onclick="starsHeal(' + jsq(p.id) + "," + jsq(s.name) + ')">治好</button>' : "");
+    + ((p.hospital || p.hp < 100) ? '<button class="mini heal" onclick="starsHeal(' + jsq(p.id) + "," + jsq(s.name) + ')">治好</button>' : "");
 }
 function rwStudents() { return SD ? SD.students.filter(function (s) { return s.class_id === SPICK; }) : []; }
 function rwDraw() {
@@ -1086,4 +1087,46 @@ async function uploadCourse() {
   await loadCourseFromCloud();
   toast("✅ course.json 上传好了");
   route();
+}
+
+/* =================================================================
+   老师：🐾 宠物（商店价钱、健康规则）—— setup3j.sql
+   ================================================================= */
+var PSHOP = { rows: null, fam: "pet" };
+var PSLOT = { food: "🍖 吃的（加健康）", hat: "🎩 头部", neck: "🎀 脖子 / 胸口", face: "👓 脸", back: "🦸 背后", toy: "⚽ 玩具 / 工具", paper: "🧱 墙纸", wall: "🖼️ 墙上", furn: "🪴 家具", bed: "🛏️ 小窝", rug: "🟫 地毯" };
+async function pagePetShop() {
+  var ip = infoPair("<b>健康（0–100%）</b>：每天自然饿 −3%；吃东西加回来；小游戏过 Boss +10%、没过 −10%；当堂 Boss 战自己答错一题 −3%（重来的不扣），大爆炸全班 −10%（一场只扣一次）；作品挑战过关 +10%。<br>饿到 0 就住院：过任何一个小游戏 Boss 关接回家（回到 30%），或你在「⭐ 星星榜」按「治好」。<br><b>价钱</b>：建议价是照「一星期 + 每日题才买得起一件装饰」算的。你可以每一样自己改，改了马上生效；清空 = 用回建议价。买过的东西不会因为改价被收回。");
+  var h = moreSeg("pets") + '<div class="row" style="margin-top:6px"><h1>🐾 宠物商店</h1>' + ip.btn + "</div>" + ip.box;
+  h += '<div class="seg" style="margin:8px 0"><button class="' + (PSHOP.fam === "pet" ? "on" : "") + '" onclick="PSHOP.fam=\'pet\';psDraw()">🐾 动物</button><button class="' + (PSHOP.fam === "bot" ? "on" : "") + '" onclick="PSHOP.fam=\'bot\';psDraw()">🤖 机器人</button></div><div id="psMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  $("app").innerHTML = h;
+  var r = await sb.from("pet_items").select("*").order("sort");
+  if (r.error) { $("psMain").innerHTML = '<div class="card"><div class="err">' + esc(friendlyDbError(r.error)) + "</div></div>"; return; }
+  PSHOP.rows = r.data || [];
+  if (!("price_set" in (PSHOP.rows[0] || {}))) { $("psMain").innerHTML = '<div class="card"><div class="err">还没跑 setup3j.sql，不能改价钱。</div></div>'; return; }
+  psDraw();
+}
+function psDraw() {
+  var el = $("psMain"); if (!el || !PSHOP.rows) return;
+  document.querySelectorAll(".seg button").forEach(function (b) { if (b.textContent.indexOf("动物") >= 0) b.classList.toggle("on", PSHOP.fam === "pet"); if (b.textContent.indexOf("机器人") >= 0) b.classList.toggle("on", PSHOP.fam === "bot"); });
+  var rows = PSHOP.rows.filter(function (x) { return !x.fam || x.fam === PSHOP.fam; }), h = "";
+  Object.keys(PSLOT).forEach(function (sl) {
+    var list = rows.filter(function (x) { return x.slot === sl; }); if (!list.length) return;
+    h += '<div class="card"><h3 style="margin-top:0">' + PSLOT[sl] + '</h3><div style="overflow:auto"><table class="tbl" style="width:100%;font-size:14px"><tr><th style="text-align:left">东西</th><th>建议价</th><th>现在卖</th><th></th></tr>'
+      + list.map(function (x) {
+        var nosell = x.earn || (x.stage != null && !x.price);
+        var tag = nosell ? '<span class="pill">' + (x.earn ? "赚的" : "长大送的") + "，不卖</span>" : (x.season ? '<span class="pill warn">节日限定</span>' : "");
+        var cur = x.price_set != null ? x.price_set : x.price;
+        return '<tr><td style="text-align:left">' + esc(x.ic) + " " + esc(x.nm) + " " + tag + (x.slot === "food" && x.hp ? ' <span class="muted">+' + x.hp + "% 健康</span>" : "") + "</td><td class=\"mono\">" + x.price + "</td>"
+          + "<td>" + (nosell ? "—" : '<input type="number" min="0" max="99999" style="width:90px" value="' + (x.price_set != null ? x.price_set : "") + '" placeholder="' + x.price + '" onchange="psSet(' + jsq(x.id) + ',this.value)">') + "</td>"
+          + "<td>" + (x.price_set != null ? '<button class="btn ghost sm" onclick="psSet(' + jsq(x.id) + ',\'\')" title="用回建议价">↺</button>' : "") + (x.price_set != null && !nosell ? ' <span class="pill acc">改过：' + cur + " ⚡</span>" : "") + "</td></tr>";
+      }).join("") + "</table></div></div>";
+  });
+  el.innerHTML = h;
+}
+async function psSet(id, v) {
+  var n = String(v).trim() === "" ? null : Math.max(0, Math.min(99999, parseInt(v, 10) || 0));
+  var r = await sb.rpc("pet_item_price_set", { p_id: id, p_price: n });
+  if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); return; }
+  PSHOP.rows.forEach(function (x) { if (x.id === id) x.price_set = n; });
+  toast(n == null ? "↺ 用回建议价" : "✅ 改好了：" + n + " ⚡"); psDraw();
 }
