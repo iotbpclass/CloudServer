@@ -42,6 +42,9 @@
 
   function eyes(m, sp){
     if(m==="happy") return '<path d="M74 98 q8 -10 16 0 M110 98 q8 -10 16 0" stroke="#2B1D14" stroke-width="4.5" fill="none" stroke-linecap="round"/>';
+    // 战斗脸（Boss 战用）：眉毛压下来、眼睛眯成三角
+    if(m==="fight") return '<path d="M68 85 L94 95 M132 85 L106 95" stroke="#2B1D14" stroke-width="6" stroke-linecap="round"/>'+
+      '<path d="M72 95 L92 101 Q85 111 75 105 Z M128 95 L108 101 Q115 111 125 105 Z" fill="#2B1D14"/><circle cx="84" cy="103" r="2.2" fill="#fff"/><circle cx="116" cy="103" r="2.2" fill="#fff"/>';
     if(m==="hospital") return '<path d="M74 100 q8 6 16 0 M110 100 q8 6 16 0" stroke="#2B1D14" stroke-width="4" fill="none" stroke-linecap="round"/>';
     if(m==="weak") return '<g><path d="M73 94 l17 4 M127 94 l-17 4" stroke="#2B1D14" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="82" cy="102" rx="6" ry="4.5" fill="#2B1D14"/><ellipse cx="118" cy="102" rx="6" ry="4.5" fill="#2B1D14"/></g>';
     return '<g class="ip-blink"><ellipse cx="82" cy="99" rx="8" ry="9.5" fill="#2B1D14"/><ellipse cx="118" cy="99" rx="8" ry="9.5" fill="#2B1D14"/><circle cx="85" cy="95" r="3.2" fill="#fff"/><circle cx="121" cy="95" r="3.2" fill="#fff"/><circle cx="79.5" cy="103" r="1.4" fill="#fff" opacity=".7"/><circle cx="115.5" cy="103" r="1.4" fill="#fff" opacity=".7"/></g>';
@@ -49,11 +52,12 @@
   function robotEyes(m, e){
     e = e || "#7CFFB2";
     if(m==="happy") return '<path d="M74 100 q8 -10 16 0 M110 100 q8 -10 16 0" stroke="'+e+'" stroke-width="5" fill="none" stroke-linecap="round"/>';
+    if(m==="fight") return '<g fill="'+e+'"><path d="M72 90 L92 98 L91 107 L73 104 Z M128 90 L108 98 L109 107 L127 104 Z"/></g>';
     if(m==="hospital") return '<path d="M74 100 h16 M110 100 h16" stroke="'+e+'" stroke-width="4" stroke-linecap="round" opacity=".6"/>';
     if(m==="weak") return '<g fill="#FFB74D"><rect x="74" y="98" width="16" height="6" rx="3"/><rect x="110" y="98" width="16" height="6" rx="3"/></g>';
     return '<g class="ip-blink" fill="'+e+'"><rect x="75" y="90" width="14" height="18" rx="5"/><rect x="111" y="90" width="14" height="18" rx="5"/></g>';
   }
-  function botMouth(m, e){ return (m==="happy"||m==="ok") ? '<path d="M88 112 q12 8 24 0" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>' : '<path d="M90 114 h20" stroke="'+e+'" stroke-width="3" opacity=".7"/>'; }
+  function botMouth(m, e){ if(m==="fight") return '<path d="M86 115 l7 -5 l7 5 l7 -5 l7 5" stroke="'+e+'" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; return (m==="happy"||m==="ok") ? '<path d="M88 112 q12 8 24 0" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>' : '<path d="M90 114 h20" stroke="'+e+'" stroke-width="3" opacity=".7"/>'; }
   function botHead(sp, c, m){
     var E=robotEyes(m,c.eye), M=botMouth(m,c.eye), blush='<circle cx="70" cy="126" r="5" fill="#FF8A80" opacity=".5"/><circle cx="130" cy="126" r="5" fill="#FF8A80" opacity=".5"/>';
     if(sp==="mechdog") return '<path d="M60 70 Q60 56 74 56 H126 Q140 56 140 70 V116 Q140 132 124 132 H76 Q60 132 60 116 Z" fill="'+c.main+'" stroke="'+c.dark+'" stroke-width="3"/><rect x="68" y="72" width="64" height="44" rx="12" fill="'+c.scr+'"/>'+E+M+'<rect x="86" y="120" width="28" height="14" rx="6" fill="'+c.light+'" stroke="'+c.dark+'" stroke-width="2"/><ellipse cx="100" cy="124" rx="6" ry="4" fill="#212121"/>';
@@ -205,10 +209,10 @@
         (sp==="dog" ? '<ellipse cx="124" cy="80" rx="14" ry="11" fill="'+c.dark+'" opacity=".55"/>' : "")+
         (sp==="cat" ? '<path d="M92 56 l4 12 M100 54 v14 M108 56 l-4 12" stroke="'+c.dark+'" stroke-width="3.5" stroke-linecap="round"/>' : "")+
         '<ellipse cx="100" cy="116" rx="24" ry="17" fill="'+c.light+'"/>'+eyes(m, sp)+
-        '<circle cx="66" cy="114" r="7" fill="#FF8A80" opacity=".5"/><circle cx="134" cy="114" r="7" fill="#FF8A80" opacity=".5"/>';
+        (m==="fight" ? "" : '<circle cx="66" cy="114" r="7" fill="#FF8A80" opacity=".5"/><circle cx="134" cy="114" r="7" fill="#FF8A80" opacity=".5"/>');
       if(sp==="dog") nose = '<ellipse cx="100" cy="110" rx="8" ry="6" fill="'+c.nose+'"/><circle cx="102" cy="108" r="2" fill="#fff" opacity=".6"/>';
       else nose = '<path d="M95 109 h10 l-5 6 Z" fill="'+c.nose+'"/>';
-      nose += (m==="weak"||m==="hospital") ? '<path d="M92 124 q8 -5 16 0" stroke="#5D4037" stroke-width="2.5" fill="none" stroke-linecap="round"/>' :
+      nose += m==="fight" ? '<path d="M100 115 v3 M89 124 q11 -7 22 0" stroke="#5D4037" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M93 121.5 l2.5 5 l2.5 -4.2 Z" fill="#fff" stroke="#5D4037" stroke-width="1"/>' : (m==="weak"||m==="hospital") ? '<path d="M92 124 q8 -5 16 0" stroke="#5D4037" stroke-width="2.5" fill="none" stroke-linecap="round"/>' :
         '<path d="M100 115 v3 M100 118 q-6 7 -11 2 M100 118 q6 7 11 2" stroke="#5D4037" stroke-width="2.5" fill="none" stroke-linecap="round"/>'+(m==="happy" ? '<path d="M95 121 q5 12 10 0 Z" fill="#FF7B93"/>' : "");
       if(sp==="cat") nose += '<path d="M62 112 h-18 M62 118 l-17 4 M138 112 h18 M138 118 l17 4" stroke="'+c.dark+'" stroke-width="2" stroke-linecap="round"/>';
       if(sp==="rabbit") nose += '<rect x="95" y="121" width="10" height="7" rx="2" fill="#fff" stroke="#D8CFC2"/>';

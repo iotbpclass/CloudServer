@@ -26,9 +26,11 @@ var BTQ=null, BT_TIMER=null, BT_END=0, BT_BUSY=false, BT_RES=null, QSHAPES=['▲
 function battleDraw(){
   var b=QD.battle, v=document.getElementById('quizView'); clearTimeout(QPOLL); clearInterval(BT_TIMER);
   if(BT_RES) return;   // 正在显示上一题的对错
-  var top='<div class="bt-top">👾<div class="bt-hp"><i style="width:'+Math.max(0,b.hp)+'%"></i></div><span>'+Math.round(Math.max(0,b.hp))+'%</span></div>';
+  var nm=b.name||'👾 Boss', shn=b.shield_max?Math.round((b.shield||0)/b.shield_max*10):10;
+  var top='<div class="bt-nm">'+esc(nm)+(b.half?' <em>奖励减半</em>':'')+'</div><div class="bt-top"><div class="bt-hp"><i style="width:'+Math.max(0,b.hp)+'%"></i></div><span>'+Math.round(Math.max(0,b.hp))+'%</span></div>'
+    +(b.state==='live'?'<div class="bt-sh">🛡️<span>'+new Array(11).join('x').split('').map(function(_,k){ return '<i class="'+(k<shn?'on':'')+'"></i>'; }).join('')+'</span></div>':'');
   if(b.state==='lobby'){
-    v.innerHTML='<div class="bt">'+top+'<div class="bt-wait"><div class="bt-big">👾 Boss 战快开始了！</div>'+(QD.pet&&window.IOTPET?'<div class="pet">'+IOTPET.svg(QD.pet,{size:150,mood:'happy'})+'</div>':'<div style="font-size:60px">🐣</div>')
+    v.innerHTML='<div class="bt">'+top+'<div class="bt-wait"><div class="bt-big">'+esc(nm)+' 快来了！</div>'+(QD.pet&&window.IOTPET?'<div class="pet">'+IOTPET.svg(QD.pet,{size:150,mood:'fight'})+'</div>':'<div style="font-size:60px">🐣</div>')
       +(b.me?'你已经进来了（全班 '+b.count+' 人），看大屏幕，等老师按开始。':'进不来？请重新整理一下。')+'<br>一题限时 20 秒（填空 30 秒），<b>答对越快，打越大力</b>！</div></div>';
     QPOLL=setTimeout(quizLoad, 1500); return;
   }
@@ -45,14 +47,15 @@ function battleDraw(){
     return;
   }
   if(b.state==='live'){   // 我答完了，等别人
-    v.innerHTML='<div class="bt">'+top+'<div class="bt-wait"><div class="bt-big">✔ 你答完了！答对 '+(b.me?b.me.score:0)+' / '+b.n+'</div>'+(QD.pet&&window.IOTPET?'<div class="pet">'+IOTPET.svg(QD.pet,{size:130,mood:'happy'})+'</div>':'')+(b.won?'💥 Boss 已经被打倒了！':'看大屏幕，等同学把 Boss 打倒！')+'</div></div>';
+    v.innerHTML='<div class="bt">'+top+'<div class="bt-wait"><div class="bt-big">✔ 你答完了！答对 '+(b.me?b.me.score:0)+' / '+b.n+'</div>'+(QD.pet&&window.IOTPET?'<div class="pet">'+IOTPET.svg(QD.pet,{size:130,mood:'happy'})+'</div>':'')+(b.won?'💥 已经被打倒了！':'看大屏幕，等同学把它打倒！')+'</div></div>';
     QPOLL=setTimeout(quizLoad, 2000); return;
   }
   // 结束了：先显示胜负，下面照常显示成绩和正确答案
-  var end=b.result==='win'?'<div class="bt-end win"><b>🎉 全班打赢了 Bug 大魔王！</b>'+(b.bonus?'你的宠物 +'+b.bonus+' ⚡':'')+'</div>'
-    :'<div class="bt-end lose"><b>💨 Bug 大魔王逃走了（还剩 '+Math.round(b.hp)+'%）</b>下周它会回来，大家再一起打！</div>';
+  var end=b.result==='win'?'<div class="bt-end win"><b>🎉 全班打倒了 '+esc(nm)+'！</b>'+(b.bonus?'你的宠物 +'+b.bonus+' ⚡'+(b.half?'（减半）':''):'')+'</div>'
+    :'<div class="bt-end lose"><b>💥 大爆炸！'+esc(nm)+' 还剩 '+Math.round(b.hp)+'%</b>等老师按「重新开始」再打一次（成绩只算第一次作答）</div>';
   BTQ=null; quizDraw(); v.insertAdjacentHTML('afterbegin', end);
-  QPOLL=setTimeout(quizLoad, 5000);
+  if(b.result==='lose' && BT_BOOMED!==b.bid){ BT_BOOMED=b.bid; btBoomFx(); }
+  QPOLL=setTimeout(quizLoad, b.result==='lose'?2000:5000);
 }
 function btTick(){
   if(!BTQ) return; var left=Math.max(0,(BT_END-Date.now())/1000), sec=document.getElementById('btSec'), quizBar=document.getElementById('btBar');
@@ -69,13 +72,20 @@ async function btAnswer(ans){
   if(!j||!j.ok||j.stale){ BTQ=null; quizLoad(); return; }
   BT_RES=j;
   var v=document.getElementById('quizView');
-  v.innerHTML='<div class="bt"><div class="bt-res '+(j.right?'ok':'bad')+'"><b>'+(j.right?'✔ 答对了！':(j.late||ans===null?'⏰ 时间到！':'✘ 答错了'))+'</b>'
+  v.innerHTML='<div class="bt"><div class="bt-res '+(j.right?'ok':'bad')+(j.shield_hit?' hit':'')+'"><b>'+(j.right?'✔ 答对了！':(j.late||ans===null?'⏰ 时间到！':'✘ 答错了'))+'</b>'
+    +(j.shield_hit?'<div class="dmg">💥 Boss 打中护盾了！</div>':'')
     +(j.right?'<div class="dmg">'+(j.pct>0?'💥 打掉 Boss '+j.pct+'%':'')+'　'+j.secs+' 秒</div>':'<div class="cor">正确答案：'+esc(j.correct)+'</div>')
     +(j.why?'<div class="why">💡 '+esc(j.why)+'</div>':'')+'<div style="margin-top:12px;font-size:13px;opacity:.85">下一题马上来…（点一下跳过）</div></div></div>';
   v.firstChild.onclick=btNext;
   BT_NEXT=setTimeout(btNext, j.right?1800:3200);
 }
-var BT_NEXT=null;
+var BT_NEXT=null, BT_BOOMED=null;
+// 打不死：手机也跟着大爆炸
+function btBoomFx(){
+  var el=document.createElement('div'); el.className='bt-boom'; el.innerHTML='<b>💥</b>';
+  document.body.appendChild(el); setTimeout(function(){ el.remove(); }, 1800);
+  try{ if(navigator.vibrate) navigator.vibrate([120,60,220]); }catch(e){}
+}
 function btNext(){ clearTimeout(BT_NEXT); BT_RES=null; BTQ=null; quizLoad(); }
 function quizGoMk(w, again){ QMK=w; QAGAIN=!!again; QANS={}; window.scrollTo(0,0); quizLoad(); }
 function quizBack(){ QMK=''; QANS={}; window.scrollTo(0,0); quizLoad(); }
@@ -209,6 +219,8 @@ async function qaLoad() {
   if (location.hash !== "#/t/quiz") return;
   if (r.error) { $("qaMain").innerHTML = '<div class="card"><div class="err">' + esc(friendlyDbError(r.error)) + "（是不是还没跑 setup3c.sql？）</div></div>"; return; }
   QA.s = r.data;
+  var lv = (qaCur() || {}).level;
+  if (lv && !(QA.enemies || {})[lv]) { var re = await sb.rpc("quiz_enemy_list", { p_level: lv }); if (!re.error) { QA.enemies = QA.enemies || {}; QA.enemies[lv] = re.data; } }
   if (!$("qrace") && !document.querySelector("#modals .back")) qaDraw();
   QA.timer = setTimeout(qaLoad, QA.s.open ? 4000 : 15000);
 }
@@ -218,10 +230,27 @@ function qaTeach(q) {
   var t = q.teach ? "🧑‍🏫 " + esc(q.teach) : (q.why ? "💡 " + esc(q.why) : "");
   return t ? '<details class="tchd"><summary>' + (q.teach ? "🧑‍🏫 老师解说" : "💡 解释") + '</summary><div class="tch">' + t + "</div></details>" : "";
 }
+// 这一周打什么（可以改：自动 / 大 Boss / 小怪 / 小怪群）
+function enemyRowHTML(level, week) {
+  var L = (QA.enemies || {})[level]; if (!L) return "";
+  var e = L.filter(function (x) { return x.week === week; })[0]; if (!e) return "";
+  var opt = [["auto", "自动"], ["boss", "🐉 大 Boss"], ["minion", "🐛 小怪"], ["swarm", "👾 小怪群"]];
+  return '<div class="row" style="gap:8px;margin-top:8px"><span class="muted">本周敌人</span><b>' + esc(e.name) + "</b>" + (e.edited ? '<span class="pill">你改过</span>' : "")
+    + '<select style="width:auto;padding:6px 10px" onchange="enemySet(' + jsq(level) + "," + jsq(week) + ',this.value)">'
+    + opt.map(function (o) { var on = e.edited ? o[0] === e.kind : o[0] === "auto"; return '<option value="' + o[0] + '"' + (on ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"
+    + tipI("默认：W1、W4、W7…每三周一只大 Boss（照顺序：灯泡 → 按钮巨兽 → 电线章鱼 → 传感器眼魔 → 齿轮马达兽 → 芯片大魔王，第二轮是强化版），中间的周轮流小怪、小怪群。<br>打赢奖励：小怪 +10⚡、小怪群 +20⚡、大 Boss +50⚡；重来或护盾破过就减半。") + "</div>";
+}
+async function enemySet(level, week, kind) {
+  var r = await sb.rpc("quiz_enemy_set", { p_level: level, p_week: week, p_kind: kind });
+  if (r.error || !r.data.ok) { alertBox(r.error ? friendlyDbError(r.error) : r.data.error); return; }
+  var re = await sb.rpc("quiz_enemy_list", { p_level: level }); if (!re.error) QA.enemies[level] = re.data;
+  toast("本周敌人：" + r.data.enemy.name); qaDraw();
+}
 function qaRightText(q) { return q.type === "mc" ? ((q.choices || [])[q.ans] || "") : ((q.ans || [])[0] || ""); }
 function qaDraw() {
   var S2 = QA.s, c = qaCur(), m = $("qaMain"); if (!m || !S2 || !c) return;
   var h = '<div class="card qa-bar"><div class="row" style="gap:8px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(S2.level) + '</span><span class="mono" style="color:var(--accent);font-weight:800">' + esc(QA.week) + '</span><span class="muted">' + esc(topicOf(c.level, QA.week)) + "</span>" + tipI("周次在「🏫 上课」点开班改，问答会跟着换。") + "</div>"
+    + enemyRowHTML(c.level, QA.week)
     + '<div class="acts" style="margin-top:10px">';
   if (S2.open) h += '<span class="pill ok">● 开着</span><button class="btn" onclick="openRace()">📽 投影：赛跑 / 👾 Boss 战</button><button class="btn red" onclick="qaClose()">■ 关掉问答</button>';
   else h += '<button class="btn green" onclick="qaOpen()"' + (S2.preview.length ? "" : " disabled") + ">▶ 开放 " + esc(QA.week) + " 问答（" + S2.preview.length + " 题）</button>" + (S2.open_other ? '<span class="pill warn">开着的是 ' + esc(S2.open_other) + "</span>" : "");
@@ -300,7 +329,7 @@ function openRace() {
 }
 function setRaceMode(m) {
   RACE_MODE = m; try { localStorage.setItem("iot_race_mode", m); } catch (e) {}
-  RACE_ORDER = []; BT = { nh: -1, done: {}, state: "" }; Object.keys(PA).forEach(function (n) { clearTimeout(PA[n].t); }); PA = {};
+  b3dDispose(); RACE_ORDER = []; BT = { nh: -1, done: {}, state: "" }; Object.keys(PA).forEach(function (n) { clearTimeout(PA[n].t); }); PA = {};
   var L = $("qrL"); if (L) L.innerHTML = ""; var B = $("qrB"); if (B) B.innerHTML = "";
   paintRaceMode(); clearTimeout(RACE_T); raceTick();
 }
@@ -324,7 +353,7 @@ async function battleAct(a) {
   // 投影是全屏的，跳出来的确认框会被盖住 → 改成「再按一次」
   if (a === "end" && !BT.endArm) {
     BT.endArm = true;
-    var btn = document.querySelector("#qbCtl .qb-sm"); if (btn) btn.textContent = "⚠ 还没答完的算没答 · 再按一次确定结束";
+    var btn = $("qbEnd"); if (btn) btn.textContent = "⚠ 还没答完的算没答 · 再按一次确定结束";
     setTimeout(function () { BT.endArm = false; var c = $("qbCtl"); if (c) c.setAttribute("data-k", ""); }, 4000);
     return;
   }
@@ -334,34 +363,59 @@ async function battleAct(a) {
   if (!j.ok) { var tip = $("qbCtl"); if (tip) { tip.insertAdjacentHTML("afterbegin", '<div class="qb-tip" style="color:#fecaca">⚠ ' + esc(j.error || "不行") + "</div>"); tip.setAttribute("data-k", ""); } return; }
   clearTimeout(RACE_T); raceTick();
 }
+/* ---------- Boss 战投影：3D 场地（boss3d.js）+ 2D 宠物 ---------- */
+var B3D = null, B3D_STATE = "";   // "" 还没试、"loading"、"ok"、"fail"
+function b3dLow() { try { return localStorage.getItem("iot_b3d_low") === "1"; } catch (e) { return false; } }
+function b3dToggleLow() { var v = !b3dLow(); try { localStorage.setItem("iot_b3d_low", v ? "1" : "0"); } catch (e) {} if (B3D) B3D.setLow(v); var b = $("qbLow"); if (b) b.textContent = v ? "🖥 画质：低" : "🖥 画质：高"; }
+function b3dDispose() { if (B3D) { try { B3D.dispose(); } catch (e) {} } B3D = null; if (B3D_STATE === "ok") B3D_STATE = ""; var q = $("qrace"); if (q) q.classList.remove("b3d"); }
+function b3dLoad() {
+  if (B3D_STATE === "loading" || B3D_STATE === "fail" || B3D) return;
+  B3D_STATE = "loading";
+  import("./boss3d.js").then(function (m) {
+    var A = $("qbArena");
+    if (!A || !m.supported()) { B3D_STATE = "fail"; return; }
+    B3D = m.create(A, { low: b3dLow() }); B3D_STATE = "ok";
+    var q = $("qrace"); if (q) q.classList.add("b3d");
+    if (BT.spec) B3D.setEnemy(BT.spec);
+  }).catch(function (e) { console.warn("3D Boss 载入失败，用 2D", e); B3D_STATE = "fail"; });
+}
 function bossStage() {
   var B = $("qrB");
-  if (!B.querySelector(".qb-arena")) B.innerHTML = '<div class="qb-top"><div class="qb-name" id="qbName">👾 Bug 大魔王</div><div class="qb-hp" id="qbHpBox"><i id="qbHp"></i><span id="qbHpT"></span></div></div>'
-    + '<div class="qb-arena" id="qbArena"><div class="qb-floor"></div><div class="qb-bshadow"></div><div class="qb-mon" id="qbMon"></div><div class="qb-fx" id="qbFx"></div><div id="qbTeam" class="qb-team"></div><div class="qb-win" id="qbWin"></div><div class="qb-ctl" id="qbCtl"></div></div>';
+  if (!B.querySelector(".qb-arena")) {
+    b3dDispose();
+    B.innerHTML = '<div class="qb-top"><div class="qb-name" id="qbName">👾</div><div class="qb-hp" id="qbHpBox"><i id="qbHp"></i><span id="qbHpT"></span></div></div>'
+      + '<div class="qb-arena" id="qbArena"><div class="qb-floor"></div><div class="qb-bshadow"></div><div class="qb-mon" id="qbMon"></div>'
+      + '<div class="qb-dome" id="qbDome"></div><div class="qb-fx" id="qbFx"></div><div id="qbTeam" class="qb-team"></div>'
+      + '<div class="qb-ban" id="qbBan"><b></b><small></small></div><div class="qb-lose" id="qbLose"></div><div class="qb-win" id="qbWin"></div>'
+      + '<div class="qb-shield" id="qbShield"><span>🛡️ 护盾</span><span class="qb-half" id="qbHalf">奖励减半</span><div class="qb-seg" id="qbSeg">' + new Array(11).join("<i></i>") + "</div></div>"
+      + '<div class="qb-ctl" id="qbCtl"></div><button class="qb-low" id="qbLow" onclick="b3dToggleLow()">' + (b3dLow() ? "🖥 画质：低" : "🖥 画质：高") + "</button></div>";
+  }
+  b3dLoad();
 }
-/* 宠物在场上乱走；答对了就冲去打大魔王 */
+/* 宠物在场上乱走；答对了就冲去打 */
 function qpPlace(p, x, y, dur) {
   var el = p.el; el.style.transitionDuration = (dur || 0) + "ms";
   var face = x < p.x ? -1 : (x > p.x ? 1 : p.face || 1); p.face = face;
   el.style.left = x + "%"; el.style.top = y + "%";
-  var k = 0.85 + 0.6 * Math.max(0, Math.min(1, (y - 48) / 44));
+  var k = 0.8 + 0.45 * Math.max(0, Math.min(1, (y - 55) / 35));
   el.style.setProperty("--k", k.toFixed(3)); el.style.setProperty("--f", face); el.style.zIndex = Math.round(y * 10);
   p.x = x; p.y = y;
 }
 function qpWander(p) {
   if (!p.el.isConnected) return;
   clearTimeout(p.t);
-  if (p.busy) return;
-  var x = 6 + Math.random() * 88, y = 56 + Math.random() * 26;
-  if (Math.abs(x - 50) < 16 && y < 66) y = 66 + Math.random() * 20;
-  var d = Math.hypot(x - p.x, (y - p.y) * 1.6), dur = Math.max(900, d * 85 * (p.done ? 1.6 : 1));
+  if (p.busy || BT.boom) return;
+  var x = 8 + Math.random() * 84, y = 64 + Math.random() * 22;
+  if (Math.abs(x - 50) < 16 && y < 72) y = 72 + Math.random() * 14;
+  var d = Math.hypot(x - p.x, (y - p.y) * 1.6), dur = Math.max(1100, d * 95 * (p.done ? 1.6 : 1));
   p.el.classList.add("walk"); qpPlace(p, x, y, dur);
-  p.t = setTimeout(function () { p.el.classList.remove("walk"); p.t = setTimeout(function () { qpWander(p); }, 600 + Math.random() * 2200); }, dur);
+  p.t = setTimeout(function () { p.el.classList.remove("walk"); p.t = setTimeout(function () { qpWander(p); }, 600 + Math.random() * 2400); }, dur);
 }
 function qpAttack(p, h) {
+  if (BT.boom) return;
   if (p.busy) { p.q.push(h); return; }
   p.busy = true; clearTimeout(p.t);
-  var side = p.x < 50 ? -1 : 1, tx = 50 + side * (9 + Math.random() * 5), ty = 50 + Math.random() * 4;
+  var side = p.x < 50 ? -1 : 1, tx = 50 + side * (9 + Math.random() * 5), ty = 60 + Math.random() * 4;
   p.el.classList.add("walk", "dash"); qpPlace(p, tx, ty, 420);
   p.face = side > 0 ? -1 : 1;
   setTimeout(function () {
@@ -371,65 +425,150 @@ function qpAttack(p, h) {
     setTimeout(function () {
       p.el.classList.remove("strike"); p.busy = false;
       if (p.q.length) { qpAttack(p, p.q.shift()); return; }
-      qpPlace(p, p.x + side * (10 + Math.random() * 12), Math.min(90, p.y + 12 + Math.random() * 10), 650); p.el.classList.add("walk");
+      qpPlace(p, p.x + side * (10 + Math.random() * 12), Math.min(88, p.y + 12 + Math.random() * 10), 650); p.el.classList.add("walk");
       p.t = setTimeout(function () { p.el.classList.remove("walk"); qpWander(p); }, 700);
     }, 620);
   }, 440);
 }
+// 挥刀特效（照旧）；不显示名字
 function bossHurt(h, side) {
-  var fx = $("qbFx"), mon = $("qbMon"); if (!fx || !mon) return;
-  mon.classList.remove("hurt"); void mon.offsetWidth; mon.classList.add("hurt");
-  var A = $("qbArena"); if (A) { A.classList.remove("quake"); void A.offsetWidth; A.classList.add("quake"); }
-  var slash = document.createElement("div"); slash.className = "qb-slash" + (side < 0 ? " l" : ""); fx.appendChild(slash); setTimeout(function () { slash.remove(); }, 450);
+  var fx = $("qbFx"), A = $("qbArena"); if (!fx || !A) return;
+  var pos = B3D ? B3D.hurt() : null;
+  var mon = $("qbMon"); if (!B3D && mon) { mon.classList.remove("hurt"); void mon.offsetWidth; mon.classList.add("hurt"); }
+  A.classList.remove("quake"); void A.offsetWidth; A.classList.add("quake");
+  var W = A.clientWidth, H = A.clientHeight, px = pos ? pos.x / W * 100 : 50, py = pos ? pos.y / H * 100 : 32;
+  var slash = document.createElement("div"); slash.className = "qb-slash" + (side < 0 ? " l" : ""); slash.style.left = px + "%"; slash.style.top = (py - 12) + "%"; fx.appendChild(slash); setTimeout(function () { slash.remove(); }, 450);
   for (var i = 0; i < (h.fast ? 14 : 8); i++) {
     var sp = document.createElement("i"); sp.className = "qb-spark" + (h.fast ? " crit" : ""); var a = Math.random() * Math.PI * 2, r = 60 + Math.random() * 90;
+    sp.style.left = px + "%"; sp.style.top = py + "%";
     sp.style.setProperty("--dx", (Math.cos(a) * r).toFixed(0) + "px"); sp.style.setProperty("--dy", (Math.sin(a) * r - 30).toFixed(0) + "px");
     fx.appendChild(sp); (function (x) { setTimeout(function () { x.remove(); }, 750); })(sp);
   }
   var d = document.createElement("div"); d.className = "qb-hit" + (h.fast ? " fast" : "");
-  d.innerHTML = (h.fast ? "<small>暴击！</small>" : "") + "-" + h.pct + "%<em>" + esc(h.name) + "</em>";
-  d.style.left = (40 + side * 14 + Math.random() * 12) + "%"; d.style.top = (4 + Math.random() * 16) + "%"; fx.appendChild(d); setTimeout(function () { d.remove(); }, 1500);
+  d.innerHTML = (h.fast ? "<small>暴击！</small>" : "") + "-" + h.pct + "%";
+  d.style.left = (px - 10 + side * 12 + Math.random() * 8) + "%"; d.style.top = Math.max(2, py - 26) + "%"; fx.appendChild(d); setTimeout(function () { d.remove(); }, 1500);
+}
+function qbBanner(t, sub, good) {
+  var b = $("qbBan"); if (!b) return;
+  b.querySelector("b").textContent = t; b.querySelector("small").textContent = sub || "";
+  b.classList.toggle("good", !!good); b.classList.remove("show"); void b.offsetWidth; b.classList.add("show");
+}
+// 答错：Boss 蓄力 → 闪电打在护盾上（随机落点，不指着任何一只宠物）
+function boltPath(x1, y1, x2, y2) {
+  var p = "M" + x1.toFixed(0) + " " + y1.toFixed(0), n = 9;
+  for (var i = 1; i < n; i++) { var t = i / n; p += " L" + (x1 + (x2 - x1) * t + (Math.random() - .5) * 70).toFixed(0) + " " + (y1 + (y2 - y1) * t + (Math.random() - .5) * 20).toFixed(0); }
+  return p + " L" + x2.toFixed(0) + " " + y2.toFixed(0);
+}
+function bossStrike() {
+  var fx = $("qbFx"), A = $("qbArena"); if (!fx || !A || BT.boom) return;
+  var W = A.clientWidth, H = A.clientHeight, c = B3D ? B3D.attack() : { x: W / 2, y: H * .3 };
+  for (var i = 0; i < 24; i++) { var e = document.createElement("i"); e.className = "qb-chg"; var a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 160;
+    e.style.left = c.x + "px"; e.style.top = c.y + "px"; e.style.setProperty("--dx", (Math.cos(a) * r).toFixed(0) + "px"); e.style.setProperty("--dy", (Math.sin(a) * r).toFixed(0) + "px"); e.style.animationDelay = (Math.random() * .25) + "s";
+    fx.appendChild(e); (function (x) { setTimeout(function () { x.remove(); }, 900); })(e); }
+  setTimeout(function () {
+    if (!$("qbFx")) return;
+    var svg = '<svg class="qb-bolts" viewBox="0 0 ' + W + " " + H + '">', hits = [];
+    for (var k = 0; k < 4; k++) { var x2 = W * (.18 + Math.random() * .64), y2 = H * (.55 + Math.random() * .06); hits.push([x2, y2]); var d = boltPath(c.x, c.y, x2, y2);
+      svg += '<g style="animation-delay:' + (k * .05) + 's"><path class="glow" d="' + d + '"/><path class="mid" d="' + d + '"/><path class="core" d="' + d + '"/></g>'; }
+    var holder = document.createElement("div"); holder.innerHTML = svg + "</svg>"; var el = holder.firstChild; fx.appendChild(el); setTimeout(function () { el.remove(); }, 600);
+    hits.forEach(function (h, k) { setTimeout(function () {
+      var r = document.createElement("div"); r.className = "qb-ripple"; r.style.left = h[0] + "px"; r.style.top = h[1] + "px"; fx.appendChild(r); setTimeout(function () { r.remove(); }, 720);
+      var bu = document.createElement("div"); bu.className = "qb-burst"; bu.style.left = h[0] + "px"; bu.style.top = h[1] + "px"; fx.appendChild(bu); setTimeout(function () { bu.remove(); }, 480);
+    }, 40 + k * 50); });
+    var dm = $("qbDome"); if (dm) { dm.classList.remove("on"); void dm.offsetWidth; dm.classList.add("on"); }
+    var q = $("qrace"); if (q) { q.classList.remove("vig"); void q.offsetWidth; q.classList.add("vig"); }
+    A.classList.remove("quake"); void A.offsetWidth; A.classList.add("quake");
+    var sh = $("qbShield"); if (sh) { sh.classList.remove("hit"); void sh.offsetWidth; sh.classList.add("hit"); }
+    Object.keys(PA).forEach(function (n) { var e2 = PA[n].el; e2.classList.remove("flinch"); void e2.offsetWidth; e2.classList.add("flinch"); });
+  }, 600);
+}
+function drawShield(bt) {
+  var box = $("qbShield"); if (!box) return;
+  var on = bt.state === "live" || (bt.state === "over" && !bt.won);
+  box.style.display = on ? "" : "none";
+  var mx = bt.shield_max || 10, n = Math.round((bt.shield || 0) / mx * 10);
+  if (bt.shield > 0 && n === 0) n = 1;
+  document.querySelectorAll("#qbSeg i").forEach(function (e, k) { e.classList.toggle("off", k >= n); });
+  box.classList.toggle("broken", (bt.shield || 0) === 0 && bt.state === "live");
+  $("qbHalf").classList.toggle("on", !!bt.half);
+}
+// 打不死：大爆炸 → 宠物被炸飞 → 老师按重新开始
+function bossBoom(bt) {
+  if (BT.boom) return; BT.boom = true;
+  qbBanner("⚠️ 时间到！还没打倒…", "");
+  if (B3D) B3D.boom(); else { var mon = $("qbMon"); if (mon) mon.classList.add("flee"); }
+  setTimeout(function () {
+    if (!$("qbArena")) return;
+    var w = document.createElement("div"); w.className = "qb-whiteout"; $("qrace").appendChild(w); setTimeout(function () { w.remove(); }, 1700);
+    var A = $("qbArena"); A.classList.remove("bigquake"); void A.offsetWidth; A.classList.add("bigquake");
+    Object.keys(PA).forEach(function (n) { var p = PA[n]; clearTimeout(p.t); var dir = p.x < 50 ? -1 : 1;
+      p.el.style.setProperty("--bx", (dir * (200 + Math.random() * 300)) + "px"); p.el.style.setProperty("--by", (-120 - Math.random() * 200) + "px"); p.el.style.setProperty("--br", (dir * (200 + Math.random() * 400)) + "deg"); p.el.classList.add("blown"); });
+  }, 1200);
+  setTimeout(function () {
+    var L = $("qbLose"); if (!L) return;
+    L.innerHTML = '<div class="box"><b>💥 大爆炸！</b><p>' + esc(bt.name || "Boss") + " 还剩 " + Math.round(bt.hp) + "% 血，这次没打倒…<br><small>成绩只算第一次作答。重来打赢，打赢奖励减半。</small></p>"
+      + '<button class="qb-big" onclick="battleAct(\'retry\')">🔄 重新开始</button><button class="qb-sm" onclick="battleAct(\'clear\')">不打了，收起来</button></div>';
+    L.classList.add("on");
+  }, 2600);
+}
+function enemySpec(bt) {
+  var e = bt.state === "none" ? (bt.enemy || {}) : bt;
+  return { kind: e.kind || "boss", boss: e.boss || "bulb", tier: e.tier || 1, mob: e.mob || "bug", nmob: e.nmob || 1, name: e.name || "👾 Boss" };
 }
 function drawBoss(j) {
   var B = $("qrB"); if (!B) return;
-  if (!j.open) { B.innerHTML = '<div class="qr-empty">问答关掉了</div>'; return; }
+  if (!j.open) { b3dDispose(); B.innerHTML = '<div class="qr-empty">问答关掉了</div>'; return; }
   var bt = j.battle || { state: "none" }; bossStage();
+  var spec = enemySpec(bt); BT.spec = spec;
   var mon = $("qbMon"), ctl = $("qbCtl"), win = $("qbWin");
-  var dead = bt.state === "over" && bt.won, gone = bt.state === "over" && !bt.won;
-  var key = bt.state + "|" + (dead ? 1 : 0) + "|" + (gone ? 1 : 0);
-  if (mon.getAttribute("data-k") !== key) { mon.setAttribute("data-k", key); mon.innerHTML = bossSVG(dead); mon.classList.toggle("flee", gone); }
-  var hp = bt.state === "none" || bt.state === "lobby" ? bt.carry : bt.hp;
+  // 新的一场（重新开始）→ 全部复原
+  if ((bt.bid && BT.bid && bt.bid !== BT.bid) || (BT.boom && (bt.state === "none" || bt.state === "lobby"))) {
+    BT.boom = false; BT.nh = -1; BT.nw = BT.nhl = BT.nrf = undefined;
+    var L0 = $("qbLose"); if (L0) { L0.classList.remove("on"); L0.innerHTML = ""; }
+    Object.keys(PA).forEach(function (n, i) { var p = PA[n]; p.el.classList.remove("blown"); p.busy = false; p.q = []; qpPlace(p, 8 + (i % 10) * 9, 66 + (i % 3) * 7, 0); (function (pp) { setTimeout(function () { qpWander(pp); }, 300 + Math.random() * 600); })(p); });
+    if (B3D) B3D.reset();
+    var mn = $("qbMon"); if (mn) mn.classList.remove("flee");
+    if (bt.retry) qbBanner("🔄 再来一次！", "这次打赢，奖励减半", true);
+  }
+  if (bt.bid) BT.bid = bt.bid;
+  var dead = bt.state === "over" && bt.won, lost = bt.state === "over" && !bt.won;
+  var hp = bt.state === "none" || bt.state === "lobby" ? 100 : bt.hp;
+  if (B3D) { B3D.setEnemy(Object.assign({ hp: hp }, spec)); B3D.setHP(hp); }
+  else { var key = bt.state + "|" + (dead ? 1 : 0); if (mon.getAttribute("data-k") !== key) { mon.setAttribute("data-k", key); mon.innerHTML = bossSVG(dead); } }
   $("qbHp").style.width = Math.max(0, hp) + "%";
   $("qbHpT").textContent = "❤ " + Math.max(0, Math.round(hp)) + "%";
-  $("qbName").textContent = (bt.carry < 100 && bt.state !== "over" ? "👾 Bug 大魔王回来了！（上次逃走，剩 " + bt.carry + "%）" : "👾 Bug 大魔王");
+  $("qbName").innerHTML = esc(spec.name) + ' <small>' + esc(j.week || "") + " · " + (spec.kind === "boss" ? "大 BOSS" : (spec.kind === "swarm" ? "小怪群" : "小怪")) + "</small>";
   var players = bt.players || [], done = players.filter(function (p) { return p.done; }).length;
   $("qrC").innerHTML = bt.state === "live" ? "<b>" + done + "</b> / " + players.length + " 答完" : (bt.state === "lobby" ? "<b>" + players.length + "</b> 人进来了" : "");
+  drawShield(bt);
   var c = "";
-  if (bt.state === "none") c = '<div class="qb-tip">学生打开网页，「交 Code」页最上面有 👾 入口。<br>一题限时 20 秒（填空 30 秒），答对越快扣越多血。</div><button class="qb-go" onclick="battleAct(\'lobby\')">👾 开等候室</button>';
+  if (bt.state === "none") c = '<div class="qb-tip">学生打开网页，「交 Code」页最上面有 👾 入口。<br>一题限时 20 秒（填空 30 秒），答对越快扣越多血；答错 Boss 会打护盾。</div><button class="qb-go" onclick="battleAct(\'lobby\')">👾 开等候室</button>';
   else if (bt.state === "lobby") c = '<button class="qb-go" onclick="battleAct(\'start\')"' + (players.length ? "" : " disabled") + ">▶ 开始！（" + players.length + ' 人）</button><button class="qb-sm" onclick="battleAct(\'cancel\')">不打 Boss，改成各自慢慢答</button>';
-  else if (bt.state === "live") c = '<button class="qb-sm" onclick="battleAct(\'end\')">■ 结束 Boss 战</button>';
-  else c = '<button class="qb-sm" onclick="battleAct(\'clear\')">✓ 好，收起来</button>';
+  else if (bt.state === "live") c = '<div class="qb-row"><button class="qb-sm shd" onclick="battleAct(\'shield\')">🛡️ 补护盾</button><button class="qb-sm" id="qbEnd" onclick="battleAct(\'end\')">■ 结束 Boss 战</button></div>';
+  else if (dead) c = '<button class="qb-sm" onclick="battleAct(\'clear\')">✓ 好，收起来</button>';
   if (ctl.getAttribute("data-k") !== c) { ctl.setAttribute("data-k", c); ctl.innerHTML = c; }
-  win.innerHTML = dead ? "🎉 全班打赢了！每人 +20 ⚡" : (gone ? "💨 Bug 大魔王带着 " + Math.round(bt.hp) + "% 血逃走了…<br><small>下次它会回来，继续打！</small>" : "");
-  win.classList.toggle("on", bt.state === "over"); win.classList.toggle("lose", gone);
-  if (bt.state === "over") { var fx0 = $("qbFx"); if (fx0) fx0.innerHTML = ""; }
-  if (bt.won && bt.state === "live") { win.innerHTML = "💥 打倒了！还没答完的继续答，拿自己的分数"; win.classList.add("on", "mini"); }
+  // 打赢
+  win.innerHTML = dead ? "🎉 全班打倒了 " + esc(spec.name) + "！<br><small>每人 +" + (bt.bonus || 0) + " ⚡" + (bt.half ? "（减半）" : "") + "</small>" : "";
+  win.classList.toggle("on", dead);
+  if (dead && !BT.died) { BT.died = true; if (B3D) B3D.die(); var fx0 = $("qbFx"); if (fx0) fx0.innerHTML = ""; }
+  if (!dead) BT.died = false;
+  if (bt.won && bt.state === "live") { win.innerHTML = "💥 打倒了！还没答完的继续答，拿自己的分数"; win.classList.add("on", "mini"); if (!BT.died) { BT.died = true; if (B3D) B3D.die(); } }
   else win.classList.remove("mini");
+  if (lost) bossBoom(bt);
+  // 宠物
   var hits = bt.hits || [], nh = bt.nhits || 0, by = {};
   players.forEach(function (p) { by[p.name] = p; });
   var Tm = $("qbTeam"), many = players.length > 14;
   Object.keys(PA).forEach(function (n) { if (!by[n] || !PA[n].el.isConnected) { if (PA[n].el.isConnected) PA[n].el.remove(); clearTimeout(PA[n].t); delete PA[n]; } });
-  players.forEach(function (r) {
+  players.forEach(function (r, i) {
     var p = PA[r.name];
     if (!p) {
-      var el = document.createElement("div"); el.className = "qp"; el.innerHTML = '<div class="qp-sh"></div><div class="qp-body"><div class="qp-sv"></div></div><div class="qp-tag"><b></b><span></span></div>';
-      Tm.appendChild(el); p = PA[r.name] = { el: el, x: Math.random() < .5 ? -8 : 108, y: 62 + Math.random() * 26, busy: false, q: [], face: 1 };
+      var el = document.createElement("div"); el.className = "qp" + (BT.boom ? " blown" : ""); el.innerHTML = '<div class="qp-sh"></div><div class="qp-body"><div class="qp-sv"></div></div>';
+      Tm.appendChild(el); p = PA[r.name] = { el: el, x: Math.random() < .5 ? -8 : 108, y: 64 + Math.random() * 22, busy: false, q: [], face: 1 };
       qpPlace(p, p.x, p.y, 0); (function (pp) { setTimeout(function () { qpWander(pp); }, 60 + Math.random() * 500); })(p);
     }
-    var sv = p.el.querySelector(".qp-sv"), k2 = r.pet ? (r.pet.species + "|" + r.pet.stage + "|" + JSON.stringify(r.pet.wear || {})) : "none";
-    if (sv.getAttribute("data-k") !== k2) { sv.setAttribute("data-k", k2); sv.innerHTML = r.pet && window.IOTPET ? IOTPET.svg(r.pet, { size: many ? 84 : 110, mood: "happy" }) : '<span class="qr-egg">🐣</span>'; }
-    p.el.querySelector(".qp-tag b").textContent = r.name;
-    p.el.querySelector(".qp-tag span").textContent = bt.state === "lobby" ? "" : (r.done ? "✔" : (Math.min(bt.n, r.i + 1) + "/" + bt.n));
+    var sv = p.el.querySelector(".qp-sv"), k2 = (many ? "m" : "") + (r.pet ? (r.pet.species + "|" + r.pet.stage + "|" + JSON.stringify(r.pet.wear || {})) : "none");
+    if (sv.getAttribute("data-k") !== k2) { sv.setAttribute("data-k", k2); sv.innerHTML = r.pet && window.IOTPET ? IOTPET.svg(r.pet, { size: many ? 60 : 74, mood: "fight" }) : '<span class="qr-egg">🥚</span>'; }
     p.done = r.done; p.el.classList.toggle("done", r.done);
   });
   if (BT.nh >= 0 && nh > BT.nh) {
@@ -437,9 +576,16 @@ function drawBoss(j) {
     fresh.slice(-12).forEach(function (h, k) { setTimeout(function () { var p = PA[h.name]; if (p) qpAttack(p, h); else bossHurt(h, 1); }, k * 180); });
   }
   BT.nh = nh; BT.state = bt.state;
+  // 答错 → 打护盾；护盾破 → 回血；老师补护盾
+  if (bt.state === "live" || bt.state === "over") {
+    if (BT.nw !== undefined && bt.nwrong > BT.nw) { var k3 = Math.min(3, bt.nwrong - BT.nw); for (var z = 0; z < k3; z++) setTimeout(bossStrike, z * 1400); }
+    if (BT.nhl !== undefined && bt.nheal > BT.nhl) setTimeout(function () { if (B3D) B3D.heal(); qbBanner("🛡️ 护盾破了！", "Boss 回血 +12% · 这场打赢的奖励减半"); }, 1300);
+    if (BT.nrf !== undefined && bt.nrefill > BT.nrf) qbBanner("🛡️ 老师补满护盾！", "", true);
+    BT.nw = bt.nwrong || 0; BT.nhl = bt.nheal || 0; BT.nrf = bt.nrefill || 0;
+  }
 }
 function closeRace() {
-  clearTimeout(RACE_T); var el = $("qrace"); if (el) el.remove(); document.body.style.overflow = "";
+  clearTimeout(RACE_T); b3dDispose(); var el = $("qrace"); if (el) el.remove(); document.body.style.overflow = "";
   Object.keys(PA).forEach(function (n) { clearTimeout(PA[n].t); }); PA = {};
   try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
   if (location.hash === "#/t/quiz") qaLoad();
