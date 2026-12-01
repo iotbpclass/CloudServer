@@ -1855,6 +1855,11 @@ function heatPick(sid, w) {
   if (UI.week !== w) { UI.week = w; pageTracker(); }
   setTimeout(function () { heatPop(sid, w); }, 30);
 }
+// 在热力图选完成度：还没打出席的，顺便打出席
+async function heatComplete(sid, value) {
+  if (!isPresent(cellOf(sid, UI.week).attend)) { if (!(await saveCell(sid, "attend", "✓"))) return; }
+  await saveComplete(sid, value);
+}
 function heatPopClose() { var e = $("heatPop"); if (e) e.remove(); }
 function heatPop(sid, w) {
   heatPopClose();
@@ -1864,7 +1869,7 @@ function heatPop(sid, w) {
   var h = '<div class="hp-h"><b>' + esc(s.name) + '</b> <span class="mono">' + w + '</span><span class="sp"></span><button class="hp-x" onclick="heatPopClose()" aria-label="关">✕</button></div>'
     + '<div class="hp-r">' + b(isPresent(p.attend), "✓ 出席", "setAttend(" + id + ",'✓')", "a-ok") + b(p.attend === "缺", "缺席", "setAttend(" + id + ",'缺')", "a-abs") + "</div>"
     + (pr && !rk ? '<div class="hp-r">' + b(false, "🟡 确认待检查：" + esc(p.pending), "confirmPending(" + id + ")", "pend") + "</div>" : "")
-    + '<div class="hp-r">' + b(!rk, "未完成", "saveComplete(" + id + ",'未完成')") + ["基础", "挑战1", "挑战2"].map(function (t, i) { return b(rk === i + 1, ["基", "挑1", "挑2"][i], "saveComplete(" + id + ",'" + t + " ✓')", "tkb"); }).join("") + "</div>"
+    + '<div class="hp-r">' + b(!rk, "未完成", "heatComplete(" + id + ",'未完成')") + ["基础", "挑战1", "挑战2"].map(function (t, i) { return b(rk === i + 1, ["基", "挑1", "挑2"][i], "heatComplete(" + id + ",'" + t + " ✓')", "tkb"); }).join("") + "</div>"
     + '<div class="hp-r"><button onclick="heatPopClose();openCell(' + id + ')">✏️ 总结 / WhatsApp</button><button onclick="heatPopClose();viewStudentCode(' + id + ",'" + w + "')\">📥 Code</button></div>";
   var pop = document.createElement("div"); pop.id = "heatPop"; pop.className = "hpop"; pop.innerHTML = h;
   document.body.appendChild(pop);
