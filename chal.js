@@ -108,7 +108,7 @@ function detDraw() {
   var back = '<button class="btn ghost sm" onclick="go(\'#/s/chal\')">← ' + cT("挑战", "Challenges") + "</button>";
   if (!DET || !DET.ok) { v.innerHTML = back + '<div class="bad" style="margin-top:12px">' + esc((DET && DET.error) || "?") + "</div>"; return; }
   var d = DET, st = d.step;
-  var h = back + '<div class="row" style="gap:12px;align-items:flex-start;margin-top:10px"><div style="font-size:40px;line-height:1">' + esc(d.badge || "🕵️") + '</div><div class="sp"><div class="muted">🕵️ ' + cT("代码侦探", "Code detective") + " · " + d.week + "</div><h1 style=\"margin:2px 0\">" + esc(d.title) + '</h1><div class="story">' + esc(d.story) + "</div></div></div>";
+  var h = back + '<div class="row" style="gap:12px;align-items:flex-start;margin-top:10px"><div style="font-size:40px;line-height:1">' + esc(d.badge || "🕵️") + '</div><div class="sp"><div class="muted">🕵️ ' + cT("代码侦探", "Code detective") + " · " + d.week + "</div><h1 style=\"margin:2px 0\">" + esc(d.title) + '</h1><div class="story">' + esc(d.story) + "</div></div></div>" + (d.pre ? '<div class="msg" style="background:var(--panel2);border:1px solid var(--line);margin-top:10px"><b>📋 ' + cT("前置条件", "Setup") + "</b><br>" + esc(d.pre) + "</div>" : "");
   h += '<div class="steps"><i class="' + (st > 1 ? "done" : "on") + '"></i><i class="' + (st > 2 ? "done" : st === 2 ? "on" : "") + '"></i><i class="' + (d.done ? "done" : "") + '"></i></div>';
   h += '<div class="ask">' + (st === 1 ? cT("① 哪一行有问题？点它。", "① Which line is wrong? Tap it.") : (d.done ? cT("✅ 破案了", "✅ Case closed") : "② " + esc(d.ask))) + "</div>";
   h += '<div class="code">' + d.code.map(function (l, k) {
