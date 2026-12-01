@@ -819,6 +819,77 @@ transform:rotateX(52deg);transform-origin:50% 0;box-shadow:inset 0 30px 60px rgb
 #qrace .qb-sm.shd{border-color:#4ade80;color:#bbf7d0;background:rgba(22,101,52,.25)}
 .qb-low{position:absolute;left:12px;bottom:12px;z-index:2600;border:1px solid rgba(255,255,255,.2);background:rgba(8,20,40,.7);color:#94a3b8;border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
 #qrace:not(.b3d) .qb-low{display:none}
+/* ---- Boss 战：宠物护盾泡泡 + 各种攻击 ---- */
+.qp-bub{position:absolute;left:-14%;bottom:-14%;width:128%;aspect-ratio:1;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),rgba(255,255,255,0) 22%),radial-gradient(circle,rgba(34,211,238,0) 52%,rgba(34,211,238,.35) 70%,rgba(103,232,249,.85) 74%,rgba(34,211,238,0) 78%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='24' viewBox='0 0 14 24'%3E%3Cpath d='M7 0l7 4v8l-7 4L0 12V4z M7 16v8' fill='none' stroke='%2367e8f9' stroke-opacity='.5' stroke-width='.8'/%3E%3C/svg%3E");
+  -webkit-mask:radial-gradient(circle,#000 70%,transparent 74%);mask:radial-gradient(circle,#000 70%,transparent 74%);mix-blend-mode:screen;z-index:2}
+.qp-bub::after{content:"";position:absolute;inset:0;border-radius:50%;opacity:0;background-repeat:no-repeat;background-size:100% 100%}
+.bub2 .qp-bub::after{opacity:.9;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M30 18 L42 38 L36 52 L48 66 M42 38 L58 34 L70 44' fill='none' stroke='white' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.bub1 .qp-bub,.bub0 .qp-bub{filter:hue-rotate(160deg) saturate(1.6)}
+.bub1 .qp-bub::after,.bub0 .qp-bub::after{opacity:1;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M30 18 L42 38 L36 52 L48 66 L44 84 M42 38 L58 34 L70 44 L78 62 M36 52 L20 58 M58 34 L62 16 M48 66 L66 74' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.qp-bub.hit{animation:bubHit 1s ease-out}
+@keyframes bubHit{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.06);box-shadow:0 0 0 3px var(--hc),0 0 26px var(--hc)}30%{opacity:1;transform:scale(.97);box-shadow:0 0 18px var(--hc)}100%{opacity:0;transform:scale(1)}}
+.bub1 .qp-bub.hit{animation:bubHit 1s ease-out,bubFlick .12s steps(2) 4}
+@keyframes bubFlick{50%{filter:hue-rotate(160deg) saturate(1.6) brightness(2)}}
+.qp-bub.shatter{animation:bubShatter 1.1s ease-out forwards}
+@keyframes bubShatter{0%{opacity:1;transform:scale(1)}25%{opacity:1;transform:scale(1.12);filter:brightness(2) hue-rotate(160deg)}100%{opacity:0;transform:scale(1.7);filter:blur(3px) hue-rotate(160deg)}}
+.qp-bub.regrow{animation:bubRegrow 1.2s ease-out forwards;filter:hue-rotate(-60deg) saturate(1.4)}
+@keyframes bubRegrow{0%{opacity:0;transform:scale(.2)}50%{opacity:1;transform:scale(1.1);box-shadow:0 0 30px #4ade80}100%{opacity:0;transform:scale(1)}}
+.bfx-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.bfx-svg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.bfx-svg.bolt .core{stroke:#fff;stroke-width:2.6}.bfx-svg.bolt .mid{stroke:#ffb3c8;stroke-width:5;opacity:.9}.bfx-svg.bolt .glow{stroke-width:12;opacity:.7}
+.bfx-svg.bolt g{animation:qbBolt .55s steps(1) forwards}
+.bfx-svg .whip{stroke:#fbbf24;stroke-width:9;opacity:.55;stroke-dasharray:100;stroke-dashoffset:100;animation:whip .7s ease-out forwards}
+.bfx-svg .whip2{stroke:#fff;stroke-width:2.5;stroke-dasharray:100;stroke-dashoffset:100;animation:whip .7s ease-out forwards}
+@keyframes whip{0%{stroke-dashoffset:100;opacity:1}40%{stroke-dashoffset:0;opacity:1}70%{opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.bfx-wave{position:absolute;width:0;height:0;border-radius:50%;transform:translate(-50%,-50%) scaleY(.32);border:4px solid #fff;box-shadow:0 0 22px var(--hc),inset 0 0 18px var(--hc);animation:bwave 1.1s cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes bwave{0%{width:0;height:0;opacity:1}100%{width:2600px;height:2600px;opacity:0}}
+.bfx-laser{position:absolute;width:16px;height:10px;margin-left:-8px;transform-origin:50% 0;border-radius:8px;background:linear-gradient(90deg,transparent,var(--hc) 25%,#fff 50%,var(--hc) 75%,transparent);box-shadow:0 0 24px var(--hc),0 0 60px var(--hc);opacity:.95}
+.bfx-laser.off{opacity:0;transition:opacity .25s}
+.bfx-scorch{position:absolute;height:6px;margin-top:-3px;border-radius:6px;background:linear-gradient(90deg,transparent,var(--hc),transparent);box-shadow:0 0 18px var(--hc);opacity:0;animation:scorch 1.4s ease-out forwards;mix-blend-mode:screen}
+@keyframes scorch{0%{opacity:0;clip-path:inset(0 100% 0 0)}50%{opacity:.9;clip-path:inset(0 0 0 0)}100%{opacity:0}}
+.bfx-p{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
+.bfx-p.gear svg{display:block;filter:drop-shadow(0 0 8px #fbbf24)}
+.bfx-p.bit{font-family:Consolas,monospace;font-weight:900;font-size:26px;color:#00ffaa;text-shadow:0 0 10px #00ffaa,0 0 20px #00ffaa}
+.bfx-p.pellet{width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 10px #f43f5e,0 0 22px #f43f5e}
+.bfx-ring{position:absolute;width:0;height:0;border-radius:50%;transform:translate(-50%,-50%);border:3px solid #fff;box-shadow:0 0 14px var(--hc);animation:bring .6s ease-out forwards}
+@keyframes bring{to{width:110px;height:110px;opacity:0}}
+/* ⚙️ 电锯 */
+.bfx-p.saw{will-change:transform;z-index:3}.bfx-p.saw svg{display:block;filter:drop-shadow(0 0 10px var(--hc)) drop-shadow(0 0 22px #fde047)}
+.bfx-sk{position:absolute;width:5px;height:5px;border-radius:2px;box-shadow:0 0 6px #fde047;pointer-events:none}
+.bfx-cut{position:absolute;width:96px;height:7px;border-radius:7px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--hc) 15%,#fff 50%,var(--hc) 85%,transparent);box-shadow:0 0 12px var(--hc),0 0 28px var(--hc);animation:bcut .95s ease-out forwards;z-index:3}
+@keyframes bcut{0%{clip-path:inset(0 100% 0 0);opacity:1}18%{clip-path:inset(0 0 0 0);opacity:1}60%{opacity:.85}100%{opacity:0;clip-path:inset(0 0 0 0)}}
+/* 🐛 咬 */
+.bfx-p.pounce{width:22px;height:16px;border-radius:50%;background:#4ade80;box-shadow:0 0 14px #4ade80,0 0 28px #22c55e}
+.bfx-jaw{position:absolute;width:0;height:0;pointer-events:none;z-index:3}
+.bfx-jaw b{position:absolute;left:-30px;width:60px;height:22px;background:#16a34a;border:2px solid #bbf7d0;box-shadow:0 0 12px #4ade80}
+.bfx-jaw b.up{top:-40px;border-radius:30px 30px 4px 4px;animation:jawU .7s ease-in forwards;-webkit-mask:linear-gradient(#000 60%,transparent 60%),repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 10px);mask:linear-gradient(#000 60%,transparent 60%),repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 10px)}
+.bfx-jaw b.dn{top:18px;border-radius:4px 4px 30px 30px;animation:jawD .7s ease-in forwards;-webkit-mask:linear-gradient(transparent 40%,#000 40%),repeating-linear-gradient(90deg,transparent 0 5px,#000 5px 10px);mask:linear-gradient(transparent 40%,#000 40%),repeating-linear-gradient(90deg,transparent 0 5px,#000 5px 10px)}
+@keyframes jawU{0%{transform:translateY(-10px)}20%{transform:translateY(20px)}60%{opacity:1;transform:translateY(20px)}100%{opacity:0;transform:translateY(14px)}}
+@keyframes jawD{0%{transform:translateY(10px)}20%{transform:translateY(-20px)}60%{opacity:1;transform:translateY(-20px)}100%{opacity:0;transform:translateY(-14px)}}
+.bfx-bite{position:absolute;width:52px;height:30px;transform:translate(-50%,-50%);pointer-events:none;border-radius:50%;border:3px dotted #4ade80;box-shadow:0 0 10px #4ade80;animation:bfade 1.1s ease-out forwards;z-index:3}
+@keyframes bfade{0%{opacity:1}70%{opacity:.8}100%{opacity:0}}
+/* 🛸 机枪 */
+.bfx-lock{position:absolute;width:64px;height:64px;transform:translate(-50%,-50%);pointer-events:none;z-index:3;border:3px solid #f43f5e;border-radius:6px;box-shadow:0 0 12px #f43f5e;
+  -webkit-mask:linear-gradient(#000,#000) 0 0/16px 16px no-repeat,linear-gradient(#000,#000) 100% 0/16px 16px no-repeat,linear-gradient(#000,#000) 0 100%/16px 16px no-repeat,linear-gradient(#000,#000) 100% 100%/16px 16px no-repeat;mask:linear-gradient(#000,#000) 0 0/16px 16px no-repeat,linear-gradient(#000,#000) 100% 0/16px 16px no-repeat,linear-gradient(#000,#000) 0 100%/16px 16px no-repeat,linear-gradient(#000,#000) 100% 100%/16px 16px no-repeat;animation:block .7s ease-out forwards}
+@keyframes block{0%{transform:translate(-50%,-50%) scale(1.8) rotate(45deg);opacity:0}40%{transform:translate(-50%,-50%) scale(1) rotate(0);opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.9)}}
+.bfx-p.tracer{width:26px;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,var(--hc),#fff);box-shadow:0 0 8px var(--hc)}
+.bfx-hole{position:absolute;width:14px;height:6px;border-radius:50%;transform:translate(-50%,-50%);background:#111;box-shadow:0 0 0 2px #f43f5e88,0 -8px 12px 2px #94a3b855;pointer-events:none;animation:bfade 1.3s ease-out forwards}
+/* 🔌 喷火 */
+.bfx-flame{position:absolute;height:44px;transform-origin:0 50%;pointer-events:none;z-index:3;border-radius:0 50% 50% 0;
+  background:linear-gradient(90deg,#fff 0,#fde047 12%,#fb923c 40%,#dc2626 75%,transparent);filter:blur(2px) drop-shadow(0 0 12px #fb923c);
+  clip-path:polygon(0 44%,100% 0,100% 100%,0 56%);animation:bflame .8s ease-out forwards}
+@keyframes bflame{0%{opacity:0;transform-origin:0 50%;scale:.1 1}25%{opacity:.95;scale:1 1}40%{scale:1 1.3}55%{scale:1 .85}70%{opacity:.9;scale:1 1.2}100%{opacity:0;scale:1 1}}
+.bfx-p.ember{width:12px;height:12px;border-radius:50%;background:radial-gradient(#fff,#fde047 40%,#fb923c);box-shadow:0 0 10px #fb923c}
+.bfx-smoke{position:absolute;width:26px;height:26px;border-radius:50%;background:radial-gradient(#334155,#0f172acc 60%,transparent 70%);transform:translate(-50%,-50%);pointer-events:none;animation:bsmoke 1.4s ease-out forwards;z-index:3}
+@keyframes bsmoke{0%{opacity:.9;transform:translate(-50%,-50%) scale(.6)}100%{opacity:0;transform:translate(-50%,-150px) scale(2.4)}}
+/* ⚡ 闪现 */
+.bfx-blink{position:absolute;width:0;height:0;border-radius:50%;transform:translate(-50%,-50%);border:4px solid #fde047;box-shadow:0 0 20px #fde047,inset 0 0 14px #fde047;pointer-events:none;animation:bblinkO .5s ease-in forwards}
+.bfx-blink.in{animation:bblinkI .9s ease-out forwards;background:radial-gradient(#fff,#fde047 30%,transparent 60%)}
+@keyframes bblinkO{0%{width:90px;height:90px;opacity:1}100%{width:0;height:0;opacity:0}}
+@keyframes bblinkI{0%{width:0;height:0;opacity:1}30%{width:70px;height:70px;opacity:1}100%{width:50px;height:50px;opacity:0}}
+@media (prefers-reduced-motion:reduce){.qp-bub.hit,.qp-bub.shatter,.qp-bub.regrow,.bfx-wave,.bfx-svg .whip,.bfx-svg .whip2{animation-duration:.01s}}
 .qb-ban{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);z-index:3200;text-align:center;font-weight:900;pointer-events:none;opacity:0;background:rgba(4,9,22,.86);border:2px solid #fb7185;border-radius:22px;padding:16px 34px;box-shadow:0 0 0 6px rgba(251,113,133,.12),0 0 40px rgba(244,63,94,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .qb-ban b{display:block;font-size:40px;letter-spacing:2px;white-space:nowrap;color:#fb7185;text-shadow:0 0 24px #f43f5e}
 .qb-ban small{display:block;font-size:18px;margin-top:6px;color:#e2e8f0}.qb-ban small:empty{display:none}

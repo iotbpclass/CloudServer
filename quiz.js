@@ -459,28 +459,10 @@ function boltPath(x1, y1, x2, y2) {
   for (var i = 1; i < n; i++) { var t = i / n; p += " L" + (x1 + (x2 - x1) * t + (Math.random() - .5) * 70).toFixed(0) + " " + (y1 + (y2 - y1) * t + (Math.random() - .5) * 20).toFixed(0); }
   return p + " L" + x2.toFixed(0) + " " + y2.toFixed(0);
 }
-function bossStrike() {
+function bossStrike() {      // 每种怪物自己的招式（bfxAttack 在下面）
   var fx = $("qbFx"), A = $("qbArena"); if (!fx || !A || BT.boom) return;
-  var W = A.clientWidth, H = A.clientHeight, c = B3D ? B3D.attack() : { x: W / 2, y: H * .3 };
-  for (var i = 0; i < 24; i++) { var e = document.createElement("i"); e.className = "qb-chg"; var a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 160;
-    e.style.left = c.x + "px"; e.style.top = c.y + "px"; e.style.setProperty("--dx", (Math.cos(a) * r).toFixed(0) + "px"); e.style.setProperty("--dy", (Math.sin(a) * r).toFixed(0) + "px"); e.style.animationDelay = (Math.random() * .25) + "s";
-    fx.appendChild(e); (function (x) { setTimeout(function () { x.remove(); }, 900); })(e); }
-  setTimeout(function () {
-    if (!$("qbFx")) return;
-    var svg = '<svg class="qb-bolts" viewBox="0 0 ' + W + " " + H + '">', hits = [];
-    for (var k = 0; k < 4; k++) { var x2 = W * (.18 + Math.random() * .64), y2 = H * (.55 + Math.random() * .06); hits.push([x2, y2]); var d = boltPath(c.x, c.y, x2, y2);
-      svg += '<g style="animation-delay:' + (k * .05) + 's"><path class="glow" d="' + d + '"/><path class="mid" d="' + d + '"/><path class="core" d="' + d + '"/></g>'; }
-    var holder = document.createElement("div"); holder.innerHTML = svg + "</svg>"; var el = holder.firstChild; fx.appendChild(el); setTimeout(function () { el.remove(); }, 600);
-    hits.forEach(function (h, k) { setTimeout(function () {
-      var r = document.createElement("div"); r.className = "qb-ripple"; r.style.left = h[0] + "px"; r.style.top = h[1] + "px"; fx.appendChild(r); setTimeout(function () { r.remove(); }, 720);
-      var bu = document.createElement("div"); bu.className = "qb-burst"; bu.style.left = h[0] + "px"; bu.style.top = h[1] + "px"; fx.appendChild(bu); setTimeout(function () { bu.remove(); }, 480);
-    }, 40 + k * 50); });
-    var dm = $("qbDome"); if (dm) { dm.classList.remove("on"); void dm.offsetWidth; dm.classList.add("on"); }
-    var q = $("qrace"); if (q) { q.classList.remove("vig"); void q.offsetWidth; q.classList.add("vig"); }
-    A.classList.remove("quake"); void A.offsetWidth; A.classList.add("quake");
-    var sh = $("qbShield"); if (sh) { sh.classList.remove("hit"); void sh.offsetWidth; sh.classList.add("hit"); }
-    Object.keys(PA).forEach(function (n) { var e2 = PA[n].el; e2.classList.remove("flinch"); void e2.offsetWidth; e2.classList.add("flinch"); });
-  }, 600);
+  var W = A.clientWidth, H = A.clientHeight;
+  bfxAttack(B3D ? B3D.attack() : { style: "bolt", from: [{ x: W / 2, y: H * .3 }], color: "#ff2d6f", impact: 600 });
 }
 function drawShield(bt) {
   var box = $("qbShield"); if (!box) return;
@@ -491,6 +473,7 @@ function drawShield(bt) {
   document.querySelectorAll("#qbSeg i").forEach(function (e, k) { e.classList.toggle("off", k >= n); });
   box.classList.toggle("broken", (bt.shield || 0) === 0 && bt.state === "live");
   $("qbHalf").classList.toggle("on", !!bt.half);
+  var pc = (bt.shield || 0) / mx; bfxBubbleLv(pc >= .7 ? 3 : pc >= .4 ? 2 : pc > 0 ? 1 : 0);
 }
 // 打不死：大爆炸 → 宠物被炸飞 → 老师按重新开始
 function bossBoom(bt) {
@@ -579,8 +562,8 @@ function drawBoss(j) {
   // 答错 → 打护盾；护盾破 → 回血；老师补护盾
   if (bt.state === "live" || bt.state === "over") {
     if (BT.nw !== undefined && bt.nwrong > BT.nw) { var k3 = Math.min(3, bt.nwrong - BT.nw); for (var z = 0; z < k3; z++) setTimeout(bossStrike, z * 1400); }
-    if (BT.nhl !== undefined && bt.nheal > BT.nhl) setTimeout(function () { if (B3D) B3D.heal(); qbBanner("🛡️ 护盾破了！", "Boss 回血 +12% · 这场打赢的奖励减半"); }, 1300);
-    if (BT.nrf !== undefined && bt.nrefill > BT.nrf) qbBanner("🛡️ 老师补满护盾！", "", true);
+    if (BT.nhl !== undefined && bt.nheal > BT.nhl) setTimeout(function () { if (B3D) B3D.heal(); bfxBubblesAll("shatter", 1200); qbBanner("🛡️ 护盾破了！", "Boss 回血 +12% · 这场打赢的奖励减半"); }, 1300);
+    if (BT.nrf !== undefined && bt.nrefill > BT.nrf) { bfxBubblesAll("regrow", 1300); qbBanner("🛡️ 老师补满护盾！", "", true); }
     BT.nw = bt.nwrong || 0; BT.nhl = bt.nheal || 0; BT.nrf = bt.nrefill || 0;
   }
 }
@@ -716,3 +699,207 @@ function quizRowHTML(c) {
       : '<button class="btn sm" onclick="sheetQuizOpen(' + jsq(c.id) + ')">▶ 开放</button>') + "</div>";
 }
 async function sheetQuizOpen(cid) { if (await qaOpen(cid)) { closeSheets(); route(); } }
+
+/* ---------- Boss 战：每只宠物的护盾泡泡 + 每种敌人自己的攻击 ---------- */
+// arena：场地元素；fx：特效层；pets：[{el, x, y}]（qpPlace 用的那些）；shieldLv：0–3（护盾剩几成）
+var BFX = { lv: 3 };
+function bfxPetCenter(A, p) {
+  var b = p.el.querySelector(".qp-sv"), ra = A.getBoundingClientRect(), r = b ? b.getBoundingClientRect() : p.el.getBoundingClientRect();
+  return { x: r.left - ra.left + r.width / 2, y: r.top - ra.top + r.height * .55 };
+}
+function bfxBubbleLv(lv) {   // 3 满、2 有裂痕、1 快破（红）、0 没了
+  BFX.lv = lv; var A = $("qbArena"); if (A) { A.classList.remove("bub3", "bub2", "bub1", "bub0"); A.classList.add("bub" + lv); }
+}
+function bfxBubbleHit(p, color) {
+  var b = p.el.querySelector(".qp-bub");
+  if (!b) { b = document.createElement("div"); b.className = "qp-bub"; p.el.querySelector(".qp-body").appendChild(b); }
+  b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit");
+  b.style.setProperty("--hc", color || "#ff2d6f");
+  p.el.classList.remove("flinch"); void p.el.offsetWidth; p.el.classList.add("flinch");
+}
+function bfxBubblesAll(cls, ms) {
+  Object.keys(PA).forEach(function (n) {
+    var p = PA[n], b = p.el.querySelector(".qp-bub");
+    if (!b) { b = document.createElement("div"); b.className = "qp-bub"; p.el.querySelector(".qp-body").appendChild(b); }
+    b.classList.remove("hit", "shatter", "regrow"); void b.offsetWidth; b.classList.add(cls);
+    setTimeout(function () { b.classList.remove(cls); }, ms || 1200);
+  });
+}
+function bfxSvg(fx, inner) {
+  var W = fx.clientWidth, H = fx.clientHeight, d = document.createElement("div");
+  d.innerHTML = '<svg class="bfx-svg" viewBox="0 0 ' + W + " " + H + '">' + inner + "</svg>";
+  var el = d.firstChild; fx.appendChild(el); return el;
+}
+function bfxJag(x1, y1, x2, y2, amp, n) {
+  var p = "M" + x1.toFixed(0) + " " + y1.toFixed(0);
+  for (var i = 1; i < n; i++) { var t = i / n; p += " L" + (x1 + (x2 - x1) * t + (Math.random() - .5) * amp).toFixed(0) + " " + (y1 + (y2 - y1) * t + (Math.random() - .5) * amp * .3).toFixed(0); }
+  return p + " L" + x2.toFixed(0) + " " + y2.toFixed(0);
+}
+function bfxWavy(x1, y1, x2, y2, amp, waves) {
+  var p = "M" + x1.toFixed(0) + " " + y1.toFixed(0), n = 24, dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+  for (var i = 1; i <= n; i++) { var t = i / n, w = Math.sin(t * Math.PI * waves) * amp * (1 - t * .6); p += " L" + (x1 + dx * t + nx * w).toFixed(0) + " " + (y1 + dy * t + ny * w).toFixed(0); }
+  return p;
+}
+// 一颗东西从 a 飞到 b（Web Animations），到了就叫 hit
+function bfxFly(fx, html, cls, a, b, ms, arc, spin, hit) {
+  var el = document.createElement("div"); el.className = "bfx-p " + cls; el.innerHTML = html; el.style.left = a.x + "px"; el.style.top = a.y + "px"; fx.appendChild(el);
+  var mx = (b.x - a.x) / 2, my = (b.y - a.y) / 2 - (arc || 0);
+  var an = el.animate([
+    { transform: "translate(-50%,-50%) translate(0,0) rotate(0deg) scale(.6)" },
+    { transform: "translate(-50%,-50%) translate(" + mx + "px," + my + "px) rotate(" + (spin || 0) / 2 + "deg) scale(1)", offset: .5 },
+    { transform: "translate(-50%,-50%) translate(" + (b.x - a.x) + "px," + (b.y - a.y) + "px) rotate(" + (spin || 0) + "deg) scale(1.1)" }
+  ], { duration: ms, easing: "cubic-bezier(.4,0,.8,.6)", fill: "forwards" });
+  an.onfinish = function () { el.remove(); if (hit) hit(); };
+}
+function bfxImpact(fx, c, color) {
+  var r = document.createElement("div"); r.className = "bfx-ring"; r.style.left = c.x + "px"; r.style.top = c.y + "px"; r.style.setProperty("--hc", color); fx.appendChild(r); setTimeout(function () { r.remove(); }, 650);
+}
+// 主程序：atk = boss3d 的 attack() 回传（没有 3D 就用预设）
+function bfxAttack(atk) {
+  var A = $("qbArena"), fx = $("qbFx"); if (!A || !fx) return;
+  var pets = Object.keys(PA).map(function (n) { return PA[n]; }).filter(function (p) { return !p.el.classList.contains("blown"); });
+  var col = atk.color || "#ff2d6f", W = fx.clientWidth, H = fx.clientHeight;
+  var o = (atk.from && atk.from[0]) || { x: W / 2, y: H * .3 };
+  var hitPet = function (p, c) { bfxBubbleHit(p, c || col); bfxImpact(fx, bfxPetCenter(A, p), c || col); };
+  var shake = function () { A.classList.remove("quake"); void A.offsetWidth; A.classList.add("quake"); var q = $("qrace"); if (q) { q.classList.remove("vig"); void q.offsetWidth; q.classList.add("vig"); } var sh = $("qbShield"); if (sh) { sh.classList.remove("hit"); void sh.offsetWidth; sh.classList.add("hit"); } };
+  var wait = atk.impact || 600, st = atk.style;
+  // 起手：红色能量往出手点吸（大 Boss 才有）
+  if (st !== "mob") for (var i = 0; i < 20; i++) { var e = document.createElement("i"); e.className = "qb-chg"; var a0 = Math.random() * Math.PI * 2, r0 = 110 + Math.random() * 150;
+    e.style.left = o.x + "px"; e.style.top = o.y + "px"; e.style.background = col; e.style.setProperty("--dx", (Math.cos(a0) * r0).toFixed(0) + "px"); e.style.setProperty("--dy", (Math.sin(a0) * r0).toFixed(0) + "px"); e.style.animationDelay = (Math.random() * .2) + "s";
+    fx.appendChild(e); (function (x) { setTimeout(function () { x.remove(); }, 850); })(e); }
+  setTimeout(function () {
+    if (!$("qbFx")) return;
+    var C = pets.map(function (p) { return bfxPetCenter(A, p); });
+    if (st === "bolt") {               // 💡 闪电：每只宠物一道
+      var inner = ""; C.forEach(function (c, k) { var d = bfxJag(o.x, o.y, c.x, c.y - 10, 70, 9); inner += '<g style="animation-delay:' + (k * .03) + 's"><path class="glow" d="' + d + '" style="stroke:' + col + '"/><path class="mid" d="' + d + '"/><path class="core" d="' + d + '"/></g>'; });
+      var sv = bfxSvg(fx, inner); sv.classList.add("bolt"); setTimeout(function () { sv.remove(); }, 600);
+      pets.forEach(function (p, k) { setTimeout(function () { hitPet(p); }, 40 + k * 30); }); shake();
+    } else if (st === "wave") {        // 🔘 冲击波：从脚下一圈圈推出来，碰到谁打谁
+      var cy = H * .58;
+      for (var w = 0; w < 3; w++) (function (w) { setTimeout(function () { var r = document.createElement("div"); r.className = "bfx-wave"; r.style.left = o.x + "px"; r.style.top = cy + "px"; r.style.setProperty("--hc", col); fx.appendChild(r); setTimeout(function () { r.remove(); }, 1100); }, w * 180); })(w);
+      pets.forEach(function (p, k) { var d = Math.hypot((C[k].x - o.x) / 1.6, (C[k].y - cy)) ; setTimeout(function () { hitPet(p); }, 80 + d * 1.6); });
+      shake();
+    } else if (st === "whip") {        // 🐙 电鞭：触手甩出带电的线
+      var inner2 = ""; C.forEach(function (c, k) { var sx = o.x + (k % 2 ? 1 : -1) * (60 + Math.random() * 80), sy = o.y + 60 + Math.random() * 40; var d = bfxWavy(sx, sy, c.x, c.y - 8, 26, 3 + Math.random() * 2);
+        inner2 += '<path class="whip" pathLength="100" style="animation-delay:' + (k * .04) + 's" d="' + d + '"/><path class="whip2" pathLength="100" style="animation-delay:' + (k * .04) + 's" d="' + d + '"/>'; });
+      var sv2 = bfxSvg(fx, inner2); setTimeout(function () { sv2.remove(); }, 800);
+      pets.forEach(function (p, k) { setTimeout(function () { hitPet(p, "#fbbf24"); }, 260 + k * 40); }); setTimeout(shake, 260);
+    } else if (st === "laser") {       // 👁️ 雷射：一道红光从左扫到右
+      if (!C.length) return;
+      var xs = C.map(function (c) { return c.x; }), x0 = Math.min.apply(null, xs) - 60, x1 = Math.max.apply(null, xs) + 60, ly = C.reduce(function (s, c) { return s + c.y; }, 0) / C.length;
+      var beam = document.createElement("div"); beam.className = "bfx-laser"; beam.style.left = o.x + "px"; beam.style.top = o.y + "px"; beam.style.setProperty("--hc", col); fx.appendChild(beam);
+      var ang = function (x) { return Math.atan2(ly - o.y, x - o.x) * 180 / Math.PI - 90; }, len = function (x) { return Math.hypot(x - o.x, ly - o.y) + 40; };
+      var an = beam.animate([{ transform: "rotate(" + ang(x0) + "deg)", height: len(x0) + "px" }, { transform: "rotate(" + ang((x0 + x1) / 2) + "deg)", height: len((x0 + x1) / 2) + "px" }, { transform: "rotate(" + ang(x1) + "deg)", height: len(x1) + "px" }], { duration: 750, easing: "ease-in-out", fill: "forwards" });
+      an.onfinish = function () { beam.classList.add("off"); setTimeout(function () { beam.remove(); }, 250); };
+      var scorch = document.createElement("div"); scorch.className = "bfx-scorch"; scorch.style.left = x0 + "px"; scorch.style.top = ly + "px"; scorch.style.width = (x1 - x0) + "px"; scorch.style.setProperty("--hc", col); fx.appendChild(scorch); setTimeout(function () { scorch.remove(); }, 1400);
+      pets.forEach(function (p, k) { setTimeout(function () { hitPet(p); }, Math.max(0, (C[k].x - x0) / (x1 - x0)) * 750); }); shake();
+    } else if (st === "saw") {         // ⚙️ 电锯：齿轮烧红飞出去，弧线切过整排宠物再飞回来
+      var ord = pets.map(function (p, k) { return k; }).sort(function (i, j) { return C[i].x - C[j].x; }), srcs = atk.from && atk.from.length ? atk.from : [o];
+      var sc = (atk.tier || 1) >= 2 ? "#e879f9" : "#ff6a1a", runs = [];
+      srcs.forEach(function (s0, i) {
+        var list = srcs.length >= 3 && i === 2 ? ord.slice() : ord.filter(function (k, n) { return n % 2 === i % 2; });   // 第 3 颗（强化版）再切一轮
+        if (i % 2) list.reverse(); if (list.length) runs.push({ s0: s0, list: list, d: i * 260 });
+      });
+      runs.forEach(function (r) { setTimeout(function () { bfxSaw(fx, A, r.s0, r.list.map(function (k) { return C[k]; }), sc, function (n, ang) {
+        var k = r.list[n], c = C[k]; hitPet(pets[k], sc); bfxCut(fx, c, ang, sc); shake(); }); }, r.d); });
+    } else if (st === "data") {        // 🧠 数据飞弹：一串 0101 射过来
+      pets.forEach(function (p, k) { for (var j = 0; j < 4; j++) (function (j) { setTimeout(function () { bfxFly(fx, Math.random() < .5 ? "0" : "1", "bit", { x: o.x + (Math.random() - .5) * 40, y: o.y }, { x: C[k].x + (Math.random() - .5) * 20, y: C[k].y + (Math.random() - .5) * 20 }, 520, 0, 0, j === 3 ? function () { hitPet(p, "#00ffaa"); } : null); }, k * 60 + j * 70); })(j); });
+      setTimeout(shake, 600);
+    } else {                           // 小怪：每种各自一招，小怪群一只一只轮流
+      var src = atk.from && atk.from.length ? atk.from : [o];
+      src.forEach(function (s0, i) {
+        var mine = pets.map(function (p, k) { return k; }).filter(function (k) { return k % src.length === i; }); if (!mine.length) return;
+        setTimeout(function () { if ($("qbFx")) bfxMob(fx, A, s0, mine.map(function (k) { return pets[k]; }), mine.map(function (k) { return C[k]; }), hitPet, shake); }, (s0.delay || 0));
+      });
+    }
+  }, wait);
+}
+function bfxGearPath() {
+  var p = "", n = 8; for (var i = 0; i < n * 2; i++) { var a = i / (n * 2) * Math.PI * 2, a2 = (i + 1) / (n * 2) * Math.PI * 2, r = i % 2 ? 8 : 11; p += (i ? "L" : "M") + (Math.cos(a) * r).toFixed(1) + " " + (Math.sin(a) * r).toFixed(1) + "L" + (Math.cos(a2) * r).toFixed(1) + " " + (Math.sin(a2) * r).toFixed(1); }
+  return p + "Z";
+}
+
+/* ---- ⚙️ 电锯 ---- */
+function bfxSawSvg(col) {
+  var p = "", n = 18; for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2, a2 = (i + .75) / n * Math.PI * 2, a3 = (i + 1) / n * Math.PI * 2;
+    p += (i ? "L" : "M") + (Math.cos(a) * 10).toFixed(1) + " " + (Math.sin(a) * 10).toFixed(1) + "L" + (Math.cos(a2) * 13).toFixed(1) + " " + (Math.sin(a2) * 13).toFixed(1) + "L" + (Math.cos(a3) * 10).toFixed(1) + " " + (Math.sin(a3) * 10).toFixed(1); }
+  var id = "sg" + Math.random().toString(36).slice(2, 7);
+  return '<svg viewBox="-14 -14 28 28" width="62" height="62"><defs><radialGradient id="' + id + '"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#fde047"/><stop offset=".75" stop-color="' + col + '"/><stop offset="1" stop-color="#7f1d1d"/></radialGradient></defs>' +
+    '<path d="' + p + 'Z" fill="url(#' + id + ')" stroke="#fff7d6" stroke-width=".6"/><circle r="6.5" fill="none" stroke="#7c2d12" stroke-width=".8" stroke-dasharray="2 2"/><circle r="2.6" fill="#1f2937" stroke="#fde047" stroke-width=".7"/></svg>';
+}
+// 一颗锯片：从 s0 出发 → 依序经过 pts → 回到 s0；经过第 n 只就叫 onPass(n, 角度)
+function bfxSaw(fx, A, s0, pts, col, onPass) {
+  var el = document.createElement("div"); el.className = "bfx-p saw"; el.innerHTML = bfxSawSvg(col); el.style.setProperty("--hc", col); fx.appendChild(el);
+  var P = [s0].concat(pts.map(function (c) { return { x: c.x, y: c.y - 6 }; })), last = pts[pts.length - 1], first = pts[0];
+  var away = { x: last.x + (last.x - first.x >= 0 ? 90 : -90), y: last.y - 60 };
+  P.push(away, { x: (away.x + s0.x) / 2, y: Math.min(s0.y, away.y) - 120 }, s0);
+  var cr = function (p0, p1, p2, p3, t) { var t2 = t * t, t3 = t2 * t; return .5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); };
+  var segs = P.length - 1, dur = 380 + segs * 230, t0 = performance.now(), passed = 0, rot = 0, lx = s0.x, ly = s0.y;
+  (function step() {
+    if (!el.isConnected) return;
+    var u = Math.min(1, (performance.now() - t0) / dur), e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, f = e * segs, i = Math.min(segs - 1, Math.floor(f)), t = f - i;
+    var q = function (k) { return P[Math.max(0, Math.min(P.length - 1, k))]; };
+    var x = cr(q(i - 1).x, q(i).x, q(i + 1).x, q(i + 2).x, t), y = cr(q(i - 1).y, q(i).y, q(i + 1).y, q(i + 2).y, t);
+    rot += 38; el.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%) rotate(" + rot + "deg)";
+    var ang = Math.atan2(y - ly, x - lx) * 180 / Math.PI; lx = x; ly = y;
+    if (Math.random() < .8) bfxSpark(fx, x, y + 10, col);
+    while (passed < pts.length && f >= passed + 1) { onPass(passed, ang); passed++; }
+    if (u < 1) requestAnimationFrame(step); else { el.remove(); }
+  })();
+}
+function bfxSpark(fx, x, y, col) {
+  var s = document.createElement("i"); s.className = "bfx-sk"; s.style.left = x + "px"; s.style.top = y + "px"; s.style.background = Math.random() < .5 ? "#fde047" : col; fx.appendChild(s);
+  var a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 40;
+  s.animate([{ transform: "translate(-50%,-50%)", opacity: 1 }, { transform: "translate(" + (Math.cos(a) * d) + "px," + (Math.sin(a) * d * .6 + 25) + "px) scale(.3)", opacity: 0 }], { duration: 380 + Math.random() * 200, easing: "ease-out" }).onfinish = function () { s.remove(); };
+}
+function bfxCut(fx, c, ang, col) {      // 宠物身上一道斜切痕 + 火花
+  var k = document.createElement("div"); k.className = "bfx-cut"; k.style.left = c.x + "px"; k.style.top = c.y + "px"; k.style.setProperty("--hc", col);
+  var a = (Math.abs(ang) > 90 ? ang + 180 : ang); a = Math.max(-35, Math.min(35, a)) + (Math.random() < .5 ? -18 : 18);
+  k.style.transform = "translate(-50%,-50%) rotate(" + a + "deg)"; fx.appendChild(k); setTimeout(function () { k.remove(); }, 950);
+  for (var i = 0; i < 10; i++) bfxSpark(fx, c.x, c.y, col);
+}
+/* ---- 小怪各自一招 ---- */
+function bfxShot(fx, a, b, ms, cls, col, hit) {   // 直线射过去（子弹头朝前）
+  var el = document.createElement("div"); el.className = "bfx-p " + cls; el.style.setProperty("--hc", col); fx.appendChild(el);
+  var ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  el.animate([{ transform: "translate(" + a.x + "px," + a.y + "px) translate(-50%,-50%) rotate(" + ang + "deg)" }, { transform: "translate(" + b.x + "px," + b.y + "px) translate(-50%,-50%) rotate(" + ang + "deg)" }], { duration: ms, easing: "linear" }).onfinish = function () { el.remove(); if (hit) hit(); };
+}
+function bfxPuff(fx, x, y, cls, ms) { var e = document.createElement("i"); e.className = cls; e.style.left = x + "px"; e.style.top = y + "px"; fx.appendChild(e); setTimeout(function () { e.remove(); }, ms || 1200); return e; }
+function bfxMob(fx, A, s0, ps, cs, hitPet, shake) {
+  var st = s0.style;
+  if (st === "bite") {                 // 🐛 电路虫：弹跳扑到脸上，大颚一夹
+    ps.forEach(function (p, k) { setTimeout(function () {
+      bfxFly(fx, "", "pounce", s0, cs[k], 300, 110, 0, function () {
+        var j = bfxPuff(fx, cs[k].x, cs[k].y - 4, "bfx-jaw", 700); j.innerHTML = '<b class="up"></b><b class="dn"></b>';
+        setTimeout(function () { hitPet(p, "#4ade80"); bfxPuff(fx, cs[k].x, cs[k].y - 4, "bfx-bite", 1100); shake(); }, 130);
+      }); }, k * 160); });
+  } else if (st === "gun") {           // 🛸 无人机：红色准星锁定 → 哒哒哒扫射
+    ps.forEach(function (p, k) {
+      bfxPuff(fx, cs[k].x, cs[k].y, "bfx-lock", 700);
+      for (var j = 0; j < 6; j++) (function (j) { setTimeout(function () {
+        var tx = cs[k].x + (Math.random() - .5) * 34, ty = cs[k].y + (Math.random() - .5) * 26;
+        bfxShot(fx, { x: s0.x + (j % 2 ? 8 : -8), y: s0.y + 10 }, { x: tx, y: ty }, 150, "tracer", "#f43f5e", function () {
+          bfxPuff(fx, tx + (Math.random() - .5) * 30, cs[k].y + 34 + Math.random() * 8, "bfx-hole", 1300);
+          if (j === 0) hitPet(p, "#f43f5e"); if (j === 2) shake(); });
+      }, 480 + k * 90 + j * 75); })(j);
+    });
+  } else if (st === "fire") {          // 🔌 电阻爬虫：烧红喷火，宠物冒黑烟
+    ps.forEach(function (p, k) { setTimeout(function () {
+      var c = cs[k], L = Math.hypot(c.x - s0.x, c.y - s0.y), ang = Math.atan2(c.y - s0.y, c.x - s0.x) * 180 / Math.PI;
+      var fl = bfxPuff(fx, s0.x, s0.y, "bfx-flame", 800); fl.style.width = (L + 30) + "px"; fl.style.transform = "translateY(-50%) rotate(" + ang + "deg)";
+      for (var j = 0; j < 12; j++) (function (j) { setTimeout(function () { bfxFly(fx, "", "ember", s0, { x: c.x + (Math.random() - .5) * 50, y: c.y + (Math.random() - .5) * 40 }, 330, (Math.random() - .5) * 40, 0); }, j * 35); })(j);
+      setTimeout(function () { hitPet(p, "#fb923c"); shake(); for (var j = 0; j < 5; j++) (function (j) { setTimeout(function () { bfxPuff(fx, c.x + (Math.random() - .5) * 30, c.y - 20, "bfx-smoke", 1400); }, j * 140); })(j); }, 280);
+    }, k * 120); });
+  } else {                             // ⚡ 火花精：闪现到第一只旁边，连锁闪电一路跳过去
+    var ord = ps.map(function (p, k) { return k; }).sort(function (i, j) { return cs[i].x - cs[j].x; }), f = cs[ord[0]], ap = { x: f.x - 46, y: f.y - 60 };
+    bfxPuff(fx, s0.x, s0.y, "bfx-blink", 500);
+    setTimeout(function () {
+      bfxPuff(fx, ap.x, ap.y, "bfx-blink in", 900);
+      var chain = [ap].concat(ord.map(function (k) { return { x: cs[k].x, y: cs[k].y - 8 }; }));
+      chain.slice(1).forEach(function (c, n) { setTimeout(function () {
+        var a = chain[n], d = bfxJag(a.x, a.y, c.x, c.y, 34, 7), sv = bfxSvg(fx, '<g><path class="glow" d="' + d + '" style="stroke:#fde047"/><path class="mid" d="' + d + '" style="stroke:#fef08a"/><path class="core" d="' + d + '"/></g>');
+        sv.classList.add("bolt"); setTimeout(function () { sv.remove(); }, 450); hitPet(ps[ord[n]], "#fde047"); if (n === 0) shake();
+      }, 120 + n * 110); });
+    }, 260);
+  }
+}
