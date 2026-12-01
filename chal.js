@@ -200,7 +200,7 @@ function wDrawESP(B) {
 var WIRE = null, WG = null;
 async function stuWire() {
   var w = chalWeekParam(); if (!w) { go("#/s/chal"); return; }
-  WIRE = null; WG = { sel: null, w: [], res: null, busy: false };
+  WIRE = null; WG = { sel: null, w: [], res: null, busy: false, L: null };
   if (!$("wtip")) { var t = document.createElement("div"); t.id = "wtip"; t.className = "wtip"; document.body.appendChild(t); }
   $("app").innerHTML = '<div class="card wirepg" id="wireView"><div class="loading"><i></i><i></i><i></i></div></div>';
   var r = await sb.rpc("wire_get", { p_week: w });
@@ -209,46 +209,116 @@ async function stuWire() {
   wireDraw();
 }
 function wB() { return WBOARDS[WIRE.board] || WBOARDS.UNO; }
-function wRestore(last) {
-  var B = wB(), used = {};
-  WIRE.part.pins.forEach(function (pp, k) {
-    var lab = last[pp[0]]; if (!lab) return;
-    var p = B.pins.filter(function (z) { return z.lab && wNorm(z.lab) === lab && !used[z.id]; })[0];
-    if (p) { used[p.id] = 1; WG.w.push({ k: k, to: p.id }); }
+/* 版面：板子在上，面包板电源轨（有的话）在板子下面，零件排在最下面 */
+// 来源脚 = 所有零件的每一支脚，编号 k 照顺序；key = "零件名.脚名"
+function wSrc() {
+  var out = [];
+  (WIRE.parts || []).forEach(function (p, pi) { p.pins.forEach(function (pp, j) { out.push({ k: out.length, pi: pi, j: j, part: p, name: pp[0], type: pp[1], key: p.name + "." + pp[0] }); }); });
+  return out;
+}
+function wLayout() {
+  if (WG.L) return WG.L;
+  var B = wB(), bx0 = B.ox, bx1 = B.ox + B.w * B.S, by1 = B.oy + B.h * B.S, src = wSrc(), L = { src: src, holes: [], pos: {}, lane: {} };
+  var hasRail = (WIRE.parts || []).some(function (p) { return p.rail; });
+  var feed = src.filter(function (s) { return s.part.rail; }), cards = (WIRE.parts || []).filter(function (p) { return !p.rail; });
+  var y = by1 + 30;
+  if (hasRail) {
+    y += 10 + feed.length * 10;                         // 板子和电源轨中间：电源轨进线的车道
+    L.rail = { x: bx0 + 60, y: y, w: bx1 - bx0 + 120 };
+    var n = 14;
+    for (var i = 0; i < n; i++) {
+      var hx = L.rail.x + 40 + i * ((L.rail.w - 60) / (n - 1));
+      L.holes.push({ id: "R+_" + i, lab: "+", norm: "RAIL+", x: hx, y: y + 12 });
+      L.holes.push({ id: "R-_" + i, lab: "−", norm: "RAIL-", x: hx, y: y + 34 });
+    }
+    feed.forEach(function (s, i) { L.pos[s.k] = [L.rail.x - 30, y + 12 + i * 22]; L.lane[s.k] = by1 + 22 + i * 10; });
+    y += 60;
+  }
+  var srcCard = src.filter(function (s) { return !s.part.rail; });
+  var laneTop = y + 14; y = laneTop + srcCard.length * 10 + 24;
+  function lw(t) { var n = 0; String(t).split("").forEach(function (ch) { n += /[\u2E80-\uFFFF]/.test(ch) ? 13 : 8; }); return n; }
+  var sps = cards.map(function (p) { return Math.max(44, Math.max.apply(null, p.pins.map(function (q) { return lw(q[0]); })) + 12); });
+  var widths = cards.map(function (p, i) { return Math.max(150, p.pins.length * sps[i] + 30, lw(p.name) + 30); }), total = widths.reduce(function (a, b) { return a + b; }, 0) + (cards.length - 1) * 24;
+  L.W = Math.max(1000, total + 40);
+  var x = Math.max(20, (L.W - total) / 2), maxH = 0;
+  L.cards = cards.map(function (p, ci) {
+    var c = { p: p, x: x, y: y, w: widths[ci], sp: sps[ci], h: 92 + (p.remark ? 18 : 0) };
+    maxH = Math.max(maxH, c.h); x += widths[ci] + 24; return c;
   });
+  var ci = 0;
+  L.cards.forEach(function (c) {
+    c.p.pins.forEach(function (pp, j) {
+      var s = srcCard.filter(function (z) { return z.part === c.p && z.j === j; })[0];
+      L.pos[s.k] = [c.x + 15 + c.sp / 2 + j * c.sp, c.y]; L.lane[s.k] = laneTop + ci * 10; ci++;
+    });
+  });
+  L.H = y + maxH + 20; L.sideX = bx1 + 26; L.topY = B.oy - 18;
+  WG.L = L; return L;
 }
-function wPart() {
-  var B = wB(), n = WIRE.part.pins.length, bx = B.ox + B.w * B.S, px = bx + 60 + n * 22 + 60, h = n * 44 + 40, py = B.oy + B.h * B.S / 2 - h / 2;
-  return { x: px, y: py, h: h, pin: function (k) { return [px, py + 36 + k * 44]; } };
+function wTarget(id) {
+  var B = wB(), p = B.pins.filter(function (z) { return z.id === id; })[0];
+  if (p) { var xy = wPxy(B, p); return { x: xy[0], y: xy[1], top: p.y > 20, lab: p.lab, norm: wNorm(p.lab) }; }
+  var h = wLayout().holes.filter(function (z) { return z.id === id; })[0];
+  return h ? { x: h.x, y: h.y, top: false, lab: h.lab, norm: h.norm, hole: true } : null;
 }
-function wRoute(k, a, t, top) {
-  var B = wB(), bx = B.ox + B.w * B.S, lane = bx + 40 + k * 22, yr = top ? (B.oy - 24 - k * 14) : (B.oy + B.h * B.S + 24 + k * 14);
-  return "M" + a[0] + " " + a[1] + " L" + lane + " " + a[1] + " L" + lane + " " + yr + " L" + t[0] + " " + yr + " L" + t[0] + " " + t[1];
+function wRoute(k, t) {
+  var L = wLayout(), a = L.pos[k], ly = L.lane[k];
+  if (t.top) { var sx = L.sideX + k * 12, ty = L.topY - k * 10; return "M" + a[0] + " " + a[1] + " L" + a[0] + " " + ly + " L" + sx + " " + ly + " L" + sx + " " + ty + " L" + t.x + " " + ty + " L" + t.x + " " + t.y; }
+  return "M" + a[0] + " " + a[1] + " L" + a[0] + " " + ly + " L" + t.x + " " + ly + " L" + t.x + " " + t.y;
+}
+function wRestore(last) {
+  var L = wLayout(), B = wB(), used = {};
+  L.src.forEach(function (s) {
+    var lab = last[s.key]; if (!lab) return;
+    var cand = B.pins.filter(function (z) { return z.lab && wNorm(z.lab) === lab; }).map(function (z) { return z.id; }).concat(L.holes.filter(function (h) { return h.norm === lab; }).map(function (h) { return h.id; }));
+    var id = cand.filter(function (c) { return !used[c]; })[0];
+    if (id) { used[id] = 1; WG.w.push({ k: s.k, to: id }); }
+  });
 }
 function wireSVG() {
-  var B = wB(), P = WIRE.part, s = WIRE.board === "ESP" ? wDrawESP(B) : wDrawUNO(B), g = wPart(), st = {};
-  (WG.res || []).forEach(function (x) { st[x.pin] = x.ok ? "ok" : "bad"; });
-  s += '<rect x="' + (g.x - 6) + '" y="' + g.y + '" width="150" height="' + g.h + '" rx="12" fill="' + esc(P.color || "#334155") + '" stroke="rgba(255,255,255,.25)" stroke-width="2"/>';
-  s += '<rect x="' + (g.x - 14) + '" y="' + (g.y + 18) + '" width="16" height="' + (P.pins.length * 44) + '" rx="3" fill="#111"/>';
-  s += '<text x="' + (g.x + 75) + '" y="' + (g.y + g.h - 12) + '" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">' + esc(P.name) + "</text>";
+  var B = wB(), L = wLayout(), s = WIRE.board === "ESP" ? wDrawESP(B) : wDrawUNO(B), st = {};
+  (WG.res || []).forEach(function (x) { st[x.key || x.pin] = x.ok ? "ok" : "bad"; });
+  if (L.rail) {
+    var R = L.rail;
+    s += '<rect x="' + R.x + '" y="' + R.y + '" width="' + R.w + '" height="46" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>';
+    s += '<line x1="' + (R.x + 26) + '" y1="' + (R.y + 4) + '" x2="' + (R.x + R.w - 10) + '" y2="' + (R.y + 4) + '" stroke="#ef4444" stroke-width="2"/><line x1="' + (R.x + 26) + '" y1="' + (R.y + 42) + '" x2="' + (R.x + R.w - 10) + '" y2="' + (R.y + 42) + '" stroke="#3b82f6" stroke-width="2"/>';
+    s += '<text x="' + (R.x + 12) + '" y="' + (R.y + 17) + '" font-size="15" font-weight="900" fill="#ef4444">+</text><text x="' + (R.x + 12) + '" y="' + (R.y + 39) + '" font-size="15" font-weight="900" fill="#3b82f6">−</text>';
+    s += '<text x="' + (R.x + R.w / 2) + '" y="' + (R.y + 62) + '" text-anchor="middle" font-size="12" fill="#94a3b8">' + esc(cT("面包板电源轨：同一排的孔全部相通", "Breadboard power rail: holes in a row are connected")) + "</text>";
+  }
+  L.cards.forEach(function (c) {
+    var p = c.p;
+    s += '<rect x="' + c.x + '" y="' + (c.y - 6) + '" width="' + c.w + '" height="' + c.h + '" rx="12" fill="' + esc(p.color || "#334155") + '" stroke="rgba(255,255,255,.25)" stroke-width="2"/>';
+    s += '<rect x="' + (c.x + 14) + '" y="' + (c.y - 12) + '" width="' + (p.pins.length * c.sp + 2) + '" height="14" rx="3" fill="#111"/>';
+    s += '<text x="' + (c.x + c.w / 2) + '" y="' + (c.y + 58) + '" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">' + esc(p.name) + "</text>";
+    if (p.remark) s += '<text x="' + (c.x + c.w / 2) + '" y="' + (c.y + 76) + '" text-anchor="middle" font-size="11" fill="rgba(255,255,255,.8)">' + esc(p.remark) + "</text>";
+  });
   WG.w.forEach(function (w) {
-    var p = B.pins.filter(function (z) { return z.id === w.to; })[0], t = wPxy(B, p), a = g.pin(w.k), d = wRoute(w.k, a, t, p.y > 20), c = WC[P.pins[w.k][1]] || "#facc15", k = st[P.pins[w.k][0]];
+    var t = wTarget(w.to), sr = L.src[w.k], c = WC[sr.type] || "#facc15", d = wRoute(w.k, t), k = st[sr.key];
     if (k) s += '<path d="' + d + '" fill="none" stroke="' + (k === "ok" ? "#34d399" : "#f87171") + '" stroke-width="12" stroke-linejoin="round" opacity=".45"/>';
     s += '<path d="' + d + '" fill="none" stroke="#000" stroke-width="8" stroke-linejoin="round" opacity=".6"/><path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="5" stroke-linejoin="round"/>';
-    s += '<rect x="' + (t[0] - 6) + '" y="' + (t[1] + (p.y > 20 ? -26 : 6)) + '" width="12" height="20" rx="2" fill="#111" stroke="' + c + '" stroke-width="2"/>';
+    s += '<rect x="' + (t.x - 6) + '" y="' + (t.y + (t.top ? -26 : 6)) + '" width="12" height="20" rx="2" fill="#111" stroke="' + c + '" stroke-width="2"/>';
   });
+  var glow = WG.sel !== null && !WIRE.done;
   B.pins.forEach(function (p) {
     var c = wPxy(B, p), used = WG.w.some(function (w) { return w.to === p.id; }), top = p.y > 20;
     if (!p.lab) { s += '<rect x="' + (c[0] - 4) + '" y="' + (c[1] - 4) + '" width="8" height="8" fill="#333"/>'; return; }
     s += '<rect x="' + (c[0] - 4) + '" y="' + (c[1] - 4) + '" width="8" height="8" fill="' + (used ? "#fbbf24" : "#555") + '"/>';
     var ly = WIRE.board === "UNO" ? (top ? c[1] + 16 : c[1] - 16) : (top ? c[1] + 18 : c[1] - 18);
     s += '<text x="' + c[0] + '" y="' + ly + '" font-size="11" fill="#fff" font-weight="700" text-anchor="' + (top ? "end" : "start") + '" transform="rotate(-90 ' + c[0] + " " + ly + ')" dominant-baseline="middle">' + esc(p.lab) + "</text>";
-    if (WG.sel !== null && !WIRE.done) s += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="8" fill="none" stroke="#22d3ee" stroke-width="2" opacity=".8"><animate attributeName="r" values="6;10;6" dur="1.2s" repeatCount="indefinite"/></circle>';
+    if (glow) s += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="8" fill="none" stroke="#22d3ee" stroke-width="2" opacity=".8"><animate attributeName="r" values="6;10;6" dur="1.2s" repeatCount="indefinite"/></circle>';
     s += '<circle class="hit" data-lab="' + esc(p.lab) + '" cx="' + c[0] + '" cy="' + c[1] + '" r="10" fill="transparent" onclick="wPickB(\'' + p.id + '\')"/>';
   });
-  P.pins.forEach(function (pp, k) {
-    var a = g.pin(k), sel = WG.sel === k;
-    s += '<g class="pp" onclick="wPickP(' + k + ')"><rect x="' + (a[0] - 10) + '" y="' + (a[1] - 10) + '" width="20" height="20" rx="4" fill="' + (sel ? "#fff" : "#222") + '" stroke="' + (WC[pp[1]] || "#facc15") + '" stroke-width="3"/><rect x="' + (a[0] - 3) + '" y="' + (a[1] - 3) + '" width="6" height="6" fill="#d4d4d8"/><text x="' + (a[0] + 18) + '" y="' + (a[1] + 5) + '" font-size="15" font-weight="800" fill="#fff">' + esc(pp[0]) + "</text></g>";
+  L.holes.forEach(function (h) {
+    var used = WG.w.some(function (w) { return w.to === h.id; });
+    s += '<rect x="' + (h.x - 4) + '" y="' + (h.y - 4) + '" width="8" height="8" fill="' + (used ? "#fbbf24" : "#64748b") + '"/>';
+    if (glow) s += '<circle cx="' + h.x + '" cy="' + h.y + '" r="7" fill="none" stroke="#22d3ee" stroke-width="2" opacity=".6"/>';
+    s += '<circle class="hit" data-lab="' + esc(cT(h.lab === "+" ? "电源轨 +" : "电源轨 −", h.lab === "+" ? "Rail +" : "Rail −")) + '" cx="' + h.x + '" cy="' + h.y + '" r="9" fill="transparent" onclick="wPickB(\'' + h.id + '\')"/>';
+  });
+  L.src.forEach(function (sr) {
+    var a = L.pos[sr.k], sel = WG.sel === sr.k, col = WC[sr.type] || "#facc15";
+    s += '<g class="pp" onclick="wPickP(' + sr.k + ')"><rect x="' + (a[0] - 10) + '" y="' + (a[1] - 10) + '" width="20" height="20" rx="4" fill="' + (sel ? "#fff" : "#222") + '" stroke="' + col + '" stroke-width="3"/><rect x="' + (a[0] - 3) + '" y="' + (a[1] - 3) + '" width="6" height="6" fill="#d4d4d8"/>';
+    if (sr.part.rail) s += '<text x="' + (a[0] - 16) + '" y="' + (a[1] + 5) + '" text-anchor="end" font-size="12" font-weight="800" fill="#cbd5e1">' + esc(sr.name) + "</text></g>";
+    else s += '<text x="' + a[0] + '" y="' + (a[1] + 30) + '" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">' + esc(sr.name) + "</text></g>";
   });
   return s;
 }
@@ -256,18 +326,23 @@ function wireDraw() {
   var v = $("wireView"); if (!v) return;
   var back = '<button class="btn ghost sm" onclick="go(\'#/s/chal\')">← ' + cT("挑战", "Challenges") + "</button>";
   if (!WIRE || !WIRE.ok) { v.innerHTML = back + '<div class="bad" style="margin-top:12px">' + esc((WIRE && WIRE.error) || "?") + "</div>"; return; }
-  var h = back + '<div class="muted" style="margin-top:10px">🔌 ' + cT("接线挑战", "Wiring challenge") + " · " + WIRE.week + '</div><h1 style="margin:2px 0">' + esc(WIRE.title) + '</h1><div class="muted" style="font-size:15px">' + esc(WIRE.story) + "</div>";
+  var L = wLayout();
+  var h = back + '<div class="muted" style="margin-top:10px">🔌 ' + cT("接线挑战", "Wiring challenge") + " · " + WIRE.week + '</div><h1 style="margin:2px 0">' + esc(WIRE.title) + '</h1>';
+  var sp = String(WIRE.story || "").split("📋");
+  h += '<div class="muted" style="font-size:15px">' + esc(sp[0].trim()) + "</div>";
+  if (sp[1]) h += '<div class="msg hint" style="margin-top:8px;background:var(--panel2);border:1px solid var(--line)"><b>📋 ' + cT("任务单", "Task") + '</b><ul class="res" style="margin-top:4px">' + sp[1].replace(/。$/, "").split("；").map(function (t) { return "<li>" + esc(t.trim()) + "</li>"; }).join("") + "</ul></div>";
   h += '<div class="legend"><span><i style="background:#ef4444"></i>VCC</span><span><i style="background:#1f2937;outline:1px solid #64748b"></i>GND</span><span><i style="background:#facc15"></i>' + cT("讯号", "Signal") + '</span><span><i style="background:#22c55e"></i>SDA</span><span><i style="background:#3b82f6"></i>SCL</span></div>';
-  h += '<div class="bwrap"><svg class="board" viewBox="0 0 1000 660">' + wireSVG() + "</svg></div>" + '<div class="muted" style="font-size:12px;margin-top:4px">' + cT("手机可以左右滑动看整块板子", "On phones, swipe sideways to see the whole board") + "</div>";
-  if (!WIRE.done) h += '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn" onclick="wCheck()" ' + (WG.busy ? "disabled" : "") + ">✔ " + cT("检查接线", "Check") + '</button><button class="btn ghost" onclick="wUndo()">↶ ' + cT("拿掉最后一条", "Undo") + '</button><button class="btn ghost" onclick="wReset()">' + cT("重来", "Reset") + '</button><span class="sp"></span><span class="muted">' + (WG.sel === null ? cT("① 点零件的脚（右边）", "① Tap a part pin (right)") : cT("② 点板子上要接的脚", "② Tap a board pin")) + "</span></div>";
+  h += '<div class="bwrap"><svg class="board" viewBox="0 0 ' + Math.round(L.W) + " " + Math.round(L.H) + '">' + wireSVG() + "</svg></div>" + '<div class="muted" style="font-size:12px;margin-top:4px">' + cT("手机可以左右滑动看整块板子", "On phones, swipe sideways to see the whole board") + "</div>";
+  if (!WIRE.done) h += '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn" onclick="wCheck()" ' + (WG.busy ? "disabled" : "") + ">✔ " + cT("检查接线", "Check") + '</button><button class="btn ghost" onclick="wUndo()">↶ ' + cT("拿掉最后一条", "Undo") + '</button><button class="btn ghost" onclick="wReset()">' + cT("重来", "Reset") + '</button><span class="sp"></span><span class="muted">' + (WG.sel === null ? cT("① 点零件的脚（下面）", "① Tap a part pin (below)") : cT("② 点板子或电源轨上要接的地方", "② Tap a board pin or rail hole")) + "</span></div>";
   if (WG.res) {
     var all = WG.res.every(function (x) { return x.ok; });
-    h += '<div class="msg ' + (all ? "ok" : "bad") + '"><ul class="res">' + WG.res.map(function (x) { return '<li class="' + (x.ok ? "ok" : "bad") + '">' + (x.ok ? "✅ " : "❌ ") + esc(x.pin) + " → " + esc(x.to) + "：" + esc(x.msg) + "</li>"; }).join("") + "</ul></div>";
+    h += '<div class="msg ' + (all ? "ok" : "bad") + '"><ul class="res">' + WG.res.map(function (x) { return '<li class="' + (x.ok ? "ok" : "bad") + '">' + (x.ok ? "✅ " : "❌ ") + esc(x.pin) + " → " + esc(wShow(x.to)) + "：" + esc(x.msg) + "</li>"; }).join("") + "</ul></div>";
   }
   if (WIRE.done) h += '<div class="win">🎉 ' + cT("接对了", "All correct") + "<b>" + (WIRE.bones ? "+" + WIRE.bones + " ⚡" + (WIRE.xp ? "　+" + WIRE.xp + " " + cT("经验", "XP") : "") : cT("（已经领过奖励）", "(reward already claimed)")) + '</b><div style="margin-top:10px"><button class="btn" onclick="go(\'#/s/chal\')">' + cT("回挑战页", "Back to challenges") + "</button></div></div>";
   v.innerHTML = h;
   wBindTip();
 }
+function wShow(n) { return n === "RAIL+" ? cT("电源轨 +", "Rail +") : n === "RAIL-" ? cT("电源轨 −", "Rail −") : (/^\d+$/.test(n) ? "D" + n : n); }
 function wPickP(k) { if (WIRE.done) return; WG.sel = (WG.sel === k ? null : k); wireDraw(); }
 function wPickB(id) {
   if (WIRE.done || WG.sel === null) return;
@@ -276,14 +351,14 @@ function wPickB(id) {
 function wUndo() { if (WIRE.done) return; WG.w.pop(); WG.res = null; wireDraw(); }
 function wReset() { if (WIRE.done) return; WG.w = []; WG.sel = null; WG.res = null; wireDraw(); }
 async function wCheck() {
-  var P = WIRE.part, B = wB();
-  if (WG.w.length < P.pins.length) { toast(cT("还有 " + (P.pins.length - WG.w.length) + " 支脚没接", (P.pins.length - WG.w.length) + " pins not connected"), true); return; }
-  var m = {}; WG.w.forEach(function (w) { m[P.pins[w.k][0]] = wNorm(B.pins.filter(function (z) { return z.id === w.to; })[0].lab); });
+  var L = wLayout(), need = L.src.length;
+  if (WG.w.length < need) { toast(cT("还有 " + (need - WG.w.length) + " 支脚没接", (need - WG.w.length) + " pins not connected"), true); return; }
+  var m = {}; WG.w.forEach(function (w) { m[L.src[w.k].key] = wTarget(w.to).norm; });
   WG.busy = true; wireDraw();
   var r = await sb.rpc("wire_check", { p_week: WIRE.week, p_wires: m });
   WG.busy = false;
   if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); wireDraw(); return; }
-  WIRE = Object.assign(WIRE, r.data); WG.res = r.data.result || null; wireDraw();
+  var keepL = WG.L; WIRE = Object.assign(WIRE, r.data); WG.L = keepL; WG.res = r.data.result || null; wireDraw();
   if (r.data.paid) try { sentFx("+" + r.data.paid.bones + " ⚡" + (r.data.paid.xp ? cT("　+1 经验", "　+1 XP") : ""), cT("接对了！", "All correct!"), "🔌"); } catch (e) {}
 }
 function wBindTip() {
