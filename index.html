@@ -972,6 +972,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 <script src="chal.js"></script>
 <script src="social.js"></script>
 <script src="parts.js"></script>
+<script src="inv.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -1347,20 +1348,21 @@ function navActive() {
   if (p === "files") return "code";
   if (["games", "stars", "play", "quiz", "chal", "pets", "friends"].indexOf(p) >= 0) return "quiz";
   if (p === "precheck" || p === "tests") return "settings";
+  if (p === "inv") return "takehome";
   return p;
 }
 function navDots() {
   if (!T) return {};
   var live = {}; T.classes.forEach(function (c) { if (inClassToday(c)) live[c.id + "|" + c.week + "|" + c.date] = 1; });
   var todo = (T.subs || []).some(function (s) { return !s.checked && live[s.class_id + "|" + s.week + "|" + s.date]; });
-  return { classes: T.classes.some(needWeek) || waitingHelp().length > 0, code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }) };
+  return { classes: T.classes.some(needWeek) || waitingHelp().length > 0, code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) };
 }
 // 每一组页面顶部的小 tab：Code（交的 Code / 发文件）、互动（问答 / 星星榜 / 小游戏）、设定（设定 / 开班前检查）
 function moreSeg(active) {
-  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]]];
+  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["inv", "🧰 零件库存"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
-  var dot = { games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })) };
+  var dot = { games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0) };
   return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
@@ -2891,7 +2893,7 @@ function thRecords(c, sid, year, sem) {
 function pageTakehome() {
   var app = $("app"), c = thClass();
   var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费。平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>今年之前所有周</b>的作品里挑。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：今年最早挑的 3 件免费，之后的自费。");
-  var h = '<div class="row" style="margin-top:6px"><h1>📦 作品带回家</h1>' + ip.btn + "</div>" + ip.box;
+  var h = moreSeg("takehome") + '<div class="row" style="margin-top:6px"><h1>📦 作品带回家</h1>' + ip.btn + "</div>" + ip.box;
   var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
   h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
   if (!c) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班。先去「🏫 上课」开班。</div></div>'; return; }
@@ -3727,7 +3729,7 @@ async function pagePrecheck() {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests", inv: "pageInv" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页
