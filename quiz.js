@@ -960,6 +960,7 @@ async function dailySubmit() {
   DBUSY = false;
   if (r.error) { dailyDraw(true); $("dmsg").innerHTML = '<div class="bad">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
   DD = r.data; DANS = {}; window.scrollTo(0, 0); dailyDraw();
+  if (typeof partsCheck === "function") setTimeout(partsCheck, 2200);   // 全对有掉零件碎片 → 播扭蛋
   if (DD.done && DD.score === DD.total) try { sentFx(dT("+" + DD.bones + " ⚡，宠物长大一点", "+" + DD.bones + " ⚡ and your pet grew"), dT("全对！", "All right!"), "🎉"); } catch (e) {}
 }
 async function refreshDailyBanner(onPet) {

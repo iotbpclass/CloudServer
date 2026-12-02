@@ -685,7 +685,7 @@ function teacherPlay() { return playPage(); }
    老师：⭐ 星星榜（排行榜、📽 投影、🐾 宠物墙、⚡ 奖励、🎊 节日商店、📒 奖励记录）
    ===================================================================== */
 var SD = null, SPICK = null, SSEL = null, SRG = "", SLAST = "", _starsTimer = null;
-var RW = { pick: {}, amt: 20, reason: "", cls: "", item: "" }, RW_OPEN = false;
+var RW = { pick: {}, amt: 20, reason: "", cls: "", item: "", parts: 0 }, RW_OPEN = false;
 var RW_AMTS = [0, 10, 20, 30, 50, 100], RW_WHY = ["今天很乖", "很专心", "帮同学", "最快完成", "有进步"];
 async function starsFetch() {
   var res = await Promise.all([
@@ -758,6 +758,7 @@ function starsShell() {
     + '<div id="rwNames" style="display:flex;gap:6px;flex-wrap:wrap"></div>'
     + '<div class="rwline"><b>多少：</b><span id="rwAmt"></span><input id="rwCustom" type="number" min="1" max="500" placeholder="自己打" style="width:90px" oninput="RW.amt=parseInt(this.value,10)||0;rwPaint()"></div>'
     + '<div class="rwline"><b>🏅 专属装扮：</b><span id="rwItem"></span></div>'
+    + '<div class="rwline"><b>🧩 零件碎片：</b><span id="rwParts"></span>' + tipI("每人随机送几片（只会掉他已经学过的零件），学生下次打开互动会开扭蛋。") + '</div>'
     + '<div class="rwline"><b>为什么：</b><span id="rwWhy"></span><input id="rwReason" maxlength="40" placeholder="可以不写（学生的宠物日记会看到）" style="flex:1;min-width:200px" oninput="RW.reason=this.value"></div>'
     + '<button class="btn" id="rwGo" style="margin-top:12px" onclick="rwSend()">⚡ 发出去</button><div id="rwMsg" class="muted" style="margin-top:8px"></div></div>'
     + '<div id="petWall" class="petwall" style="display:none"><div class="row"><h2 id="pwTitle" style="margin:0"></h2><span class="sp"></span><button class="btn ghost" onclick="petWall(false)">✕ 关掉</button></div><div id="pwGrid" class="pwgrid"></div></div>'
@@ -809,10 +810,11 @@ function rwPaint() {
   $("rwAmt").innerHTML = RW_AMTS.map(function (n) { var on = RW.amt === n; return '<span class="spill' + (on ? " on" : "") + '" onclick="RW.amt=' + n + ";$('rwCustom').value='';rwPaint()\">" + (n || "不给") + "</span>"; }).join("");
   var earn = (IOTPET.ITEMS || []).filter(function (it) { return it.earn === "teacher"; });
   $("rwItem").innerHTML = '<span class="spill' + (RW.item ? "" : " on") + '" onclick="RW.item=\'\';rwPaint()">不颁发</span>' + earn.map(function (it) { var on = RW.item === it.id; return '<span class="spill' + (on ? " on" : "") + '" title="' + esc(it.tip || "") + '" onclick="RW.item=' + jsq(it.id) + ';rwPaint()">' + it.ic + " " + esc(it.nm) + "</span>"; }).join("");
+  if ($("rwParts")) $("rwParts").innerHTML = [0, 1, 2, 3].map(function (n) { var on = RW.parts === n; return '<span class="spill' + (on ? " on" : "") + '" onclick="RW.parts=' + n + ';rwPaint()">' + (n ? n + " 片" : "不送") + "</span>"; }).join("");
   $("rwWhy").innerHTML = RW_WHY.map(function (w) { var on = RW.reason === w; return '<span class="spill' + (on ? " on" : "") + '" onclick="rwReason(' + jsq(w) + ')">' + esc(w) + "</span>"; }).join("");
   var n = Object.keys(RW.pick).filter(function (k) { return RW.pick[k]; }).length;
   var itn = RW.item ? ((IOTPET.ITEMS.filter(function (x) { return x.id === RW.item; })[0] || {}).nm || "") : "";
-  $("rwGo").textContent = "⚡ 发出去" + (n ? "：" + n + " 位 × " + (RW.amt ? RW.amt + " 点" : "") + (RW.amt && itn ? " ＋ " : "") + (itn ? "「" + itn + "」" : "") : "");
+  $("rwGo").textContent = "⚡ 发出去" + (n ? "：" + n + " 位 × " + (RW.amt ? RW.amt + " 点" : "") + (RW.amt && itn ? " ＋ " : "") + (itn ? "「" + itn + "」" : "") + (RW.parts ? ((RW.amt || itn) ? " ＋ " : "") + "🧩" + RW.parts + " 片" : "") : "");
 }
 function rwReason(w) { RW.reason = (RW.reason === w ? "" : w); $("rwReason").value = RW.reason; rwPaint(); }
 function rwToggle(id) { RW.pick[id] = !RW.pick[id]; rwDraw(); }
@@ -820,14 +822,22 @@ function rwAll(on) { RW.pick = {}; if (on) rwStudents().forEach(function (s) { R
 async function rwSend() {
   var ids = Object.keys(RW.pick).filter(function (k) { return RW.pick[k]; });
   if (!ids.length) { alertBox("先点要奖励的学生。"); return; }
-  if (!(RW.amt >= 0 && RW.amt <= 500) || (!RW.amt && !RW.item)) { alertBox("能量要 1 到 500 点，或者选一个专属装扮。"); return; }
+  if (!(RW.amt >= 0 && RW.amt <= 500) || (!RW.amt && !RW.item && !RW.parts)) { alertBox("能量要 1 到 500 点，或者选一个专属装扮 / 零件碎片。"); return; }
   var names = rwStudents().filter(function (s) { return RW.pick[s.id]; }).map(function (s) { return s.name; });
   var itn = RW.item ? (IOTPET.ITEMS.filter(function (x) { return x.id === RW.item; })[0] || {}).nm : "";
-  if (!await ask({ title: "奖励 " + ids.length + " 位？", text: (RW.amt ? "每人 " + RW.amt + " 点 ⚡" : "") + (RW.amt && itn ? " ＋ " : "") + (itn ? "专属装扮「" + itn + "」" : "") + (RW.reason ? "\n原因：" + RW.reason : "") + "\n\n" + names.join("、"), yes: "⚡ 发出去" })) return;
-  var r = await sb.rpc("pet_reward", { p_class: SPICK, p_students: ids, p_bones: RW.amt, p_item: RW.item || null, p_reason: RW.reason });
-  var j = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
-  if (!j.ok) { alertBox(j.error || "不成功"); return; }
-  var msg = "✅ 发好了：" + (j.given.length + j.pending.length) + " 位" + (j.bones ? " +" + j.bones + " ⚡" : "") + (itn ? " ＋「" + itn + "」" : "");
+  if (!await ask({ title: "奖励 " + ids.length + " 位？", text: (RW.amt ? "每人 " + RW.amt + " 点 ⚡" : "") + (RW.amt && itn ? " ＋ " : "") + (itn ? "专属装扮「" + itn + "」" : "") + (RW.parts ? "\n🧩 零件碎片每人 " + RW.parts + " 片（随机）" : "") + (RW.reason ? "\n原因：" + RW.reason : "") + "\n\n" + names.join("、"), yes: "⚡ 发出去" })) return;
+  var j = { ok: true, given: [], pending: [], bones: 0 };
+  if (RW.amt || RW.item) {
+    var r = await sb.rpc("pet_reward", { p_class: SPICK, p_students: ids, p_bones: RW.amt, p_item: RW.item || null, p_reason: RW.reason });
+    j = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
+    if (!j.ok) { alertBox(j.error || "不成功"); return; }
+  }
+  if (RW.parts) {
+    var rp = await sb.rpc("part_reward", { p_class: SPICK, p_students: ids, p_n: RW.parts });
+    if (rp.error || !rp.data.ok) { alertBox(rp.error ? friendlyDbError(rp.error) : rp.data.error); return; }
+    if (!RW.amt && !RW.item) j.given = names;
+  }
+  var msg = "✅ 发好了：" + (j.given.length + j.pending.length) + " 位" + (j.bones ? " +" + j.bones + " ⚡" : "") + (itn ? " ＋「" + itn + "」" : "") + (RW.parts ? " ＋ 🧩" + RW.parts + " 片" : "");
   if (j.pending.length) msg += "；" + j.pending.join("、") + " 还没领养，先帮他存着，领养时一起给";
   RW.pick = {}; SLAST = ""; await starsLoad(true);
   $("rwMsg").textContent = msg;

@@ -149,6 +149,7 @@ async function detFix(k) {
   if (!DET || DET.done || DETUI.busy) return;
   var o = DET.opts[k]; DETUI.busy = true; detDraw();
   var r = await sb.rpc("det_fix", { p_week: DET.week, p_answer: o });
+  if (typeof partsCheck === "function") setTimeout(partsCheck, 2200);   // 过关有掉零件碎片 → 播扭蛋
   DETUI.busy = false;
   if (r.error) { toast(friendlyDbError(r.error), true); detDraw(); return; }
   DET = r.data; DETUI.pick = r.data.right ? null : o; detDraw();
@@ -361,6 +362,7 @@ async function wCheck() {
   var m = {}; WG.w.forEach(function (w) { m[L.src[w.k].key] = wTarget(w.to).norm; });
   WG.busy = true; wireDraw();
   var r = await sb.rpc("wire_check", { p_week: WIRE.week, p_wires: m });
+  if (typeof partsCheck === "function") setTimeout(partsCheck, 2200);   // 过关有掉零件碎片 → 播扭蛋
   WG.busy = false;
   if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); wireDraw(); return; }
   var keepL = WG.L; WIRE = Object.assign(WIRE, r.data); WG.L = keepL; WG.res = r.data.result || null; wireDraw();

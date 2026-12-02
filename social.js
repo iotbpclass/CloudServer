@@ -127,9 +127,9 @@ window.SOC_RM = {
    ===================================================================== */
 function socialSeg(active) {
   if (!ME || ME.role !== "student") return "";
-  var it = [["pet", "🐾 " + sT("宠物", "Pet")], ["badges", "🏅 " + sT("徽章", "Badges")], ["pals", "🤝 " + sT("好友", "Friends")]];
+  var it = [["pet", "🐾 " + sT("宠物", "Pet")], ["badges", "🏅 " + sT("徽章", "Badges")], ["parts", "🧩 " + sT("图鉴", "Parts")], ["pals", "🤝 " + sT("好友", "Friends")]];
   return '<div class="seg socseg">' + it.map(function (x) {
-    return '<button class="' + (x[0] === active ? "on" : "") + '" onclick="go(\'#/s/' + x[0] + '\')">' + x[1] + (x[0] === "pals" ? '<span class="sdot" id="socDot" style="display:none"></span>' : "") + "</button>";
+    return '<button class="' + (x[0] === active ? "on" : "") + '" onclick="go(\'#/s/' + x[0] + '\')">' + x[1] + (x[0] === "pals" ? '<span class="sdot" id="socDot" style="display:none"></span>' : x[0] === "parts" ? '<span class="sdot" id="partDot" style="display:none"></span>' : "") + "</button>";
   }).join("") + "</div>";
 }
 function socSetDot(n) { var d = document.getElementById("socDot"); if (!d) return; d.textContent = n > 9 ? "9+" : String(n); d.style.display = n > 0 ? "" : "none"; }
@@ -168,6 +168,7 @@ function socAfterPetLoad() {
     clearTimeout(PSAYT); PSAYT = setTimeout(function () { PSAY = null; petDraw(); }, 2200);
   }
   if (PD.new_badges && PD.new_badges.length) socCelebrate(PD.new_badges);
+  else if (typeof partsCheck === "function") setTimeout(partsCheck, 900);   // 有新碎片 → 扭蛋
   socDanceTimer();
 }
 var SOC_DANCE = null;
@@ -239,6 +240,7 @@ async function bdgSave() {
    ===================================================================== */
 var SF = null;
 async function stuPals() {
+  if (typeof partsDefs === "function") partsDefs();
   $("app").innerHTML = socialSeg("pals") + '<div id="palView"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   if (typeof loadPetItems === "function") await loadPetItems();
   await palLoad(true);
@@ -252,6 +254,7 @@ async function palLoad(markSeen) {
 }
 function evText(e, titles) {
   var who = "<b>" + esc(e.who || "?") + "</b>", it = e.item && typeof itemOf === "function" ? itemOf(e.item) : null, itn = it ? esc(it.ic + " " + it.nm) : "";
+  if (e.item && e.item.indexOf("p:") === 0) { var pd = typeof PARTS !== "undefined" && PARTS.by[e.item.slice(2)]; itn = "🧩 " + esc(pd ? pd.ic + " " + sT(pd.nm, pd.en) : e.item.slice(2)) + sT(" 碎片", " piece"); }
   var tt = e.item ? "「" + esc(frTitle(titles, e.item)) + "」" : "";
   switch (e.kind) {
     case "friend": return "🤝 " + (e.mine ? sT("你和 ", "You and ") + who + sT(" 成为好友了", " are now friends") : who + sT(" 和你成为好友了！", " is now your friend!"));
@@ -355,17 +358,17 @@ function palSaySheet(fid) {
 function socPrice(it) { var s = SF && SF.sale; return (s && s.pct > 0 && (it.slot !== "food" || s.food)) ? Math.round(it.price * (100 - s.pct) / 100) : it.price; }
 function palGiftSheet(fid) {
   var f = palFriend(fid); if (!f) return;
-  if (!f.pet) { toast(sT("对方还没领养宠物", "They haven't adopted a pet yet"), true); return; }
-  if (!SF.my_pet) { toast(sT("你要先领养宠物", "Adopt a pet first"), true); return; }
   if (!f.gift_ok) { toast(sT("今天已经送过他了，明天再送", "Already gave a gift today"), true); return; }
   if (!SF.gifts_left) { toast(sT("今天已经送了 3 次礼，明天再送", "3 gifts sent today — try tomorrow"), true); return; }
-  var fam = IOTPET.isBot(f.pet) ? "bot" : "pet", owned = f.owned || [], seasons = SF.seasons || [], bones = SF.my_pet.bones;
-  var list = IOTPET.ITEMS.filter(function (it) {
+  var petOk = !!(f.pet && SF.my_pet);
+  var fam = f.pet && IOTPET.isBot(f.pet) ? "bot" : "pet", owned = f.owned || [], seasons = SF.seasons || [], bones = SF.my_pet ? SF.my_pet.bones : 0;
+  var list = !petOk ? [] : IOTPET.ITEMS.filter(function (it) {
     return it.slot !== "food" && !it.earn && !(it.stage != null && !it.price) && (!it.fam || it.fam === fam) && (!it.season || seasons.indexOf(it.season) >= 0)
       && (!it.stage || f.pet.stage >= it.stage) && owned.indexOf(it.id) < 0;
   });
-  var h = "<h2>🎁 " + sT("送礼给 ", "Gift for ") + esc(f.name) + '</h2><div class="muted">' + sT("你有", "You have") + " <b>⚡ " + bones + "</b> · " + sT("今天还可以送 ", "Gifts left today: ") + SF.gifts_left + sT(" 次", "") + " · " + sT("只列出 ", "Only things ") + esc(f.pet.name) + sT(" 还没有的", " doesn't have yet") + "</div>";
-  if (!list.length) h += '<div class="empty">' + sT("他什么都有了 😮", "They already have everything 😮") + "</div>";
+  var h = "<h2>🎁 " + sT("送礼给 ", "Gift for ") + esc(f.name) + '</h2><div class="muted">' + sT("你有", "You have") + " <b>⚡ " + bones + "</b> · " + sT("今天还可以送 ", "Gifts left today: ") + SF.gifts_left + sT(" 次", "") + (petOk ? " · " + sT("只列出 ", "Only things ") + esc(f.pet.name) + sT(" 还没有的", " doesn't have yet") : "") + '</div><div id="giftParts"></div>';
+  if (!petOk) h += '<div class="muted" style="margin-top:8px">' + (f.pet ? sT("你要先领养宠物，才能送装扮 / 家具", "Adopt a pet first to gift items") : sT("对方还没领养宠物，只能送碎片", "They have no pet yet — pieces only")) + "</div>";
+  else if (!list.length) h += '<div class="empty">' + sT("他什么都有了 😮", "They already have everything 😮") + "</div>";
   var slots = typeof PSLOT !== "undefined" ? PSLOT : {};
   Object.keys(slots).forEach(function (sl) {
     var L = list.filter(function (it) { return it.slot === sl; }); if (!L.length) return;
@@ -375,6 +378,11 @@ function palGiftSheet(fid) {
     }).join("") + "</div>";
   });
   var b = openSheet(h);
+  if (typeof partGiftHTML === "function") partGiftHTML(fid).then(function (ph) {
+    var box = b.querySelector("#giftParts"); if (!box || !ph) return;
+    box.innerHTML = ph;
+    box.querySelectorAll("[data-part]").forEach(function (btn) { btn.onclick = function () { partGiftSend(fid, btn.getAttribute("data-part"), f, b); }; });
+  });
   b.querySelectorAll("[data-id]").forEach(function (btn) {
     btn.onclick = async function () {
       var it = itemOf(btn.getAttribute("data-id")), pr = socPrice(it);
@@ -469,8 +477,9 @@ function visitDraw() {
   h += ids.length ? '<div class="bdg-grid">' + defs.filter(function (d) { return have[d.id]; }).map(function (d) {
     return '<div class="bdg on t' + d.t + '"><span class="tier">' + esc(sT(TIER_NM[d.t][0], TIER_NM[d.t][1])) + '</span><span class="ic">' + d.ic + "</span><b>" + esc(sT(d.nm, d.en)) + "</b><small>" + esc(sT(d.d, d.den)) + "</small></div>";
   }).join("") + "</div>" : '<div class="muted" style="margin-top:6px">' + sT("还没有徽章", "No badges yet") + "</div>";
-  h += "</div>";
+  h += '</div><div id="visitParts"></div>';
   v.innerHTML = h;
+  if (typeof partVisitHTML === "function") partVisitHTML(SV.fid).then(function (ph) { var bx = $("visitParts"); if (bx) bx.innerHTML = ph; });
 }
 
 /* =====================================================================
@@ -490,6 +499,7 @@ async function pageFriends() {
     + '<div class="seg" style="margin:4px 0 8px">' + FA_LEVELS.map(function (l) { return '<button class="' + (FA.lv === l ? "on" : "") + '" onclick="FA.lv=\'' + l + '\';pageFriends()">' + l + "</button>"; }).join("") + "</div>"
     + '<div id="faMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   $("app").innerHTML = h;
+  if (typeof partsDefs === "function") await partsDefs();
   var r = await sb.rpc("friends_admin", { p_level: FA.lv });
   if (r.error) { $("faMain").innerHTML = '<div class="card"><div class="err">' + esc(/friends_admin/.test(r.error.message || "") ? "还没跑 setup3k.sql。" : friendlyDbError(r.error)) + "</div></div>"; return; }
   FA.d = r.data; faDraw();
@@ -508,7 +518,7 @@ function faDraw() {
           + '<td style="text-align:center">' + (p.status === "ok" ? '<span class="pill ok">好友</span>' : '<span class="pill warn">等同意</span>') + '</td><td style="text-align:right"><button class="btn ghost sm" onclick="faRemove(' + i + ')">拆掉</button></td></tr>';
       }).join("") + "</table></div>" : '<div class="empty">这个 Level 还没有人加好友</div>') + "</div>";
   } else if (FA.tab === "log") {
-    var nm = function (id) { var it = typeof itemOf === "function" ? itemOf(id) : null; return it ? it.ic + " " + it.nm : (id || ""); };
+    var nm = function (id) { if (id && id.indexOf("p:") === 0) { var pd = typeof PARTS !== "undefined" && PARTS.by[id.slice(2)]; return "🧩 " + (pd ? pd.ic + " " + pd.nm : id.slice(2)) + " 碎片"; } var it = typeof itemOf === "function" ? itemOf(id) : null; return it ? it.ic + " " + it.nm : (id || ""); };
     h += '<div class="card">' + (d.events.length ? '<div class="evlist">' + d.events.map(function (e) {
       var t = e.kind === "gift" ? "🎁 送 " + esc(nm(e.item)) + '（' + e.n + " ⚡）" : e.kind === "feed" ? "🍖 帮喂 " + esc(nm(e.item)) + '（' + e.n + " ⚡）" : e.kind === "title" ? "🏷️ 同意变成「" + esc(frTitleZh(d.titles, e.item)) + "」" : e.kind === "title_drop" ? "🏷️ 解除「" + esc(frTitleZh(d.titles, e.item)) + "」" : "🤝 同意成为好友";
       return '<div class="ev"><span><b>' + esc(e.from || "?") + "</b> → <b>" + esc(e.to || "?") + "</b>　" + t + "</span><small>" + esc(socAgo(e.at)) + "</small></div>";
@@ -549,6 +559,13 @@ async function faTest(a) {
   var o = $("faRes"); if (o) o.innerHTML = (r.data.bond != null ? "❤️ 亲密度 " + r.data.bond + "（Lv" + r.data.lv + "）" : "🤝 友情值 " + r.data.pts + "（Lv" + r.data.lv + "）") + "　→ 用那个学生登入看看（徽章在他下次打开宠物页 / 徽章页时颁发）";
 }
 
+async function pzTest(a) {
+  var sid = $("pzStu") && $("pzStu").value; if (!sid) { toast("先选学生", true); return; }
+  if (a === "clear" && !(await ask({ title: "清空图鉴？", text: "这个学生的碎片、零件卡、套装纪录全部删掉（已经送的套装家具不会收回）。", yes: "清空", danger: true }))) return;
+  var r = await sb.rpc("part_test", { p_student: sid, p_action: a });
+  if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); return; }
+  $("pzRes").innerHTML = "🧩 " + esc(r.data.name) + "：手上碎片 " + r.data.frags + " 片 · 零件卡 " + r.data.cards + " 张　→ 用这个学生登入看看";
+}
 /* =====================================================================
    老师：⚙️ 设定 → 🧪 功能测试（全部测试工具放这里）
    ===================================================================== */
@@ -568,6 +585,8 @@ async function pageTests() {
     + '<button class="btn ghost sm" onclick="ptDo(\'day\')">⏩ 过一天（饿 3%）</button><button class="btn ghost sm" onclick="ptDo(\'bones\')">⚡ +500</button></div><div id="ptRes" class="muted" style="margin-top:8px"></div></div>';
   h += '<div class="card"><h3 style="margin-top:0">❤️ 亲密度 ' + tipI("看 10 级解锁效果：Lv2 挥手、Lv4 转圈、Lv5 霓虹边框、Lv6 得意脸、Lv7 跳舞、Lv8 💠、Lv9 Boss 入场特效、Lv10 金色光环。") + '</h3><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="faStu">' + studs.map(opt).join("") + "</select>"
     + '<button class="btn ghost sm" onclick="faTest(\'bond100\')">❤️ +100</button><button class="btn ghost sm" onclick="faTest(\'bond_max\')">❤️ 满级</button><button class="btn ghost sm" onclick="faTest(\'bond0\')">❤️ 归零</button></div></div>';
+  h += '<div class="card"><h3 style="margin-top:0">🧩 零件碎片 ' + tipI("「集满这套」= 给他自己 Level 那一套每种刚好够合成的碎片（快车道给 L1 套），再登入学生页一张一张按合成，最后一张会送套装家具。") + '</h3><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="pzStu">' + studs.map(opt).join("") + "</select>"
+    + '<button class="btn ghost sm" onclick="pzTest(\'f5\')">🧩 +5 片随机</button><button class="btn ghost sm" onclick="pzTest(\'set\')">📖 集满这套的碎片</button><button class="btn ghost sm" onclick="pzTest(\'clear\')">🗑 清空图鉴</button></div><div id="pzRes" class="muted" style="margin-top:8px"></div></div>';
   h += '<div class="card"><h3 style="margin-top:0">🤝 友情值 ' + tipI("要先有一对已经同意的好友。加满就可以试申请称呼。") + "</h3>" + (pairs.length ? '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="faPair">' + pairs.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(nm[p.a] || "?") + " ⇄ " + esc(nm[p.b] || "?") + "（" + p.pts + "）</option>"; }).join("") + "</select>"
     + '<button class="btn ghost sm" onclick="faTest(\'fr50\')">🤝 +50</button><button class="btn ghost sm" onclick="faTest(\'fr_max\')">🤝 满级（800）</button></div>' : '<div class="muted">还没有好友。先用两个测试学生互加。</div>') + '<div id="faRes" class="muted" style="margin-top:8px"></div></div>';
   app.innerHTML = h;
