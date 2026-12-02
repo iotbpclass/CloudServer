@@ -248,6 +248,21 @@ details.mini>div{color:var(--ink2);font-size:13.5px;margin-top:4px}
 .actlist button:hover{border-color:var(--accent)}
 .actlist button.red{color:var(--bad)}
 .actlist button small{display:block;font-weight:500;color:var(--ink3);font-size:12.5px;margin-top:2px}
+/* ⋯ 选项面板 */
+.sheet.sheet-acts{max-width:460px;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft),0 18px 50px rgba(0,0,0,.35),0 0 36px var(--glow);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px}
+.ai-hd{padding:2px 2px 4px}.ai-kick{font-family:var(--mono);font-size:11px;font-weight:800;letter-spacing:2px;color:var(--accent)}.ai-hd h2{margin:2px 0 0;font-size:20px}
+.actlist.acts2{gap:10px;margin-top:14px}
+.actlist .ai{display:flex;align-items:center;gap:12px;padding:11px 12px 11px 11px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),var(--panel2));transition:transform .14s,border-color .2s,box-shadow .2s;animation:aiIn .32s cubic-bezier(.2,.9,.3,1.1) both}
+.actlist .ai:hover,.actlist .ai:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),0 0 18px var(--glow);transform:translateX(3px);outline:none}
+.actlist .ai:active{transform:scale(.98)}
+.ai-ic{flex:none;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-size:21px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--line)}
+.ai-tx{flex:1;min-width:0}.ai-tx b{display:block;font-size:15.5px}.actlist .ai small{margin-top:3px}
+.ai-go{flex:none;font-size:24px;line-height:1;color:var(--ink3);transition:transform .2s,color .2s}.actlist .ai:hover .ai-go{color:var(--accent);transform:translateX(3px)}
+.actlist .ai.red{color:var(--ink)}.actlist .ai.red b{color:var(--bad)}.actlist .ai.red .ai-ic{background:var(--bad-soft)}
+.actlist .ai.red:hover{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}.actlist .ai.red:hover .ai-go{color:var(--bad)}
+.ai-sep{height:1px;margin:2px 6px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
+@keyframes aiIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.actlist .ai{animation:none}}
 .btn.dots{padding:6px 12px;font-size:17px;line-height:1;letter-spacing:1px}
 .nextbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:16px;padding:12px 14px;margin:10px 0;animation:pop .3s both}
 .nextbar>.sp{flex:1;min-width:200px}
@@ -1149,11 +1164,18 @@ function dots(title, items) {
   ACTS.push({ t: title, it: items.filter(Boolean) });
   return '<button class="btn ghost sm dots" type="button" onclick="openActs(' + (ACTS.length - 1) + ')" aria-label="更多" title="更多">⋯</button>';
 }
+function actItemHTML(x, k, n) {   // 一行：左边图标方块 + 文字（+ 小字）+ 右边 ›
+  var m = String(x[0]).match(/^(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*)\s*(.*)$/u);
+  var ic = m ? m[1] : "•", tx = m ? m[2] : x[0];
+  return '<button type="button" class="ai ' + (x[2] || "") + '" data-k="' + k + '" style="animation-delay:' + (n * 40) + 'ms"><span class="ai-ic">' + esc(ic) + '</span><span class="ai-tx"><b>' + esc(tx) + "</b>" + (x[3] ? "<small>" + esc(x[3]) + "</small>" : "") + '</span><span class="ai-go">›</span></button>';
+}
 function openActs(i) {
   var a = ACTS[i]; if (!a) return;
-  var b = openSheet("<h2>" + esc(a.t) + '</h2><div class="actlist">' + a.it.map(function (x, k) {
-    return '<button type="button" class="' + (x[2] || "") + '" data-k="' + k + '">' + esc(x[0]) + (x[3] ? "<small>" + esc(x[3]) + "</small>" : "") + "</button>";
-  }).join("") + "</div>");
+  var norm = [], red = [];
+  a.it.forEach(function (x, k) { ((x[2] || "").indexOf("red") >= 0 ? red : norm).push([x, k]); });
+  var n = 0, list = norm.map(function (p) { return actItemHTML(p[0], p[1], n++); }).join("") + (norm.length && red.length ? '<div class="ai-sep"></div>' : "") + red.map(function (p) { return actItemHTML(p[0], p[1], n++); }).join("");
+  var b = openSheet('<div class="ai-hd"><span class="ai-kick">⋯ 选项</span><h2>' + esc(a.t) + '</h2></div><div class="actlist acts2">' + list + "</div>");
+  b.querySelector(".sheet").classList.add("sheet-acts");
   b.querySelectorAll(".actlist button").forEach(function (btn) {
     btn.onclick = function () { var f = a.it[+btn.getAttribute("data-k")][1]; b.close(); f(); };
   });

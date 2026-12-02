@@ -293,7 +293,8 @@ function palDraw() {
       + "<small>" + (f.same_cls ? "" : esc(f.cls) + " · ") + "🤝 Lv" + f.lv + (f.title ? "" : "「" + esc(frName(f.lv)) + "」") + " · " + f.pts + (f.next ? " / " + f.next : "") + " · " + sT("今天", "today") + " +" + f.today_pts + "/5</small>"
       + '<div class="bar"><i style="width:' + pct + '%"></i></div>' + (canT ? '<button class="fcan" onclick="palTitleSheet(' + jsq(f.fid) + ')">🏷️ ' + sT("可以申请称呼了！", "You can pick a title!") + "</button>" : "") + "</div>"
       + '<button class="btn sm" onclick="go(\'#/s/visit/' + f.fid + '\')">🏠 ' + sT("参观", "Visit") + "</button>"
-      + dots(f.name, [["🏷️ " + sT("称呼", "Title"), function () { palTitleSheet(f.fid); }], ["🗑 " + sT("删除好友", "Remove friend"), function () { palRemove(f.fid); }, "red"]]) + "</div>";
+      + dots(f.name, [["🏷️ " + sT("称呼", "Title"), function () { palTitleSheet(f.fid); }, "", f.title ? sT("现在是「", "Now: 「") + frTitle(SF.titles, f.title) + sT("」· 换一个或解除", "」· change or remove") : f.title_req ? sT("申请中，等对方同意", "Waiting for reply") : sT("友情 Lv", "Friendship Lv") + f.lv + sT("：看看可以申请什么", ": see what you can pick")],
+          ["🗑️ " + sT("删除好友", "Remove friend"), function () { palRemove(f.fid); }, "red", sT("友情值和称呼会一起不见", "Friendship points and title will be lost")]]) + "</div>";
     if (f.title_req) {
       h += '<div class="freq">🏷️ ' + (f.title_mine ? sT("你申请了「", "You asked for 「") + esc(frTitle(SF.titles, f.title_req)) + sT("」，等 ", "」, waiting for ") + esc(f.name) + sT(" 同意", "")
         : esc(f.name) + sT(" 想跟你变成「", " wants to be 「") + esc(frTitle(SF.titles, f.title_req)) + "」" + '<button class="btn sm" onclick="palTitleAnswer(' + jsq(f.fid) + ',true)">✓ ' + sT("好啊", "Yes") + '</button><button class="btn ghost sm" onclick="palTitleAnswer(' + jsq(f.fid) + ',false)">' + sT("不要", "No") + "</button>") + "</div>";
