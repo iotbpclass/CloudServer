@@ -209,9 +209,10 @@ input[type=file]{padding:8px 10px;font-size:14px;cursor:pointer}
 .who b{font-size:18px}
 .who .sp{flex:1}
 .who > .btn{white-space:nowrap;flex:none}
-.whowk{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:13.5px;color:var(--ink2)}
-.whowk .wk{font-family:var(--mono);font-weight:900;font-size:15px;color:var(--accent-ink);background:var(--accent);border-radius:8px;padding:1px 8px;box-shadow:0 0 10px var(--glow)}
-.whowk b{color:var(--ink);font-size:13.5px}
+.whowk{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px;font-size:14px;line-height:24px;color:var(--ink2)}
+.whowk>span{display:inline-flex;align-items:center;height:26px}.whowk>span:not(.wk):not(.pill){padding-top:3px;box-sizing:border-box}
+.whowk .wk{font-family:var(--mono);font-weight:900;font-size:14px;line-height:1;color:var(--accent-ink);background:var(--accent);border-radius:7px;padding:0 9px;box-shadow:0 0 10px var(--glow)}
+.whowk b{color:var(--ink);font-size:14px;font-weight:800}
 details.box{border:1px solid var(--line);border-radius:18px;background:var(--panel);margin:10px 0;overflow:hidden}
 details.box>summary{cursor:pointer;padding:12px 14px;font-weight:800;list-style:none;display:flex;gap:8px;align-items:center}
 details.box>summary::-webkit-details-marker{display:none}
