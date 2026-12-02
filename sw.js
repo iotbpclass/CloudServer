@@ -1,7 +1,7 @@
 // 自动工程实作课 · service worker
 // 网页：优先拿最新版，没网络时用缓存。Supabase 的资料不缓存。
-const CACHE = "iotclass-v33";
-const CORE = ["./", "index.html", "config.js", "pet.js", "games.js", "quiz.js", "chal.js", "social.js", "parts.js", "inv.js", "promote.js", "boss3d.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
+const CACHE = "iotclass-v34";
+const CORE = ["./", "index.html", "config.js", "pet.js", "games.js", "quiz.js", "chal.js", "social.js", "parts.js", "inv.js", "promote.js", "report.js", "report.html", "boss3d.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 const CDN = ["cdn.jsdelivr.net", "cdn.sheetjs.com"];
 
 self.addEventListener("install", (e) => {

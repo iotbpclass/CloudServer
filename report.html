@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b1224">
+<title>学习月报 · 自动工程实作课</title>
+<link rel="icon" href="icons/icon.svg">
+<style>
+  html,body{margin:0;background:#eef2f7}
+  body{padding:14px 12px 30px;padding-top:max(14px,env(safe-area-inset-top))}
+  .msg{max-width:520px;margin:60px auto;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:22px;text-align:center;font:16px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#334155}
+  .msg b{display:block;font-size:40px;margin-bottom:6px}
+  .bar{max-width:640px;margin:14px auto 0;text-align:center}
+  @media print{body{background:#fff;padding:0}.bar{display:none}}
+</style>
+</head>
+<body>
+<div id="app"><div class="msg">…</div></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="report.js"></script>
+<script>
+(function () {
+  var CFG = window.IOT_CONFIG || {};
+  var token = (location.hash || "").replace(/^#/, "").trim();
+  var guess = (navigator.language || "zh").slice(0, 2);
+  guess = guess === "ms" || guess === "id" ? "ms" : guess === "en" ? "en" : "zh";
+  var app = document.getElementById("app");
+  function msg(icon, text) { app.innerHTML = '<div class="msg"><b>' + icon + "</b>" + repE(text) + "</div>"; }
+  // 还不知道家长用什么语言：三种都写
+  function msg3(icon, k) { app.innerHTML = '<div class="msg"><b>' + icon + "</b>" + ["zh", "en", "ms"].map(function (l) { return repE(repT(l, k)); }).join('<hr style="border:0;border-top:1px dashed #e2e8f0;margin:12px 0">') + "</div>"; }
+  msg("⏳", repT(guess, "loading"));
+  // 家长不用登入：不存登入状态，也不碰老师 / 学生的登入
+  var client = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  if (!/^[0-9a-f]{40,}$/i.test(token)) { msg3("🔍", "e_none"); return; }
+  client.rpc("report_public", { p_token: token, p_view: true }).then(function (r) {
+    if (r.error) { msg3("📶", "e_net"); return; }
+    var d = r.data || {}, lang = d.lang || guess;
+    if (!d.ok && !d.lang) { msg3("🔍", "e_none"); return; }
+    if (!d.ok) { msg(d.error === "expired" ? "⌛" : d.error === "off" ? "🔒" : "🔍", repT(lang, d.error === "expired" ? "e_exp" : d.error === "off" ? "e_off" : "e_none")); return; }
+    document.documentElement.lang = lang === "zh" ? "zh" : lang;
+    document.title = repT(lang, "title") + " · " + (d.data && d.data.name || "");
+    app.innerHTML = repRender(d.data, d.words, lang, d.expires_at)
+      + '<div class="bar"><button class="rp-btn" onclick="window.print()">' + repE(repT(lang, "print")) + "</button></div>";
+    repFillPhotos(app, client);
+  }, function () { msg3("📶", "e_net"); });
+})();
+</script>
+</body>
+</html>

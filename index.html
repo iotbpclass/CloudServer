@@ -974,6 +974,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 <script src="parts.js"></script>
 <script src="inv.js"></script>
 <script src="promote.js"></script>
+<script src="report.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -1356,7 +1357,7 @@ function navDots() {
   if (!T) return {};
   var live = {}; T.classes.forEach(function (c) { if (inClassToday(c)) live[c.id + "|" + c.week + "|" + c.date] = 1; });
   var todo = (T.subs || []).some(function (s) { return !s.checked && live[s.class_id + "|" + s.week + "|" + s.date]; });
-  return { classes: T.classes.some(needWeek) || waitingHelp().length > 0 || (typeof promoteDue === "function" && T.classes.some(promoteDue)), code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) };
+  return { classes: T.classes.some(needWeek) || waitingHelp().length > 0 || (typeof promoteDue === "function" && T.classes.some(promoteDue)), code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0), tracker: typeof repDueAny === "function" && repDueAny() };
 }
 // 每一组页面顶部的小 tab：Code（交的 Code / 发文件）、互动（问答 / 星星榜 / 小游戏）、设定（设定 / 开班前检查）
 function moreSeg(active) {
@@ -1561,6 +1562,7 @@ async function loadTeacher() {
     res[2].forEach(function (p) { (T.progress[p.student_id] = T.progress[p.student_id] || {})[p.week] = p; });
     res[3].forEach(function (n) { (T.notes[n.class_id] = T.notes[n.class_id] || {})[n.week] = n; });
     await loadTeacherP2();
+    if (typeof repLoad === "function") await repLoad();
   } catch (e) {
     toast("载入失败：" + friendlyDbError(e), true);
     T = T || { classes: [], students: [], progress: {}, notes: {}, files: [] };
@@ -1856,22 +1858,23 @@ function pageTracker() {
   var app = $("app");
   var c = trackerClass();
   var unb = UI.trackerCls === "__unbound__";
-  var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「学生名单」点进学生就看得到。");
+  var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长；每个月底在「📨 月报」审核、一键发月报。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「学生名单」点进学生就看得到。");
   var h = '<div class="row" style="margin-top:6px"><h1>📊 追踪表</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="exportExcel()">📥 导出 Excel</button></div>' + ip.box;
   var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
   var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
   h += '<div class="chips">' + act.concat(arc).map(function (x) {
-    return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="setTrackerCls(' + jsq(x.id) + ')">' + esc(x.name) + "<small>" + esc(x.level) + " · " + studentsOf(x).length + " 人</small></button>";
+    return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="setTrackerCls(' + jsq(x.id) + ')">' + esc(x.name) + "<small>" + esc(x.level) + " · " + studentsOf(x).length + " 人</small>" + (typeof repDueMonths === "function" && repDueMonths(x).length ? '<span class="cdot"></span>' : "") + "</button>";
   }).join("") + '<button class="chip warn' + (unb ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\')">⚠ 未绑班<small>' + unbound().length + " 人</small></button>" + (typeof leftChipHTML === "function" ? leftChipHTML(UI.trackerCls === "__left__") : "") + "</div>";
   if (unb) { app.innerHTML = h + unboundHTML(); return; }
   if (UI.trackerCls === "__left__" && typeof leftStudentsHTML === "function") { app.innerHTML = h + leftStudentsHTML(); return; }
   if (!c) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班 → 先去「🏫 上课」开班。</div></div>'; return; }
   if (!UI.week) UI.week = c.week || "W1";
   h += '<div class="row" style="margin:10px 0 4px"><div class="seg">'
-    + [["students", "👥 学生名单"], ["progress", "📊 完成度 + 出席"], ["today", "📝 今天的状况"]].map(function (t) { return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="setTrackerTab(\'' + t[0] + '\')">' + t[1] + "</button>"; }).join("")
+    + [["students", "👥 名单"], ["progress", "📊 完成度 + 出席"], ["today", "📝 今天"], ["report", "📨 月报"]].map(function (t) { return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="setTrackerTab(\'' + t[0] + '\')">' + t[1] + (t[0] === "report" && typeof repDueMonths === "function" && repDueMonths(c).length ? '<span class="segdot"></span>' : "") + "</button>"; }).join("")
     + "</div></div>";
   if (UI.trackerTab === "students") h += studentsHTML(c);
   else if (UI.trackerTab === "today") h += todayHTML(c);
+  else if (UI.trackerTab === "report" && typeof repTabHTML === "function") h += repTabHTML(c);
   else h += progressHTML(c);
   app.innerHTML = h;
   countUp(app);
@@ -2139,7 +2142,9 @@ function openCell(sid) {
     + "<label>总结（给家长看的）</label><textarea id=\"dSum\">" + esc(p.ai_summary || "") + "</textarea>"
     + "<label>老师备注（只有你看得到，学生和家长看不到）</label><textarea id=\"dNote\">" + esc(p.teacher_note || "") + "</textarea>"
     + '<label>卡在哪里</label><input id="dStuck" value="' + esc(p.stuck || "") + '">'
+    + '<label>📷 作品照片（硬件）' + tipI("上课拍的作品照片，月报会用到。很多张一起上传：去「📝 今天」按「📷 上传作品照片」。") + '</label><div id="cellPh"></div>'
     + '<div class="acts"><button class="btn" onclick="saveDetail(' + jsq(sid) + ')">💾 保存</button><button class="btn wa" onclick="whatsapp(' + jsq(sid) + ')">💬 WhatsApp 给家长</button><button class="btn ghost" onclick="viewStudentCode(' + jsq(sid) + "," + jsq(UI.week) + ')">📥 看他交的 Code</button></div>', function () { pageTracker(); });
+  if (typeof repCellPhotos === "function") repCellPhotos(sid, UI.week);
 }
 async function saveDetail(sid) {
   var p = cellOf(sid, UI.week), ok = true;
@@ -2152,7 +2157,7 @@ async function saveDetail(sid) {
 function whatsapp(sid) {
   var s = findStudent(sid);
   var num = waNumber(s.phone);
-  if (!num) { alertBox("这个学生没有家长电话，先去「学生名单」填。"); return; }
+  if (!num) { alertBox("这个学生没有家长电话，先去「👥 名单」填。"); return; }
   var p = cellOf(sid, UI.week);
   var sumEl = $("dSum"); var summary = (sumEl ? sumEl.value : (p.ai_summary || "")).trim();
   var att = isPresent(p.attend) ? "有出席" : (p.attend === "缺" ? "缺席" : "（未记录）");
@@ -2182,6 +2187,7 @@ function todayHTML(c) {
       + "<label>器材坏了／少了什么</label><textarea onchange=\"saveNote(" + cid + "," + a + ",'equipment',this.value)\">" + esc(n.equipment || "") + "</textarea>"
       + "<label>下一堂要注意</label><textarea onchange=\"saveNote(" + cid + "," + a + ",'next',this.value)\">" + esc(n.next || "") + "</textarea>"
       + "<label>拍照了吗</label><select onchange=\"saveNote(" + cid + "," + a + ",'photo',this.value)\"><option value=\"\">-</option><option" + (n.photo === "已拍" ? " selected" : "") + ">已拍</option><option" + (n.photo === "未拍" ? " selected" : "") + ">未拍</option></select>"
+      + (typeof repBatchPhotos === "function" ? '<div style="margin-top:8px"><button class="btn ghost sm" onclick="repBatchPhotos(' + cid + "," + a + ')">📷 上传作品照片（一次很多张）</button></div>' : "")
       + "</div></details>";
   });
   return h;
@@ -3826,7 +3832,7 @@ function stuProgress() {
     + '<div class="badge"><i>⭐</i><b data-count="' + chal + '">0</b><small>' + (en ? "Challenges" : "挑战完成") + "</small></div>"
     + '<div class="badge"><i>🙋</i><b data-count="' + att + '">0</b><small>' + esc(tx("attended")) + "</small></div></div></div>";
   if (!rows.length) h += '<div class="card"><div class="empty">' + esc(tx("no_rec")) + "</div></div>";
-  h += '<div class="flist one">';
+  h += '<div id="repStu"></div><div class="flist one">';
   rows.slice().reverse().forEach(function (w, i) {
     var p = P[w], rk = completeRank(p.complete);
     var cp = rk ? '<span class="pill ok">' + esc(p.complete) + "</span>" : (p.pending ? '<span class="pill warn">🟡 ' + esc(tx("waiting")) + "</span>" : '<span class="pill">' + esc(tx("not_done")) + "</span>");
@@ -3838,6 +3844,7 @@ function stuProgress() {
   h += "</div>";
   $("app").innerHTML = h + '<div id="quizPast"></div>';
   countUp($("app"));
+  if (typeof repStuFill === "function") repStuFill();
   quizPastCard();
 }
 function stuWeekJump(w) {
