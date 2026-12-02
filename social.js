@@ -290,7 +290,7 @@ function palDraw() {
     var cur = FR_NEED[f.lv - 1], pct = f.next ? Math.round((f.pts - cur) / (f.next - cur) * 100) : 100, off = SF.off;
     var canT = !f.title && !f.title_req && !off && Object.keys(SF.titles).some(function (k) { return f.lv >= SF.titles[k][1]; });
     h += '<div class="fcard' + (f.title ? " titled" : "") + '"><div class="ftop"><div class="fpet">' + (f.title ? '<span class="ftag">🏷️</span>' : "") + palPetSVG(f.pet, 70) + '</div><div class="fmain"><b style="font-size:17px">' + esc(f.name) + "</b>" + (f.title ? '<span class="ftitle">' + esc(frTitle(SF.titles, f.title)) + "</span>" : "")
-      + "<small>" + (f.same_cls ? "" : esc(f.cls) + " · ") + "🤝 Lv" + f.lv + "「" + esc(frName(f.lv)) + "」 · " + f.pts + (f.next ? " / " + f.next : "") + " · " + sT("今天", "today") + " +" + f.today_pts + "/5</small>"
+      + "<small>" + (f.same_cls ? "" : esc(f.cls) + " · ") + "🤝 Lv" + f.lv + (f.title ? "" : "「" + esc(frName(f.lv)) + "」") + " · " + f.pts + (f.next ? " / " + f.next : "") + " · " + sT("今天", "today") + " +" + f.today_pts + "/5</small>"
       + '<div class="bar"><i style="width:' + pct + '%"></i></div>' + (canT ? '<button class="fcan" onclick="palTitleSheet(' + jsq(f.fid) + ')">🏷️ ' + sT("可以申请称呼了！", "You can pick a title!") + "</button>" : "") + "</div>"
       + '<button class="btn sm" onclick="go(\'#/s/visit/' + f.fid + '\')">🏠 ' + sT("参观", "Visit") + "</button>"
       + dots(f.name, [["🏷️ " + sT("称呼", "Title"), function () { palTitleSheet(f.fid); }], ["🗑 " + sT("删除好友", "Remove friend"), function () { palRemove(f.fid); }, "red"]]) + "</div>";
@@ -447,7 +447,7 @@ async function stuVisit() {
 function visitDraw() {
   var v = $("visitView"); if (!v || !SV) return;
   var p = SV.pet, f = palFriend(SV.fid), h = '<div class="visit-hd"><button class="btn ghost sm" onclick="go(\'#/s/pals\')">←</button><h1 style="margin:0;color:#5a3a10">🏠 ' + esc(SV.name) + sT(" 的房间", "'s room") + "</h1>"
-    + (SV.title ? '<span class="ftitle big">🏷️ ' + esc(frTitle(SF && SF.titles, SV.title)) + "</span>" : "") + '<span class="pill">🤝 Lv' + SV.lv + "「" + esc(frName(SV.lv)) + "」</span></div>";
+    + (SV.title ? '<span class="ftitle big">🏷️ ' + esc(frTitle(SF && SF.titles, SV.title)) + "</span>" : "") + '<span class="pill">🤝 Lv' + SV.lv + (SV.title ? "" : "「" + esc(frName(SV.lv)) + "」") + "</span></div>";
   if (!p) h += '<div class="empty">' + esc(SV.name) + sT(" 还没领养宠物 🥚", " hasn't adopted a pet yet 🥚") + "</div>";
   else {
     var hr = new Date().getHours(), keep = window.ROOM_STAGE;
