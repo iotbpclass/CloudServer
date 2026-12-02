@@ -1175,7 +1175,7 @@ function openActs(i) {
   var a = ACTS[i]; if (!a) return;
   var norm = [], red = [];
   a.it.forEach(function (x, k) { ((x[2] || "").indexOf("red") >= 0 ? red : norm).push([x, k]); });
-  var n = 0, list = norm.map(function (p) { return actItemHTML(p[0], p[1], n++); }).join("") + (norm.length && red.length ? '<div class="ai-sep"></div>' : "") + red.map(function (p) { return actItemHTML(p[0], p[1], n++); }).join("");
+  var n = 0, list = norm.map(function (p) { return actItemHTML(p[0], p[1], n++); }).join("") + red.map(function (p) { return actItemHTML(p[0], p[1], n++); }).join("");
   var b = openSheet('<div class="ai-hd"><span class="ai-kick">⋯ 选项</span><h2>' + esc(a.t) + '</h2></div><div class="actlist acts2">' + list + "</div>");
   b.querySelector(".sheet").classList.add("sheet-acts");
   b.querySelectorAll(".actlist button").forEach(function (btn) {
