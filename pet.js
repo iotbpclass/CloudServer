@@ -36,7 +36,11 @@
     ".ipet .ip-wing{animation:ipwing 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes ipwing{50%{transform:scaleY(.92) translateY(-3px)}}"+
     ".ipet .ip-flame{animation:ipfl .18s steps(2) infinite}@keyframes ipfl{50%{opacity:.55}}"+
     ".ipet .ip-rotor{animation:iprot .14s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes iprot{50%{transform:scaleX(.25)}}"+
-    ".ipet .ip-toy{animation:iptoy 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes iptoy{50%{transform:translateX(-6px) rotate(-30deg)}}";
+    ".ipet .ip-toy{animation:iptoy 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes iptoy{50%{transform:translateX(-6px) rotate(-30deg)}}"+
+    ".ipet.spin .ip-all{animation:ipspin .7s ease-in-out;transform-box:fill-box;transform-origin:center}@keyframes ipspin{to{transform:rotate(360deg)}}"+
+    ".ipet.dance .ip-all{animation:ipdance 1.6s ease-in-out;transform-box:fill-box;transform-origin:center bottom}@keyframes ipdance{15%{transform:rotate(-10deg) translateY(-4px)}30%{transform:rotate(10deg)}45%{transform:rotate(-10deg) translateY(-6px)}60%{transform:rotate(10deg)}75%{transform:scale(1.06,.94)}}"+
+    ".ipet .ip-halo{animation:iphalo 2.4s ease-in-out infinite}@keyframes iphalo{50%{transform:translateY(-3px);opacity:.85}}"+
+    "@media (prefers-reduced-motion:reduce){.ipet *,.ipet.spin .ip-all,.ipet.dance .ip-all{animation:none!important}}";
   var cssDone = false;
   function injectCSS(){ if(cssDone || typeof document==="undefined") return; cssDone=true; var s=document.createElement("style"); s.textContent=CSS; document.head.appendChild(s); }
 
@@ -46,6 +50,8 @@
     if(m==="fight") return '<path d="M68 85 L94 95 M132 85 L106 95" stroke="#2B1D14" stroke-width="6" stroke-linecap="round"/>'+
       '<path d="M72 95 L92 101 Q85 111 75 105 Z M128 95 L108 101 Q115 111 125 105 Z" fill="#2B1D14"/><circle cx="84" cy="103" r="2.2" fill="#fff"/><circle cx="116" cy="103" r="2.2" fill="#fff"/>';
     if(m==="hospital") return '<path d="M74 100 q8 6 16 0 M110 100 q8 6 16 0" stroke="#2B1D14" stroke-width="4" fill="none" stroke-linecap="round"/>';
+    // 得意脸（亲密度 Lv6 解锁）：半闭眼 + 一边眉毛挑高
+    if(m==="smug") return '<path d="M70 84 q12 -8 22 -2 M108 88 q10 -2 22 2" stroke="#2B1D14" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M73 99 h18 v3 q-9 7 -18 0 Z M109 99 h18 v3 q-9 7 -18 0 Z" fill="#2B1D14"/><path d="M73 99 h18 M109 99 h18" stroke="#2B1D14" stroke-width="3.5" stroke-linecap="round"/>';
     if(m==="weak") return '<g><path d="M73 94 l17 4 M127 94 l-17 4" stroke="#2B1D14" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="82" cy="102" rx="6" ry="4.5" fill="#2B1D14"/><ellipse cx="118" cy="102" rx="6" ry="4.5" fill="#2B1D14"/></g>';
     return '<g class="ip-blink"><ellipse cx="82" cy="99" rx="8" ry="9.5" fill="#2B1D14"/><ellipse cx="118" cy="99" rx="8" ry="9.5" fill="#2B1D14"/><circle cx="85" cy="95" r="3.2" fill="#fff"/><circle cx="121" cy="95" r="3.2" fill="#fff"/><circle cx="79.5" cy="103" r="1.4" fill="#fff" opacity=".7"/><circle cx="115.5" cy="103" r="1.4" fill="#fff" opacity=".7"/></g>';
   }
@@ -54,10 +60,11 @@
     if(m==="happy") return '<path d="M74 100 q8 -10 16 0 M110 100 q8 -10 16 0" stroke="'+e+'" stroke-width="5" fill="none" stroke-linecap="round"/>';
     if(m==="fight") return '<g fill="'+e+'"><path d="M72 90 L92 98 L91 107 L73 104 Z M128 90 L108 98 L109 107 L127 104 Z"/></g>';
     if(m==="hospital") return '<path d="M74 100 h16 M110 100 h16" stroke="'+e+'" stroke-width="4" stroke-linecap="round" opacity=".6"/>';
+    if(m==="smug") return '<g fill="'+e+'"><rect x="75" y="98" width="14" height="8" rx="3"/><rect x="111" y="98" width="14" height="8" rx="3"/></g><path d="M74 90 l16 -4 M110 86 l16 4" stroke="'+e+'" stroke-width="3" stroke-linecap="round"/>';
     if(m==="weak") return '<g fill="#FFB74D"><rect x="74" y="98" width="16" height="6" rx="3"/><rect x="110" y="98" width="16" height="6" rx="3"/></g>';
     return '<g class="ip-blink" fill="'+e+'"><rect x="75" y="90" width="14" height="18" rx="5"/><rect x="111" y="90" width="14" height="18" rx="5"/></g>';
   }
-  function botMouth(m, e){ if(m==="fight") return '<path d="M86 115 l7 -5 l7 5 l7 -5 l7 5" stroke="'+e+'" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; return (m==="happy"||m==="ok") ? '<path d="M88 112 q12 8 24 0" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>' : '<path d="M90 114 h20" stroke="'+e+'" stroke-width="3" opacity=".7"/>'; }
+  function botMouth(m, e){ if(m==="smug") return '<path d="M90 114 q12 4 22 -4" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>'; if(m==="fight") return '<path d="M86 115 l7 -5 l7 5 l7 -5 l7 5" stroke="'+e+'" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; return (m==="happy"||m==="ok") ? '<path d="M88 112 q12 8 24 0" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>' : '<path d="M90 114 h20" stroke="'+e+'" stroke-width="3" opacity=".7"/>'; }
   function botHead(sp, c, m){
     var E=robotEyes(m,c.eye), M=botMouth(m,c.eye), blush='<circle cx="70" cy="126" r="5" fill="#FF8A80" opacity=".5"/><circle cx="130" cy="126" r="5" fill="#FF8A80" opacity=".5"/>';
     if(sp==="mechdog") return '<path d="M60 70 Q60 56 74 56 H126 Q140 56 140 70 V116 Q140 132 124 132 H76 Q60 132 60 116 Z" fill="'+c.main+'" stroke="'+c.dark+'" stroke-width="3"/><rect x="68" y="72" width="64" height="44" rx="12" fill="'+c.scr+'"/>'+E+M+'<rect x="86" y="120" width="28" height="14" rx="6" fill="'+c.light+'" stroke="'+c.dark+'" stroke-width="2"/><ellipse cx="100" cy="124" rx="6" ry="4" fill="#212121"/>';
@@ -126,6 +133,7 @@
         return '<g><path d="M66 137 Q100 152 134 137" stroke="#263238" stroke-width="7" fill="none" stroke-linecap="round"/>'+[72,81,90,100,110,119,128].map(function(x,i){ return '<circle class="ip-ant" style="animation-delay:'+(i*.15)+'s" cx="'+x+'" cy="'+ys[i]+'" r="2.8" fill="'+cl[i]+'"/>'; }).join('')+'</g>';
       case "gear": return '<g transform="translate(100 146)"><circle r="11" fill="#90A4AE" stroke="#546E7A" stroke-width="5" stroke-dasharray="4 3"/><circle r="4.5" fill="#455A64"/></g>';
       case "core": return '<g transform="translate(100 150)"><circle r="12" fill="#0D47A1" stroke="#90CAF9" stroke-width="3"/><circle class="ip-flame" r="6" fill="#40C4FF"/></g>';
+      case "b_diamond": return '<g transform="translate(100 136)"><path d="M-22 -4 L-6 16 M22 -4 L6 16" stroke="#7E57C2" stroke-width="6"/><path d="M0 12 L12 22 L0 40 L-12 22 Z" fill="#B3E5FC" stroke="#0288D1" stroke-width="2.5" stroke-linejoin="round"/><path d="M-12 22 H12 M0 12 L-5 22 L0 40 L5 22 Z" stroke="#0288D1" stroke-width="1.2" fill="rgba(255,255,255,.35)"/><circle class="ip-ant" cx="5" cy="18" r="1.8" fill="#fff"/></g>';
       case "bell": return '<g transform="translate(100 140)"><path d="M-34 -4 Q0 10 34 -4" stroke="#E53935" stroke-width="7" fill="none" stroke-linecap="round"/><circle cy="10" r="8" fill="#FFD54F" stroke="#F9A825" stroke-width="2"/><path d="M-3 12 h6" stroke="#8D6E00" stroke-width="2"/></g>';
     }
     return "";
@@ -158,6 +166,7 @@
     if(id==="sat") return '<g transform="translate(170 146)"><g class="ip-toy"><rect x="-6" y="-6" width="12" height="12" fill="#B0BEC5" stroke="#546E7A"/><rect x="-25" y="-4" width="15" height="8" fill="#1A237E" stroke="#5C6BC0"/><rect x="10" y="-4" width="15" height="8" fill="#1A237E" stroke="#5C6BC0"/><path d="M0 6 v6" stroke="#546E7A" stroke-width="2"/><circle class="ip-ant" cy="13" r="3" fill="#E53935"/></g></g>';
     if(id==="ball") return '<g transform="translate(166 172)"><g class="ip-toy"><circle r="13" fill="#fff" stroke="#333" stroke-width="2"/><path d="M0 -6 l6 4 -2 7 h-8 l-2 -7 Z" fill="#333"/></g></g>';
     if(id==="yarn") return '<g transform="translate(166 172)"><g class="ip-toy"><circle r="13" fill="#EC407A"/><path d="M-10 -6 q10 8 20 0 M-12 2 q12 8 24 0 M-6 -12 q-2 12 6 24" stroke="#F8BBD0" stroke-width="2" fill="none"/></g><path d="M-12 6 q-14 10 -24 4" stroke="#EC407A" stroke-width="2" fill="none"/></g>';
+    if(id==="b_sword") return '<g transform="translate(168 168) rotate(-28)"><g class="ip-toy"><rect x="-3" y="-44" width="6" height="40" rx="3" fill="#80DEEA" stroke="#00ACC1" stroke-width="1.5"/><rect x="-1" y="-42" width="2" height="34" fill="#E0F7FA"/><rect x="-11" y="-5" width="22" height="5" rx="2" fill="#FFD54F" stroke="#F9A825" stroke-width="1.5"/><rect x="-3" y="0" width="6" height="12" rx="2" fill="#5D4037"/><circle cy="14" r="3.5" fill="#E53935"/></g></g>';
     if(id==="bone") return '<g transform="translate(166 174) rotate(-20)"><g class="ip-toy"><rect x="-14" y="-4" width="28" height="8" rx="4" fill="#FFF8E1"/><circle cx="-14" cy="-4" r="5" fill="#FFF8E1"/><circle cx="-14" cy="4" r="5" fill="#FFF8E1"/><circle cx="14" cy="-4" r="5" fill="#FFF8E1"/><circle cx="14" cy="4" r="5" fill="#FFF8E1"/></g></g>';
     return "";
   }
@@ -170,6 +179,7 @@
       case "arm": return '<g><path d="M134 140 L166 120 L176 96" stroke="#546E7A" stroke-width="8" stroke-linecap="round" fill="none"/><path d="M170 92 l-8 -9 M182 92 l7 -10" stroke="#546E7A" stroke-width="5" stroke-linecap="round"/><circle cx="166" cy="120" r="5" fill="#FFB300"/></g>';
       case "jetwing": return '<g class="ip-wing"><path d="M66 134 L12 150 L20 161 L66 151 Z" fill="#B0BEC5" stroke="#546E7A" stroke-width="2"/><path d="M134 134 L188 150 L180 161 L134 151 Z" fill="#B0BEC5" stroke="#546E7A" stroke-width="2"/><path class="ip-flame" d="M16 159 l-11 6 l13 2 Z M184 159 l11 6 l-13 2 Z" fill="#FF7043"/></g>';
       case "plasma": return '<g><rect x="54" y="122" width="18" height="42" rx="8" fill="#4A148C" stroke="#CE93D8" stroke-width="2"/><rect x="128" y="122" width="18" height="42" rx="8" fill="#4A148C" stroke="#CE93D8" stroke-width="2"/><path class="ip-flame" d="M56 164 q7 28 14 0 Z M130 164 q7 28 14 0 Z" fill="#E040FB"/><path class="ip-flame" d="M59 164 q4 15 8 0 Z M133 164 q4 15 8 0 Z" fill="#fff"/></g>';
+      case "b_flame": return '<g class="ip-wing"><path class="ip-flame" d="M62 172 Q30 150 44 112 Q50 128 58 124 Q50 96 74 76 Q72 100 84 106 Q88 84 100 70 Q112 84 116 106 Q128 100 126 76 Q150 96 142 124 Q150 128 156 112 Q170 150 138 172 Z" fill="#FF7043" opacity=".9"/><path d="M76 168 Q58 148 70 124 Q76 136 84 132 Q84 112 100 98 Q116 112 116 132 Q124 136 130 124 Q142 148 124 168 Z" fill="#FFCA28"/></g>';
       case "rainbow": var cs=["#EF5350","#FFA726","#FFEE58","#66BB6A","#42A5F5","#7E57C2"], g='';
         cs.forEach(function(c,i){ var r=34-i*4; g+='<path d="M66 146 Q'+(66-r*1.4)+' '+(146-r*1.6)+' '+(66-r*1.2)+' '+(146+r*0.2)+' Q'+(66-r*0.6)+' '+(160)+' 66 156 Z" fill="'+c+'"/><path d="M134 146 Q'+(134+r*1.4)+' '+(146-r*1.6)+' '+(134+r*1.2)+' '+(146+r*0.2)+' Q'+(134+r*0.6)+' '+(160)+' 134 156 Z" fill="'+c+'"/>'; });
         return '<g class="ip-wing">'+g+'</g>';
@@ -212,7 +222,7 @@
         (m==="fight" ? "" : '<circle cx="66" cy="114" r="7" fill="#FF8A80" opacity=".5"/><circle cx="134" cy="114" r="7" fill="#FF8A80" opacity=".5"/>');
       if(sp==="dog") nose = '<ellipse cx="100" cy="110" rx="8" ry="6" fill="'+c.nose+'"/><circle cx="102" cy="108" r="2" fill="#fff" opacity=".6"/>';
       else nose = '<path d="M95 109 h10 l-5 6 Z" fill="'+c.nose+'"/>';
-      nose += m==="fight" ? '<path d="M100 115 v3 M89 124 q11 -7 22 0" stroke="#5D4037" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M93 121.5 l2.5 5 l2.5 -4.2 Z" fill="#fff" stroke="#5D4037" stroke-width="1"/>' : (m==="weak"||m==="hospital") ? '<path d="M92 124 q8 -5 16 0" stroke="#5D4037" stroke-width="2.5" fill="none" stroke-linecap="round"/>' :
+      nose += m==="smug" ? '<path d="M100 115 v3 M92 121 q10 4 18 -4" stroke="#5D4037" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : m==="fight" ? '<path d="M100 115 v3 M89 124 q11 -7 22 0" stroke="#5D4037" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M93 121.5 l2.5 5 l2.5 -4.2 Z" fill="#fff" stroke="#5D4037" stroke-width="1"/>' : (m==="weak"||m==="hospital") ? '<path d="M92 124 q8 -5 16 0" stroke="#5D4037" stroke-width="2.5" fill="none" stroke-linecap="round"/>' :
         '<path d="M100 115 v3 M100 118 q-6 7 -11 2 M100 118 q6 7 11 2" stroke="#5D4037" stroke-width="2.5" fill="none" stroke-linecap="round"/>'+(m==="happy" ? '<path d="M95 121 q5 12 10 0 Z" fill="#FF7B93"/>' : "");
       if(sp==="cat") nose += '<path d="M62 112 h-18 M62 118 l-17 4 M138 112 h18 M138 118 l17 4" stroke="'+c.dark+'" stroke-width="2" stroke-linecap="round"/>';
       if(sp==="rabbit") nose += '<rect x="95" y="121" width="10" height="7" rx="2" fill="#fff" stroke="#D8CFC2"/>';
@@ -222,6 +232,8 @@
     if(m==="weak") extra += '<g transform="translate(146 70)"><path class="ip-sweat" d="M0 0 q-6 10 0 14 q6 -4 0 -14" fill="#81D4FA"/></g>';
     if(m==="hospital"||opt.sleep) extra += '<g font-family="sans-serif" font-weight="900" fill="#7986CB"><text class="ip-z" x="146" y="56" font-size="16">z</text><text class="ip-z ip-z2" x="154" y="44" font-size="20">Z</text></g>';
     var headY = (m==="weak"||m==="hospital") ? 8 : 0;
+    // 亲密度 Lv10：金色光环
+    if(pet && pet.bond_lv>=10 && opt.halo!==false && m!=="hospital") extra += '<g class="ip-halo"><ellipse cx="100" cy="'+(bot?34:40)+'" rx="30" ry="7" fill="none" stroke="#FFD54F" stroke-width="5"/><ellipse cx="100" cy="'+(bot?34:40)+'" rx="30" ry="7" fill="none" stroke="#FFF59D" stroke-width="1.5"/></g>';
     var badge = st>=4 && !bot ? '<g transform="translate(84 150)"><circle r="8" fill="#FFD54F" stroke="#F9A825" stroke-width="2"/><text y="4" text-anchor="middle" font-size="9" font-weight="900" fill="#6D4C00" font-family="sans-serif">&#9733;</text></g>' : "";
     var inner = '<ellipse cx="100" cy="186" rx="'+(46*sc)+'" ry="7" fill="#000" opacity=".14"/>'+
       '<g class="ip-all"><g transform="translate(100 186) scale('+sc+') translate(-100 -186)">'+back(w.back)+(bot?botTail(sp,c):tail(sp))+body+badge+

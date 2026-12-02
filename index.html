@@ -947,6 +947,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 <script src="games.js"></script>
 <script src="quiz.js"></script>
 <script src="chal.js"></script>
+<script src="social.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -1300,6 +1301,7 @@ function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤",
 function stuNavActive(sp) {
   if (sp === "play" || sp === "games" || sp === "daily" || sp === "det" || sp === "wire") return "chal";
   if (sp === "quiz") return "submit";
+  if (sp === "badges" || sp === "pals" || sp === "visit") return "pet";
   if (sp === "code") return "progress";
   if ((sp === "files" || sp === "take") && ME && ME.role === "student" && !studentNav().some(function (x) { return x[0] === sp; })) return "more";
   return sp;
@@ -1312,7 +1314,7 @@ function stuMore() {
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
   if (p === "files") return "code";
-  if (["games", "stars", "play", "quiz", "chal", "pets"].indexOf(p) >= 0) return "quiz";
+  if (["games", "stars", "play", "quiz", "chal", "pets", "friends"].indexOf(p) >= 0) return "quiz";
   if (p === "precheck") return "settings";
   return p;
 }
@@ -1324,7 +1326,7 @@ function navDots() {
 }
 // 每一组页面顶部的小 tab：Code（交的 Code / 发文件）、互动（问答 / 星星榜 / 小游戏）、设定（设定 / 开班前检查）
 function moreSeg(active) {
-  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"]], [["settings", "⚙️ 设定"], ["precheck", "✅ 开班前检查"]]];
+  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["precheck", "✅ 开班前检查"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + "</button>"; }).join("") + "</div>";
 }
@@ -1488,7 +1490,7 @@ async function boot() {
     markActive(true);
     await loadStudent();
   } else if (ME.role === "teacher") {
-    sb.rpc("teacher_ping");
+    sb.rpc("teacher_ping").then(function () {});   // 要 .then() 才会真的送出去
     await loadTeacher();
     startRealtime();
   } else {
@@ -3692,7 +3694,7 @@ async function pagePrecheck() {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页
@@ -4187,7 +4189,7 @@ async function teacherCodeLib(sid) {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var STUDENT_PAGES = (function () { var m = { submit: "stuSubmit", progress: "stuProgress", code: "stuCode", files: "stuFiles", take: "stuTake", more: "stuMore", games: "stuGames", pet: "stuPet", play: "playPage", quiz: "stuQuiz", daily: "stuDaily", chal: "stuChal", det: "stuDet", wire: "stuWire" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var STUDENT_PAGES = (function () { var m = { submit: "stuSubmit", progress: "stuProgress", code: "stuCode", files: "stuFiles", take: "stuTake", more: "stuMore", games: "stuGames", pet: "stuPet", play: "playPage", quiz: "stuQuiz", daily: "stuDaily", chal: "stuChal", det: "stuDet", wire: "stuWire", badges: "stuBadges", pals: "stuPals", visit: "stuVisit" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    启动
@@ -4198,7 +4200,7 @@ sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT" && ME) { ME = 
 document.addEventListener("visibilitychange", function () {
   if (document.visibilityState !== "visible" || !ME) return;
   if (ME.role === "student" || ME.role === "demo") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); refreshMe().then(loadStudent).then(function () { if (!onLivePage() && !/^#\/s\/pet/.test(location.hash)) route(); }); }
-  if (ME.role === "teacher" && T && Date.now() - (T.loadedAt || 0) > 5 * 60 * 1000 && !document.querySelector("#modals .back")) { sb.rpc("teacher_ping"); refreshTeacher(true); }
+  if (ME.role === "teacher" && T && Date.now() - (T.loadedAt || 0) > 5 * 60 * 1000 && !document.querySelector("#modals .back")) { sb.rpc("teacher_ping").then(function () {}); refreshTeacher(true); }
 });
 (async function () { paintTop(); CURR = buildCurriculum({}); await boot(); })();
 </script>

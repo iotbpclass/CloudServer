@@ -546,11 +546,11 @@ function drawBoss(j) {
   players.forEach(function (r, i) {
     var p = PA[r.name];
     if (!p) {
-      var el = document.createElement("div"); el.className = "qp" + (BT.boom ? " blown" : ""); el.innerHTML = '<div class="qp-sh"></div><div class="qp-body"><div class="qp-sv"></div></div>';
+      var el = document.createElement("div"); el.className = "qp" + (BT.boom ? " blown" : "") + (r.pet && r.pet.bond_lv >= 9 ? " qp-vip" : "");   // 亲密度 Lv9：入场特效 el.innerHTML = '<div class="qp-sh"></div><div class="qp-body"><div class="qp-sv"></div></div>';
       Tm.appendChild(el); p = PA[r.name] = { el: el, x: Math.random() < .5 ? -8 : 108, y: 64 + Math.random() * 22, busy: false, q: [], face: 1 };
       qpPlace(p, p.x, p.y, 0); (function (pp) { setTimeout(function () { qpWander(pp); }, 60 + Math.random() * 500); })(p);
     }
-    var sv = p.el.querySelector(".qp-sv"), k2 = (many ? "m" : "") + (r.pet ? (r.pet.species + "|" + r.pet.stage + "|" + JSON.stringify(r.pet.wear || {})) : "none");
+    var sv = p.el.querySelector(".qp-sv"), k2 = (many ? "m" : "") + (r.pet ? (r.pet.species + "|" + r.pet.stage + "|" + (r.pet.bond_lv >= 10 ? 1 : 0) + "|" + JSON.stringify(r.pet.wear || {})) : "none");
     if (sv.getAttribute("data-k") !== k2) { sv.setAttribute("data-k", k2); sv.innerHTML = r.pet && window.IOTPET ? IOTPET.svg(r.pet, { size: many ? 60 : 74, mood: "fight" }) : '<span class="qr-egg">🥚</span>'; }
     p.done = r.done; p.el.classList.toggle("done", r.done);
   });
