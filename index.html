@@ -208,6 +208,10 @@ input[type=file]{padding:8px 10px;font-size:14px;cursor:pointer}
 .who{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--accent);border-radius:18px;padding:10px 14px;margin:12px 0;box-shadow:0 0 22px var(--glow)}
 .who b{font-size:18px}
 .who .sp{flex:1}
+.who > .btn{white-space:nowrap;flex:none}
+.whowk{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:13.5px;color:var(--ink2)}
+.whowk .wk{font-family:var(--mono);font-weight:900;font-size:15px;color:var(--accent-ink);background:var(--accent);border-radius:8px;padding:1px 8px;box-shadow:0 0 10px var(--glow)}
+.whowk b{color:var(--ink);font-size:13.5px}
 details.box{border:1px solid var(--line);border-radius:18px;background:var(--panel);margin:10px 0;overflow:hidden}
 details.box>summary{cursor:pointer;padding:12px 14px;font-weight:800;list-style:none;display:flex;gap:8px;align-items:center}
 details.box>summary::-webkit-details-marker{display:none}
@@ -3092,7 +3096,7 @@ async function stuSubmit() {
   var ip = infoPair(esc(t2("st_home")));
   h += '<div class="card ' + (ME.in_class ? "glow" : "") + '" style="margin-top:8px">'
     + '<div class="row" style="gap:8px">' + (ME.in_class ? '<span class="pill ok">' + esc(t2("st_in")) + "</span>" : '<span class="pill warn">' + esc(t2("st_home_s")) + "</span>" + ip.btn)
-    + '<span class="sp"></span><span class="mono" style="color:var(--accent);font-weight:800">' + esc(ME.class_week) + '</span><span class="muted">' + esc(topicOf(ME.level, ME.class_week)) + "</span></div>" + (ME.in_class ? "" : ip.box)
+    + "</div>" + (ME.in_class ? "" : ip.box)
     + '<div class="tkpick" role="radiogroup" aria-label="' + esc(t2("task")) + '">' + tasks.map(function (x) {
       var m = subd[x[0]];
       return '<label><input type="radio" name="task" value="' + x[0] + '"' + (x[0] === curTask ? " checked" : "") + ' onchange="pickTask()"><span>' + esc(taskLabelS(x[0])) + (m ? "<em>" + (m === 2 ? "✓" : "○") + "</em>" : "") + "</span></label>";
@@ -3779,7 +3783,13 @@ function beepStu() {
     o.frequency.setValueAtTime(1320, ac.currentTime + 0.12); o.stop(ac.currentTime + 0.25); } catch (e) {}
 }
 function whoHTML() {
-  return '<div class="who"><span style="font-size:24px">🧑‍🔧</span><div><div class="muted">' + esc(tx("you_are")) + "</div><b>" + esc(ME.name) + '</b> <span class="lvl">' + esc(ME.level) + '</span><div class="muted">' + esc(ME.class_name || tx("no_class")) + '</div></div><span class="sp"></span><button class="btn ghost sm" onclick="studentLogoutAsk()">' + esc(tx("not_me")) + "</button></div>";
+  return '<div class="who"><span style="font-size:24px">🧑‍🔧</span><div><div class="muted">' + esc(tx("you_are")) + "</div><b>" + esc(ME.name) + '</b> <span class="lvl">' + esc(ME.level) + '</span><div class="muted">' + esc(ME.class_name || tx("no_class")) + "</div>" + whoWeekHTML() + '</div><span class="sp"></span><button class="btn ghost sm" onclick="studentLogoutAsk()">' + esc(tx("not_me")) + "</button></div>";
+}
+// 「你是 XXX」卡里的「这周上第几周」：交 Code、进度、文件、更多、挑战页都看得到
+function whoWeekHTML() {
+  if (!ME || !ME.class_id || !ME.class_week || ME.archived) return "";
+  var tp = typeof topicOf === "function" ? topicOf(ME.level, ME.class_week) : "";
+  return '<div class="whowk"><span class="wk">' + esc(ME.class_week) + "</span><span>" + esc(LANG === "en" ? "This week" : "这周") + (tp ? "：<b>" + esc(tp) + "</b>" : "") + "</span>" + (ME.finishing ? '<span class="pill ok">📦 ' + esc(LANG === "en" ? "Finishing week" : "成品化周") + "</span>" : "") + "</div>";
 }
 function attLabel(a) { return { "✓": tx("att_ok"), "迟": tx("att_late"), "补": tx("att_make"), "缺": tx("att_abs") }[a] || tx("att_none"); }
 function stuProgress() {
