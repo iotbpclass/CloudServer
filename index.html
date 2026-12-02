@@ -1243,7 +1243,12 @@ function buildCurriculum(raw) {
         outT.push(t); outC.push("");
       }
     }
-    full[level] = { topics: outT, challenges: outC };
+    // 作品名字（给家长月报用）：works[i] = 作品名；kinds[i] = 作品 / 技能 / 其他
+    var wk = {}, kd = {};
+    weeks.forEach(function (w, i) { wk[String(w)] = (data.works || [])[i] || ""; kd[String(w)] = (data.kinds || [])[i] || ""; });
+    var outW = [], outK = [];
+    for (var m = 1; m <= 36; m++) { outW.push(wk["W" + m] || ""); outK.push(kd["W" + m] || ""); }
+    full[level] = { topics: outT, challenges: outC, works: outW, kinds: outK, hasWorks: !!data.works };
   });
   return full;
 }

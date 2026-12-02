@@ -7,33 +7,36 @@
 var REP_B = "report-photos";
 var REP_TX = {
   zh: {
-    center: "自动工程实作课", title: "学习月报", attend: "出席", of: "{P} / {T} 堂", full: "全勤 🎉", weeks: "这个月学了什么",
+    center: "自动工程实作课", title: "学习月报", attend: "出席", of: "{P} / {T} 堂", full: "全勤 🎉", weeks: "这个月做了什么",
     sum: "老师的总结", nosum: "（这周没有总结）", photos: "作品照片", words: "老师的话", sign: "—— {T}",
     a_ok: "出席", a_late: "迟到", a_make: "补课", a_abs: "缺席", a_none: "没记录",
     expires: "这个链接到 {D} 失效。需要的话可以存成 PDF（浏览器的「分享 → 打印 / 存成 PDF」）。",
     e_none: "找不到这份月报。请确认链接是完整的，或联络老师。", e_off: "这份月报已经关闭了。需要的话请联络老师。",
     e_exp: "这份月报的链接已经过期了（链接 90 天有效）。需要的话请联络老师再发一次。", e_net: "网络有问题，载入不了。请稍后再试。",
-    loading: "载入中…", print: "🖨️ 存成 PDF",
+    loading: "载入中…", print: "🖨️ 存成 PDF", prep: "打基础，准备做「{N}」", skill: "技能课",
+    low: "这个月来了 {P}/{T} 堂，麻烦家长多鼓励孩子准时来上课。",
     wa: "您好，我是自动工程实作课的{T}。\n{N} 的{M}学习月报在这里：\n{L}\n（链接 90 天内有效）谢谢！"
   },
   en: {
-    center: "自动工程实作课 · Automation Engineering Class", title: "Monthly Report", attend: "Attendance", of: "{P} of {T} classes", full: "Full attendance 🎉", weeks: "What we learned this month",
+    center: "自动工程实作课 · Automation Engineering Class", title: "Monthly Report", attend: "Attendance", of: "{P} of {T} classes", full: "Full attendance 🎉", weeks: "What we built this month",
     sum: "Teacher's notes", nosum: "(No notes for this week)", photos: "Project photos", words: "A word from the teacher", sign: "— {T}",
     a_ok: "Present", a_late: "Late", a_make: "Make-up", a_abs: "Absent", a_none: "Not recorded",
     expires: "This link works until {D}. You can save it as a PDF (browser Share → Print / Save as PDF).",
     e_none: "We couldn't find this report. Please check the link is complete, or contact the teacher.", e_off: "This report has been closed. Please contact the teacher if you need it.",
     e_exp: "This report link has expired (links last 90 days). Please ask the teacher to send it again.", e_net: "Network problem — couldn't load. Please try again later.",
-    loading: "Loading…", print: "🖨️ Save as PDF",
+    loading: "Loading…", print: "🖨️ Save as PDF", prep: "Building skills for: {N}", skill: "Skills class",
+    low: "Attended {P} of {T} classes this month. Please encourage your child to come to class on time.",
     wa: "Hello, this is {T} from 自动工程实作课 (Automation Engineering Class).\nHere is {N}'s report for {M}:\n{L}\n(The link works for 90 days.) Thank you!"
   },
   ms: {
-    center: "自动工程实作课 · Kelas Kejuruteraan Automasi", title: "Laporan Bulanan", attend: "Kehadiran", of: "{P} daripada {T} kelas", full: "Hadir penuh 🎉", weeks: "Apa yang dipelajari bulan ini",
+    center: "自动工程实作课 · Kelas Kejuruteraan Automasi", title: "Laporan Bulanan", attend: "Kehadiran", of: "{P} daripada {T} kelas", full: "Hadir penuh 🎉", weeks: "Apa yang dibina bulan ini",
     sum: "Catatan guru", nosum: "(Tiada catatan minggu ini)", photos: "Foto projek", words: "Kata-kata guru", sign: "— {T}",
     a_ok: "Hadir", a_late: "Lewat", a_make: "Kelas ganti", a_abs: "Tidak hadir", a_none: "Tiada rekod",
     expires: "Pautan ini sah sehingga {D}. Anda boleh simpan sebagai PDF (Kongsi → Cetak / Simpan sebagai PDF).",
     e_none: "Laporan ini tidak dijumpai. Sila pastikan pautan lengkap, atau hubungi guru.", e_off: "Laporan ini telah ditutup. Sila hubungi guru jika perlu.",
     e_exp: "Pautan laporan ini telah tamat tempoh (sah 90 hari). Sila minta guru hantar semula.", e_net: "Masalah rangkaian — tidak dapat dimuatkan. Sila cuba lagi.",
-    loading: "Memuatkan…", print: "🖨️ Simpan PDF",
+    loading: "Memuatkan…", print: "🖨️ Simpan PDF", prep: "Membina kemahiran untuk: {N}", skill: "Kelas kemahiran",
+    low: "Hadir {P} daripada {T} kelas bulan ini. Mohon galakkan anak datang ke kelas tepat pada masanya.",
     wa: "Selamat sejahtera, saya {T} dari 自动工程实作课 (Kelas Kejuruteraan Automasi).\nIni laporan bulanan {N} untuk {M}:\n{L}\n(Pautan sah selama 90 hari.) Terima kasih!"
   }
 };
@@ -54,6 +57,11 @@ function repDateLabel(d, lang) {    // "2026-11-07" → 11/7（中文）、7 Nov
   var mo = +d.slice(5, 7), dd = +d.slice(8, 10);
   if (lang === "en" || lang === "ms") return dd + " " + REP_MON[lang][mo - 1].slice(0, 3);
   return mo + "/" + dd;
+}
+// 那一周给家长看的标题：作品周 = 作品名；技能周 = 「打基础，准备做 X」（X = 下一个作品）
+function repWorkLabel(x, lang) {
+  if (x.skill) return "🔧 " + (x.work ? repT(lang, "prep").replace("{N}", x.work) : repT(lang, "skill"));
+  return x.work || x.topic || "";
 }
 function repAtt(a, lang) { return a === "✓" ? ["ok", repT(lang, "a_ok")] : a === "迟" ? ["late", repT(lang, "a_late")] : a === "补" ? ["make", repT(lang, "a_make")] : a === "缺" ? ["abs", repT(lang, "a_abs")] : ["none", repT(lang, "a_none")]; }
 
@@ -111,7 +119,7 @@ function repAtt(a, lang) { return a === "✓" ? ["ok", repT(lang, "a_ok")] : a =
 })();
 
 /* ---------- 共用：画出一份月报（家长看到的样子） ----------
-   d = { name, level, cls, month:"2026-11", total, present, weeks:[{w,date,topic,att,sum,ph:[path]}], teacher }
+   d = { name, level, cls, month:"2026-11", total, present, weeks:[{w,date,work,skill,att,sum,ph:[path]}]（旧版有 topic）, teacher }
    照片先放 data-p，画好之后再用 repFillPhotos() 换成真的网址 */
 function repRender(d, words, lang, expires) {
   lang = REP_TX[lang] ? lang : "zh";
@@ -126,7 +134,7 @@ function repRender(d, words, lang, expires) {
   h += '<div class="rp-card"><h2>🛠️ ' + repE(T("weeks")) + "</h2>";
   weeks.forEach(function (x) {
     var a = repAtt(x.att, lang);
-    h += '<div class="rp-wk"><div class="h"><span class="w">' + repE(x.w) + '</span><span class="d">' + repE(repDateLabel(x.date, lang)) + '</span><span class="t">' + repE(x.topic || "") + "</span>"
+    h += '<div class="rp-wk"><div class="h"><span class="w">' + repE(x.w) + '</span><span class="d">' + repE(repDateLabel(x.date, lang)) + '</span><span class="t">' + repE(repWorkLabel(x, lang)) + "</span>"
       + (a[0] === "abs" ? '<span class="rp-tag abs">' + repE(a[1]) + "</span>" : "") + "</div>"
       + (x.sum ? '<div class="rp-sum">' + repE(x.sum) + "</div>" : '<div class="rp-sum no">' + repE(T("nosum")) + "</div>")
       + ((x.ph || []).length ? '<div class="rp-ph">' + x.ph.map(function (p) { return '<a data-p="' + repE(p) + '" target="_blank" rel="noopener"><img data-p="' + repE(p) + '" alt="' + repE(T("photos")) + '" loading="lazy"></a>'; }).join("") + "</div>" : "")
@@ -234,7 +242,7 @@ function repTabHTML(c) {
   if (REP.missing) return '<div class="card"><div class="err">还没跑 setup3o.sql（家长月报）。跑完重新整理就有了。</div></div>';
   var months = repMonthsOf(c), due = repDueMonths(c), dueM = due.map(function (x) { return x.m; });
   var ip = infoPair("每个月<b>最后一堂课上完</b>，这里会亮红点。<br>流程：点学生 → 看一下、改一改（总结、照片、老师的话）→ <b>✅ 审核好了</b> → 全部审核完按 <b>📨 一键发送</b>（会一个一个打开 WhatsApp，讯息和链接都写好了，你按送出就好）。<br>"
-    + "家长点链接就看得到，不用登入；链接 <b>90 天</b>后失效，随时可以关掉。<br>月报内容：出席、每周的总结、作品照片（硬件）、老师的话。系统帮你翻译的是固定的字（标题、出席…），你写的总结和老师的话照你写的显示，所以 English / BM 的家长最好用那个语言写。");
+    + "家长点链接就看得到，不用登入；链接 <b>90 天</b>后失效，随时可以关掉。<br>月报内容：出席、每周的总结、作品照片（硬件）、老师的话。系统帮你翻译的是固定的字（标题、出席…），你写的总结、老师的话照你写的显示，作品名字目前只有中文。<br>作品周显示作品名字；技能周显示「打基础，准备做（下一个作品）」。");
   var h = '<div class="row" style="margin-top:10px"><b>' + esc(c.name) + "</b> 的家长月报 " + ip.btn + "</div>" + ip.box;
   if (!months.length) return h + '<div class="card"><div class="empty">这个班还没有上过课的日期。开始上课以后，每个月会在这里出月报。</div></div>';
   var m = REP.month[c.id];
@@ -261,7 +269,7 @@ function repTabHTML(c) {
     var nsum = wk.filter(function (x) { return (cellOf(s.id, x.w).ai_summary || "").trim(); }).length;
     var pill = st === "ok" ? '<span class="pill acc">✅ 审核好了</span>' : st === "sent" ? '<span class="pill ok">📨 发了</span>' : st === "skip" ? '<span class="pill">⏭ 不发</span>' : '<span class="pill warn">未审核</span>';
     var lang = (r && r.lang) || s.report_lang || "zh";
-    var sub = "出席 " + pres + "/" + wk.length + " · 总结 " + nsum + "/" + wk.length + " · 📷 " + nph + (st === "sent" && r ? " · 👀 " + (r.views || 0) : "") + (r && r.revoked ? " · 🔒 已关" : "") + (!s.phone ? " · ⚠ 没电话" : "");
+    var sub = "出席 " + pres + "/" + wk.length + " · 总结 " + nsum + "/" + wk.length + " · 📷 " + nph + (st === "sent" && r ? " · 👀 " + (r.views || 0) : "") + (r && r.revoked ? " · 🔒 已关" : "") + (!s.phone ? " · ⚠ 没电话" : "") + (repPct(s, wk).low ? " · ⚠ 出席偏低" : "");
     h += '<div class="rp-row" onclick="repOpen(' + jsq(s.id) + "," + jsq(m) + ')">' + (st === "draft" || st === "ok" ? '<span class="rdot"></span>' : "")
       + '<div class="nm"><b>' + esc(s.name) + "</b><small>" + esc(sub) + '</small></div><span class="pill">' + esc(REP_LANGS.filter(function (x) { return x[0] === lang; })[0][1]) + "</span>" + pill + '<span class="chev">›</span></div>';
   });
@@ -270,16 +278,22 @@ function repTabHTML(c) {
 function repSetMonth(cid, m) { REP.month[cid] = m; pageTracker(); }
 function repRefreshPage() { repRepaintNav(); if (location.hash === "#/t/tracker" && UI.trackerTab === "report") pageTracker(); }
 
+/* ---------- 作品名字（course.json 的 works / kinds） ---------- */
+function repWorkOf(level, w) {
+  var c = CURR[level], i = WEEKS.indexOf(w);
+  if (!c || i < 0) return { work: "", skill: false };
+  if (!c.hasWorks) return { work: c.topics[i] || "", skill: false };   // 旧的 course.json：先用主题
+  if (c.kinds[i] !== "技能" && c.works[i]) return { work: c.works[i], skill: false };
+  for (var j = i + 1; j < 36; j++) if (c.kinds[j] === "作品" && c.works[j]) return { work: c.works[j], skill: true };
+  return { work: "", skill: true };
+}
+function repPct(s, wk) { var p = wk.filter(function (x) { return isPresent(cellOf(s.id, x.w).attend); }).length; return { p: p, t: wk.length, low: wk.length > 0 && p / wk.length < 0.75 }; }
+
 /* ---------- 审核一份 ---------- */
+// 老师的话默认空白；这个月出席不到 75% 才先放一句
 function repAutoWords(s, wk, lang) {
-  var p = wk.filter(function (x) { return isPresent(cellOf(s.id, x.w).attend); }).length, t = wk.length, miss = wk.filter(function (x) { return cellOf(s.id, x.w).attend === "缺"; }).length;
-  var tp = []; wk.forEach(function (x) { var y = topicOf(s.level, x.w); if (y && tp.indexOf(y) < 0) tp.push(y); });
-  if (lang === "en") return "This month " + s.name + " attended " + p + " of " + t + " classes" + (tp.length ? " and worked on: " + tp.join(", ") : "") + "."
-    + (t && p >= t ? " Full attendance — well done!" : miss ? " Missed " + miss + " class" + (miss > 1 ? "es" : "") + " — the slides for those weeks are worth a look at home." : "");
-  if (lang === "ms") return "Bulan ini " + s.name + " hadir " + p + " daripada " + t + " kelas" + (tp.length ? " dan belajar: " + tp.join(", ") : "") + "."
-    + (t && p >= t ? " Hadir penuh — syabas!" : miss ? " Tidak hadir " + miss + " kelas — boleh semak slaid minggu tersebut di rumah." : "");
-  return s.name + " 这个月上了 " + p + "/" + t + " 堂课" + (tp.length ? "，做了：" + tp.join("、") : "") + "。"
-    + (t && p >= t ? "全勤，很棒！" : miss ? "缺了 " + miss + " 堂，可以叫他回家看看那几周的简报补回来。" : "");
+  var a = repPct(s, wk);
+  return a.low ? repT(lang, "low").replace("{N}", s.name).replace("{P}", a.p).replace("{T}", a.t) : "";
 }
 function repOpen(sid, m) {
   var s = findStudent(sid); if (!s) return;
@@ -300,17 +314,19 @@ function repEdDraw() {
   var pill = st === "ok" ? '<span class="pill acc">✅ 审核好了</span>' : st === "sent" ? '<span class="pill ok">📨 发了</span>' : st === "skip" ? '<span class="pill">⏭ 这个月不发</span>' : '<span class="pill warn">未审核</span>';
   var h = "<h2>📨 " + esc(s.name) + " · " + esc(repMonthLabel(C.m, "zh")) + " " + pill + "</h2>";
   h += '<div class="row" style="gap:8px;margin-top:4px"><span class="muted">家长看的语言</span><div class="seg">' + REP_LANGS.map(function (x) { return '<button class="' + (x[0] === C.lang ? "on" : "") + '" onclick="repSetLang(' + jsq(x[0]) + ')">' + x[1] + "</button>"; }).join("") + "</div>"
-    + tipI("每个家长记住自己的语言。翻译的是固定的字（标题、出席、日期）；你写的总结和老师的话照你写的显示。") + "</div>";
+    + tipI("每个家长记住自己的语言。翻译的是固定的字（标题、出席、日期）；你写的总结、老师的话和作品名字照原文显示。") + "</div>";
   h += '<div class="rp-edw"><div class="h"><b>🙋 出席 ' + pres + " / " + wk.length + " 堂</b>" + tipI("照追踪表的出席自动算（✓、迟、补都算有来）。要改就去「📊 完成度 + 出席」改。") + "</div></div>";
+  var pc = repPct(s, wk);
+  if (pc.low) h += '<div class="nextbar t-warn" style="margin-top:10px"><div class="sp"><b>⚠ 这个月出席只有 ' + Math.round(pc.p * 100 / pc.t) + "%（" + pc.p + "/" + pc.t + " 堂）</b><div class=\"muted\">「老师的话」已经先放了一句请家长多鼓励，看一下要不要改</div></div></div>";
   wk.forEach(function (x) {
     var p = cellOf(s.id, x.w), a = repAtt(p.attend, "zh"), ph = p.hw_photos || [];
-    h += '<div class="rp-edw"><div class="h"><span class="mono" style="color:var(--accent);font-weight:900">' + esc(x.w) + '</span><span class="muted">' + esc(repDateLabel(x.date, "zh")) + "</span><b style=\"flex:1;min-width:120px\">" + esc(topicOf(s.level, x.w)) + '</b><span class="pill ' + (a[0] === "abs" ? "bad" : a[0] === "none" ? "" : "acc") + '">' + esc(a[1]) + "</span></div>"
+    h += '<div class="rp-edw"><div class="h"><span class="mono" style="color:var(--accent);font-weight:900">' + esc(x.w) + '</span><span class="muted">' + esc(repDateLabel(x.date, "zh")) + "</span><b style=\"flex:1;min-width:120px\">" + esc(repWorkLabel(repWorkOf(s.level, x.w), "zh")) + '</b><span class="pill ' + (a[0] === "abs" ? "bad" : a[0] === "none" ? "" : "acc") + '">' + esc(a[1]) + "</span></div>"
       + '<textarea placeholder="这周的总结（给家长看的）" onchange="repSaveSum(' + jsq(s.id) + "," + jsq(x.w) + ',this.value)">' + esc(p.ai_summary || "") + "</textarea>"
       + '<div class="rp-tph" data-sid="' + esc(s.id) + '" data-w="' + esc(x.w) + '">' + ph.map(function (u) { return '<div class="p"><img data-p="' + esc(u) + '" alt="照片"><button type="button" title="拿掉" onclick="repPhotoDel(' + jsq(s.id) + "," + jsq(x.w) + "," + jsq(u) + ')">✕</button></div>'; }).join("")
       + '<button type="button" class="add" onclick="repPhotoAdd(' + jsq(s.id) + "," + jsq(x.w) + ',repEdDraw)">＋ 📷 照片</button></div></div>';
   });
-  h += '<div class="rp-edw"><div class="h"><b>💬 老师的话</b>' + tipI("系统照出席和主题先拼一份草稿，你可以改一两句，或整个清掉（清掉就不显示这一段）。") + '<span class="sp" style="flex:1"></span><button class="btn ghost sm" onclick="repResetWords()">↻ 重新拼</button></div>'
-    + '<textarea id="repWords" style="min-height:90px" placeholder="例如：这个月进步很多，回家可以叫他讲给您听他做了什么。" oninput="REP.cur.words=this.value;REP.cur.dirty=true">' + esc(C.words) + "</textarea></div>";
+  h += '<div class="rp-edw"><div class="h"><b>💬 老师的话</b>' + tipI("默认空白（空白就不显示这一段）。这个月出席不到 75% 的，会先放一句请家长多鼓励孩子来上课。") + '<span class="sp" style="flex:1"></span><button class="btn ghost sm" onclick="repResetWords()">↻ 恢复默认</button></div>'
+    + '<textarea id="repWords" style="min-height:90px" placeholder="（可以不写）例如：这个月进步很多，回家可以叫他讲给您听他做了什么。" oninput="REP.cur.words=this.value;REP.cur.dirty=true">' + esc(C.words) + "</textarea></div>";
   var acts = [];
   if (st === "draft" || st === "skip") acts.push('<button class="btn rp-btn-hot" onclick="repApprove()">✅ 审核好了</button>');
   else acts.push('<button class="btn ghost" onclick="repApprove()">💾 更新月报</button>');
@@ -358,15 +374,13 @@ function repSnapshot() {
   var weeks = wk.map(function (x) {
     var p = cellOf(s.id, x.w), ph = (p.hw_photos || []).slice(0, 8);
     ph.forEach(function (u) { photos.push(u); });
-    return { w: x.w, date: x.date, topic: topicOf(s.level, x.w), att: p.attend || "", sum: (p.ai_summary || "").trim(), ph: ph };
+    return { w: x.w, date: x.date, work: repWorkOf(s.level, x.w).work, skill: repWorkOf(s.level, x.w).skill, att: p.attend || "", sum: (p.ai_summary || "").trim(), ph: ph };
   });
   var d = { v: 1, name: s.name, level: s.level, cls: c ? c.name : "", month: C.m, total: wk.length, present: wk.filter(function (x) { return isPresent(cellOf(s.id, x.w).attend); }).length, weeks: weeks, teacher: CFG.TEACHER_NAME || "" };
   return { d: d, photos: photos };
 }
 async function repApprove() {
   var C = REP.cur, x = repSnapshot();
-  var nos = x.d.weeks.filter(function (w) { return isPresent(w.att) && !w.sum; }).length;
-  if (nos && !await ask({ title: "有 " + nos + " 周没写总结", text: "有来上课的周里面，" + nos + " 周还没写总结（家长会看到「这周没有总结」）。\n还是要审核？", yes: "✅ 还是审核" })) return;
   var r = await sb.rpc("report_save", { p_student: C.sid, p_month: C.m + "-01", p_status: "ok", p_data: x.d, p_words: (C.words || "").trim(), p_lang: C.lang, p_photos: x.photos, p_class: C.cid });
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   repPut(r.data); C.dirty = false;
