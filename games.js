@@ -580,6 +580,7 @@ async function pageGames() {
   if (miss.length) h += '<div class="nextbar t-warn"><div class="sp"><b>⚠ ' + miss.length + " 个游戏还没上传档案 " + tipI("没放档案的游戏学生打不开：<br>" + miss.map(function (g) { return esc(g.no + ". " + g.file); }).join("<br>")) + '</b></div><button class="btn sm" onclick="openGameFiles()">📤 去上传</button></div>';
   if (!COURSE || !COURSE.game_weeks) h += '<div class="nextbar t-warn"><div class="sp"><b>⚠ 还没有 course.json ' + tipI("没有 course.json（或里面没有 game_weeks），游戏没办法照周数排。去「⚙️ 设定」上传 course.json。") + '</b></div><button class="btn ghost sm" onclick="go(\'#/t/settings\')">⚙️ 设定</button></div>';
   var cls = classesByNow().filter(function (c) { return !c.archived; });
+  if (typeof gamesDueBar === "function") cls.forEach(function (c) { h += gamesDueBar(c, true); });   // 🔴 本周该开的游戏（互动的红点就是这个）
   if (!cls.length) h += '<div class="card"><div class="empty">还没有班。先去「🏫 上课」开班。</div></div>';
   GZ.add = GZ.add || {};
   h += '<div class="flist">';
@@ -1110,11 +1111,7 @@ async function pagePetShop() {
   var ip = infoPair("<b>健康（0–100%）</b>：每天自然饿 −3%；吃东西加回来；小游戏过 Boss +10%、没过 −10%；当堂 Boss 战自己答错一题 −3%（重来的不扣），大爆炸全班 −10%（一场只扣一次）；作品挑战过关 +10%。<br>健康到 0 就住院（饿到、或 Boss 战被打到）。出院（回到 30%）：每日 3 题答对 2 题以上、侦探 / 接线过关一题（补做旧周也算）、小游戏 Boss 过关，或你在「⭐ 星星榜」按「治好」（回到 100%）。<br><b>价钱</b>：建议价是照「一星期 + 每日题才买得起一件装饰」算的。你可以每一样自己改，改了马上生效；清空 = 用回建议价。买过的东西不会因为改价被收回。");
   var h = moreSeg("pets") + '<div class="row" style="margin-top:6px"><h1>🐾 宠物商店</h1>' + ip.btn + "</div>" + ip.box;
   h += '<div class="card" id="psSale"><div class="loading"><i></i><i></i><i></i></div></div>';
-  var studs = (T && T.students || []).slice().sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
-  h += foldHTML("ps_test", false, "🧪 测试宠物规则", '<div class="muted" style="margin-bottom:8px">挑一个学生（建议用你自己的测试账号），直接改他宠物的状态，再用他的名字 + PIN 登入学生页看效果。</div>'
-    + '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="ptStu">' + studs.map(function (x) { var c = findClass(x.class_id); return '<option value="' + esc(x.id) + '">' + esc(x.name) + (c ? "（" + esc(c.name) + "）" : "") + "</option>"; }).join("") + "</select>"
-    + '<button class="btn ghost sm" onclick="ptDo(\'hosp\')">🏥 打到住院（0%）</button><button class="btn ghost sm" onclick="ptDo(\'hp30\')">30%</button><button class="btn ghost sm" onclick="ptDo(\'hp100\')">100%</button>'
-    + '<button class="btn ghost sm" onclick="ptDo(\'day\')">⏩ 过一天（饿 3%）</button><button class="btn ghost sm" onclick="ptDo(\'bones\')">⚡ +500</button></div><div id="ptRes" class="muted" style="margin-top:8px"></div>', "card");
+  h += '<div class="muted" style="margin:4px 2px 0">🧪 测试宠物规则搬到「⚙️ 设定 → 🧪 功能测试」了</div>';
   h += '<div class="seg" style="margin:8px 0"><button class="' + (PSHOP.fam === "pet" ? "on" : "") + '" onclick="PSHOP.fam=\'pet\';psDraw()">🐾 动物</button><button class="' + (PSHOP.fam === "bot" ? "on" : "") + '" onclick="PSHOP.fam=\'bot\';psDraw()">🤖 机器人</button></div><div id="psMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   $("app").innerHTML = h;
   var r = await sb.from("pet_items").select("*").order("sort");

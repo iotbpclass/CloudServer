@@ -69,7 +69,16 @@ function socAgo(iso) { return typeof agoText === "function" ? agoText(iso) : Str
     + ".fcard .bar{height:7px;margin-top:6px}.fquick{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}"
     + ".fquick button{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:12px;padding:7px 11px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit}"
     + ".fquick button.off{opacity:.45}.fquick button:hover{border-color:var(--accent)}"
-    + ".ftitle{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:12px;font-weight:900;color:#7c2d12;background:linear-gradient(90deg,#fed7aa,#fdba74);border-radius:999px;padding:1px 9px;vertical-align:2px}"
+    + ".ftitle{position:relative;display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:14px;font-weight:900;color:#fff;letter-spacing:1px;background:linear-gradient(110deg,#f97316,#ec4899,#8b5cf6,#f97316);background-size:300% 100%;border-radius:999px;padding:3px 12px;vertical-align:2px;box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 14px rgba(236,72,153,.55);text-shadow:0 1px 2px rgba(0,0,0,.25);overflow:hidden;animation:ftflow 3s linear infinite,ftglow 1.6s ease-in-out infinite}"
+    + ".ftitle::after{content:'';position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-20deg);animation:ftshine 2.4s ease-in-out infinite}"
+    + ".ftitle.big{font-size:17px;padding:5px 16px}"
+    + "@keyframes ftflow{to{background-position:300% 0}}@keyframes ftglow{50%{box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 24px rgba(236,72,153,.9)}}@keyframes ftshine{0%,40%{left:-60%}80%,100%{left:130%}}"
+    + ".fcard.titled{border:2px solid transparent;background:linear-gradient(var(--panel),var(--panel)) padding-box,linear-gradient(110deg,#f97316,#ec4899,#8b5cf6,#f97316) border-box;background-size:auto,300% 100%;animation:ftflow 4s linear infinite}"
+    + ".fcard .ftag{position:absolute;left:-4px;top:-8px;font-size:18px;animation:fthop 1.6s ease-in-out infinite}.fcard .fpet{position:relative;overflow:visible}"
+    + "@keyframes fthop{50%{transform:translateY(-4px) rotate(-8deg)}}"
+    + ".fcan{display:inline-flex;align-items:center;gap:4px;margin-top:6px;border:2px dashed #f59e0b;background:rgba(245,158,11,.12);color:var(--warn);font-weight:900;font-size:12.5px;border-radius:999px;padding:3px 10px;cursor:pointer;font-family:inherit;animation:ftpulse 1.4s ease-in-out infinite}"
+    + "@keyframes ftpulse{50%{transform:scale(1.06);box-shadow:0 0 12px rgba(245,158,11,.6)}}"
+    + "@media (prefers-reduced-motion:reduce){.ftitle,.ftitle::after,.fcard.titled,.fcard .ftag,.fcan{animation:none!important}}"
     + ".freq{margin-top:10px;background:var(--warn-soft);border-radius:14px;padding:9px 11px;font-size:13.5px;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}"
     + ".emo-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:10px 0}.emo-grid button{font-size:28px;border:1px solid var(--line);background:var(--panel2);border-radius:14px;padding:8px 0;cursor:pointer}"
     + ".say-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}.say-grid button{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:14px;padding:10px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit;text-align:left}"
@@ -279,9 +288,10 @@ function palDraw() {
   if (!SF.friends.length) h += '<div class="card"><div class="empty">' + sT("还没有好友。把你的好友码给同学，或者点上面的同班同学 👆", "No friends yet. Share your code or tap a classmate above 👆") + "</div></div>";
   SF.friends.forEach(function (f) {
     var cur = FR_NEED[f.lv - 1], pct = f.next ? Math.round((f.pts - cur) / (f.next - cur) * 100) : 100, off = SF.off;
-    h += '<div class="fcard"><div class="ftop"><div class="fpet">' + palPetSVG(f.pet, 70) + '</div><div class="fmain"><b>' + esc(f.name) + "</b>" + (f.title ? '<span class="ftitle">🏷️ ' + esc(frTitle(SF.titles, f.title)) + "</span>" : "")
+    var canT = !f.title && !f.title_req && !off && Object.keys(SF.titles).some(function (k) { return f.lv >= SF.titles[k][1]; });
+    h += '<div class="fcard' + (f.title ? " titled" : "") + '"><div class="ftop"><div class="fpet">' + (f.title ? '<span class="ftag">🏷️</span>' : "") + palPetSVG(f.pet, 70) + '</div><div class="fmain"><b style="font-size:17px">' + esc(f.name) + "</b>" + (f.title ? '<span class="ftitle">' + esc(frTitle(SF.titles, f.title)) + "</span>" : "")
       + "<small>" + (f.same_cls ? "" : esc(f.cls) + " · ") + "🤝 Lv" + f.lv + "「" + esc(frName(f.lv)) + "」 · " + f.pts + (f.next ? " / " + f.next : "") + " · " + sT("今天", "today") + " +" + f.today_pts + "/5</small>"
-      + '<div class="bar"><i style="width:' + pct + '%"></i></div></div>'
+      + '<div class="bar"><i style="width:' + pct + '%"></i></div>' + (canT ? '<button class="fcan" onclick="palTitleSheet(' + jsq(f.fid) + ')">🏷️ ' + sT("可以申请称呼了！", "You can pick a title!") + "</button>" : "") + "</div>"
       + '<button class="btn sm" onclick="go(\'#/s/visit/' + f.fid + '\')">🏠 ' + sT("参观", "Visit") + "</button>"
       + dots(f.name, [["🏷️ " + sT("称呼", "Title"), function () { palTitleSheet(f.fid); }], ["🗑 " + sT("删除好友", "Remove friend"), function () { palRemove(f.fid); }, "red"]]) + "</div>";
     if (f.title_req) {
@@ -437,7 +447,7 @@ async function stuVisit() {
 function visitDraw() {
   var v = $("visitView"); if (!v || !SV) return;
   var p = SV.pet, f = palFriend(SV.fid), h = '<div class="visit-hd"><button class="btn ghost sm" onclick="go(\'#/s/pals\')">←</button><h1 style="margin:0;color:#5a3a10">🏠 ' + esc(SV.name) + sT(" 的房间", "'s room") + "</h1>"
-    + (SV.title ? '<span class="ftitle">🏷️ ' + esc(frTitle(SF && SF.titles, SV.title)) + "</span>" : "") + '<span class="pill">🤝 Lv' + SV.lv + "「" + esc(frName(SV.lv)) + "」</span></div>";
+    + (SV.title ? '<span class="ftitle big">🏷️ ' + esc(frTitle(SF && SF.titles, SV.title)) + "</span>" : "") + '<span class="pill">🤝 Lv' + SV.lv + "「" + esc(frName(SV.lv)) + "」</span></div>";
   if (!p) h += '<div class="empty">' + esc(SV.name) + sT(" 还没领养宠物 🥚", " hasn't adopted a pet yet 🥚") + "</div>";
   else {
     var hr = new Date().getHours(), keep = window.ROOM_STAGE;
@@ -513,13 +523,7 @@ function faDraw() {
           + '<td style="text-align:center">' + s.friends + '</td><td style="text-align:center">' + (warn ? '<span class="pill warn">' + s.gifts + " / " + s.gifts_got + "</span>" : s.gifts + " / " + s.gifts_got) + "</td></tr>";
       }).join("") + "</table></div></div>";
   }
-  // 测试工具
-  var studs = d.students.filter(function (s) { return s.has_pet; }), oks = d.pairs.filter(function (p) { return p.status === "ok"; });
-  h += foldHTML("fa_test", false, "🧪 测试（看升级、称呼、徽章效果）", '<div class="muted" style="margin-bottom:8px">建议用你自己的测试学生账号。改完用那个学生登入学生页看。</div>'
-    + '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="faStu">' + studs.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + "（" + esc(s.cls) + "）</option>"; }).join("") + "</select>"
-    + '<button class="btn ghost sm" onclick="faTest(\'bond100\')">❤️ +100</button><button class="btn ghost sm" onclick="faTest(\'bond_max\')">❤️ 满级</button><button class="btn ghost sm" onclick="faTest(\'bond0\')">❤️ 归零</button></div>'
-    + '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><select id="faPair">' + oks.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.a) + " ⇄ " + esc(p.b) + "</option>"; }).join("") + "</select>"
-    + '<button class="btn ghost sm" onclick="faTest(\'fr50\')">🤝 +50</button><button class="btn ghost sm" onclick="faTest(\'fr_max\')">🤝 满级（800）</button></div><div id="faRes" class="muted" style="margin-top:8px"></div>', "card");
+  h += '<div class="muted" style="margin:10px 2px">🧪 测试工具在「⚙️ 设定 → 🧪 功能测试」</div>';
   el.innerHTML = h;
 }
 function frTitleZh(titles, k) { var t = titles && titles[k]; return t ? t[0] : (k || ""); }
@@ -541,7 +545,29 @@ async function faTest(a) {
   if (/^fr/.test(a) && !fid) { toast("先选一对好友", true); return; }
   var r = await sb.rpc("soc_test", { p_student: sid || null, p_fid: fid || null, p_action: a });
   if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); return; }
-  var res = r.data.bond != null ? "❤️ 亲密度 " + r.data.bond + "（Lv" + r.data.lv + "）" : "🤝 友情值 " + r.data.pts + "（Lv" + r.data.lv + "）";
-  await pageFriends();
-  var o = $("faRes"); if (o) o.innerHTML = res + "　→ 用那个学生登入看看（徽章在他下次打开宠物页 / 徽章页时颁发）";
+  var o = $("faRes"); if (o) o.innerHTML = (r.data.bond != null ? "❤️ 亲密度 " + r.data.bond + "（Lv" + r.data.lv + "）" : "🤝 友情值 " + r.data.pts + "（Lv" + r.data.lv + "）") + "　→ 用那个学生登入看看（徽章在他下次打开宠物页 / 徽章页时颁发）";
+}
+
+/* =====================================================================
+   老师：⚙️ 设定 → 🧪 功能测试（全部测试工具放这里）
+   ===================================================================== */
+async function pageTests() {
+  var app = $("app");
+  app.innerHTML = moreSeg("tests") + '<div class="row" style="margin-top:6px"><h1>🧪 功能测试</h1></div><div class="card"><div class="loading"><i></i><i></i><i></i></div></div>';
+  var studs = (T && T.students || []).slice().sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+  var nm = {}; studs.forEach(function (x) { nm[x.id] = x.name; });
+  var fr = await sb.from("friendships").select("id,a,b,pts,status").eq("status", "ok");
+  var pairs = fr.error ? [] : (fr.data || []);
+  if (location.hash !== "#/t/tests") return;
+  var opt = function (x) { var c = findClass(x.class_id); return '<option value="' + esc(x.id) + '">' + esc(x.name) + (c ? "（" + esc(c.name) + "）" : "") + "</option>"; };
+  var ip = infoPair("这里的按钮会<b>直接改学生的资料</b>。建议开一个自己的测试学生账号（例如「Testing」），只拿它来试。改完用那个学生的名字 + PIN 登入学生页看效果。");
+  var h = moreSeg("tests") + '<div class="row" style="margin-top:6px"><h1>🧪 功能测试</h1>' + ip.btn + "</div>" + ip.box;
+  h += '<div class="card"><h3 style="margin-top:0">🐾 宠物健康 / 能量</h3><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="ptStu">' + studs.map(opt).join("") + "</select>"
+    + '<button class="btn ghost sm" onclick="ptDo(\'hosp\')">🏥 打到住院（0%）</button><button class="btn ghost sm" onclick="ptDo(\'hp30\')">30%</button><button class="btn ghost sm" onclick="ptDo(\'hp100\')">100%</button>'
+    + '<button class="btn ghost sm" onclick="ptDo(\'day\')">⏩ 过一天（饿 3%）</button><button class="btn ghost sm" onclick="ptDo(\'bones\')">⚡ +500</button></div><div id="ptRes" class="muted" style="margin-top:8px"></div></div>';
+  h += '<div class="card"><h3 style="margin-top:0">❤️ 亲密度 ' + tipI("看 10 级解锁效果：Lv2 挥手、Lv4 转圈、Lv5 霓虹边框、Lv6 得意脸、Lv7 跳舞、Lv8 💠、Lv9 Boss 入场特效、Lv10 金色光环。") + '</h3><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="faStu">' + studs.map(opt).join("") + "</select>"
+    + '<button class="btn ghost sm" onclick="faTest(\'bond100\')">❤️ +100</button><button class="btn ghost sm" onclick="faTest(\'bond_max\')">❤️ 满级</button><button class="btn ghost sm" onclick="faTest(\'bond0\')">❤️ 归零</button></div></div>';
+  h += '<div class="card"><h3 style="margin-top:0">🤝 友情值 ' + tipI("要先有一对已经同意的好友。加满就可以试申请称呼。") + "</h3>" + (pairs.length ? '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="faPair">' + pairs.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(nm[p.a] || "?") + " ⇄ " + esc(nm[p.b] || "?") + "（" + p.pts + "）</option>"; }).join("") + "</select>"
+    + '<button class="btn ghost sm" onclick="faTest(\'fr50\')">🤝 +50</button><button class="btn ghost sm" onclick="faTest(\'fr_max\')">🤝 满级（800）</button></div>' : '<div class="muted">还没有好友。先用两个测试学生互加。</div>') + '<div id="faRes" class="muted" style="margin-top:8px"></div></div>';
+  app.innerHTML = h;
 }

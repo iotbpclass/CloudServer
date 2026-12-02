@@ -108,6 +108,7 @@ html:not(.dark) .btn.green{color:#fff}
 .seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:3px;gap:3px;flex-wrap:wrap}
 .seg button{border:0;background:transparent;color:var(--ink2);font-weight:800;font-size:13.5px;padding:8px 12px;border-radius:11px;cursor:pointer}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
+.seg button{position:relative}.seg .segdot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--panel2)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
 .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:7px 13px;font-weight:800;font-size:13.5px;cursor:pointer}
 .chip small{font-weight:600;color:var(--ink3);margin-left:4px}
@@ -1295,7 +1296,7 @@ function paintTop() {
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "上课"], ["code", "📥", "Code"], ["tracker", "📊", "追踪表"], ["takehome", "📦", "带回家"], ["quiz", "🎮", "互动"], ["settings", "⚙️", "设定"]];
-function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]]; var n = [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]];
+function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]]; var n = [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", cT("互动", "Social")]];
   if (ME && ME.finishing) n.push(["take", "📦", t2("nav_take")]);   // 成品化周才摆出来
   n.push(["more", "⋯", t2("more_h")]); return n; }
 function stuNavActive(sp) {
@@ -1315,7 +1316,7 @@ function navActive() {
   var p = (location.hash.split("/")[2] || "");
   if (p === "files") return "code";
   if (["games", "stars", "play", "quiz", "chal", "pets", "friends"].indexOf(p) >= 0) return "quiz";
-  if (p === "precheck") return "settings";
+  if (p === "precheck" || p === "tests") return "settings";
   return p;
 }
 function navDots() {
@@ -1326,9 +1327,11 @@ function navDots() {
 }
 // 每一组页面顶部的小 tab：Code（交的 Code / 发文件）、互动（问答 / 星星榜 / 小游戏）、设定（设定 / 开班前检查）
 function moreSeg(active) {
-  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["precheck", "✅ 开班前检查"]]];
+  var groups = [[["code", "📥 交的 Code"], ["files", "📤 发文件"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
-  return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + "</button>"; }).join("") + "</div>";
+  // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
+  var dot = { games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })) };
+  return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
   var nav = $("nav");
@@ -3694,7 +3697,7 @@ async function pagePrecheck() {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页

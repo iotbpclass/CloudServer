@@ -435,10 +435,10 @@ function gamesDue(c) {
   try { skip = JSON.parse(localStorage.getItem(gdKey(c)) || "{}"); } catch (e) {}
   return Object.keys(gw).filter(function (id) { return gw[id] === wk && (c.games || []).indexOf(id) < 0 && !skip[id]; });
 }
-function gamesDueBar(c) {
+function gamesDueBar(c, withName) {
   var gd = gamesDue(c); if (!gd.length) return "";
   var id = jsq(c.id);
-  return '<div class="nextbar t-warn" style="margin-top:8px"><div class="sp"><b>🔴 本周（' + esc(c.week) + '）该开小游戏</b><div class="muted">' + gd.map(function (g) { return esc(gameName(g)); }).join("、") + '</div></div><button class="btn sm" onclick="gamesOpenDue(' + id + ')">▶ 开</button><button class="btn ghost sm" onclick="gamesSkipDue(' + id + ')">这周不开</button></div>';
+  return '<div class="nextbar t-warn" style="margin-top:8px"><div class="sp"><b>🔴 ' + (withName ? esc(c.name) + " " : "") + '本周（' + esc(c.week) + '）该开小游戏</b><div class="muted">' + gd.map(function (g) { return esc(gameName(g)); }).join("、") + '</div></div><button class="btn sm" onclick="gamesOpenDue(' + id + ')">▶ 开</button><button class="btn ghost sm" onclick="gamesSkipDue(' + id + ')">这周不开</button></div>';
 }
 async function gamesOpenDue(cid) {
   var c = findClass(cid), gd = gamesDue(c); if (!gd.length) return;
