@@ -1337,15 +1337,21 @@ function paintTop() {
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "课堂"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["quiz", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
-function studentNav() { if (ME && ME.role === "demo") return [["submit", "📤", t3("nav_demo")], ["files", "📥", tx("nav_files")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]]; var n = [["submit", "📤", t2("nav_submit")], ["progress", "📊", tx("nav_progress")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", cT("互动", "Social")]];
-  if (ME && ME.finishing) n.push(["take", "📦", t2("nav_take")]);   // 成品化周才摆出来
-  n.push(["more", "⋯", t2("more_h")]); return n; }
+// Student workflow: the original submit route doubles as the Today workspace.
+function studentNav() {
+  var today = ["submit", "🏠", LANG === "en" ? "Today" : "今日"];
+  if (ME && ME.role === "demo") return [today, ["files", "📥", tx("nav_files")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]];
+  var n = [today, ["progress", "📊", LANG === "en" ? "Growth" : "成长"], ["files", "📚", LANG === "en" ? "Resources" : "资源"], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", cT("互动", "Social")]];
+  n.push(ME && ME.finishing ? ["take", "📦", t2("nav_take")] : ["more", "⋯", t2("more_h")]);
+  return n;
+}
 function stuNavActive(sp) {
   if (sp === "play" || sp === "games" || sp === "daily" || sp === "det" || sp === "wire") return "chal";
   if (sp === "quiz") return "submit";
   if (sp === "badges" || sp === "pals" || sp === "visit" || sp === "parts") return "pet";
   if (sp === "code" || sp === "history") return "progress";
-  if ((sp === "files" || sp === "take") && ME && ME.role === "student" && !studentNav().some(function (x) { return x[0] === sp; })) return "more";
+  if (sp === "take" && ME && ME.role === "student" && !ME.finishing) return "more";
+  if (sp === "more" && ME && ME.finishing) return "take";
   return sp;
 }
 function stuMore() {
@@ -3295,8 +3301,9 @@ function saveDraft() {
   } catch (e) {}
 }
 function loadDraft() { try { var k = draftKey(); return k ? JSON.parse(localStorage.getItem(k) || "{}") || {} : {}; } catch (e) { return {}; } }
-async function refreshMe() {
+async function refreshMe(strict) {
   var epoch = SESSION_EPOCH, w = await sb.rpc("whoami");
+  if (strict && (w.error || !w.data)) throw w.error || new Error("Classroom unavailable");
   if (sessionAlive(epoch) && !w.error && w.data && (w.data.role === "student" || w.data.role === "demo")) {
     if (ME.id !== w.data.id || ME.role !== w.data.role) { await logout(); return; }
     if (ME.class_id !== w.data.class_id) { STU.partners = []; STU.mates = null; }
@@ -3305,10 +3312,10 @@ async function refreshMe() {
 }
 async function loadStudentP2() { return loadSubmissionData(false); }
 async function loadSubmissionData(demo) {
-  var epoch = SESSION_EPOCH, helpVersion = STU.helpVersion || 0;
+  var epoch = SESSION_EPOCH, helpVersion = STU.helpVersion || 0, context=submissionContext();
   try {
     var r = await Promise.all([sb.rpc(demo ? "demo_my_submissions" : "my_week_submissions"), sb.rpc(demo ? "demo_classmates" : "my_classmates"), sb.rpc("my_help")]);
-    if (!sessionAlive(epoch)) return false;
+    if (!sessionAlive(epoch) || context!==submissionContext()) return false;
     if (r[0].error || r[1].error) throw r[0].error || r[1].error;
     STU.week = r[0].data || [];
     STU.mates = (r[1].data || []).map(function (x) { return typeof x === "string" ? x : x[demo ? "demo_classmates" : "my_classmates"]; });
@@ -3363,36 +3370,113 @@ var TX2 = {
 function t2(k) { return (TX2[LANG] && TX2[LANG][k] != null) ? TX2[LANG][k] : (TX2.zh[k] || k); }
 function taskLabelS(t) { return t === "挑战1" ? t2("t_c1") : (t === "挑战2" ? t2("t_c2") : t2("t_base")); }
 
+function studentText(zh, en) { return LANG === "en" ? en : zh; }
+function studentTasks(demo) {
+  if (demo) return demoTaskNames(ME.demo_tasks).map(function (n, i) { return {id:"T" + (i+1), name:n, desc:""}; });
+  var ch = ME.class_id ? challengesOf(ME.level, ME.class_week) : [];
+  var list = [{id:"基础",name:taskLabelS("基础"),desc:studentText("完成课堂基础作品","Complete the core class project")}];
+  if (ch[0]) list.push({id:"挑战1",name:taskLabelS("挑战1"),desc:ch[0]});
+  if (ch[1]) list.push({id:"挑战2",name:taskLabelS("挑战2"),desc:ch[1]});
+  return list;
+}
+function studentTaskStates(tasks, records) {
+  var map = {}, latest = {};
+  tasks.forEach(function (t) { map[t.id] = 0; });
+  (records || []).forEach(function (x) {
+    if (!Object.prototype.hasOwnProperty.call(map,x.task)) return;
+    var stamp=String(x.created_at||"");
+    if (!(x.task in latest) || stamp > latest[x.task]) { latest[x.task]=stamp; map[x.task]=x.checked?2:1; }
+    else if(stamp===latest[x.task]) map[x.task]=Math.max(map[x.task],x.checked?2:1);
+  });
+  return map;
+}
+function studentTaskChoice(tasks, states, draft) {
+  // Preserve the exact draft task, even if it has already been submitted.
+  // Never silently associate retained source code with a different task.
+  return (tasks.find(function (t) { return t.id === draft.task; }) || tasks.find(function (t) { return !states[t.id]; }) || tasks[0]).id;
+}
+function studentTaskStateLabel(state) { return state === 2 ? studentText("老师已验收","Checked") : state === 1 ? studentText("已交 · 待检查","Submitted · pending") : studentText("未提交","Not submitted"); }
+function studentTodayHTML(demo) {
+  var available = !!ME.class_id && !ME.archived, mode = !available ? studentText("课堂不可用","Class unavailable") : ME.in_class ? studentText("上课模式","In class") : demo ? studentText("等待开课","Waiting for class") : studentText("在家模式","At home");
+  var desc = !available ? (ME.archived ? t2("st_arch") : t2("st_noclass")) : ME.in_class ? studentText("普通学生现场提交计入出席；体验班不计正式出席。","Regular in-class submissions count for attendance; trial classes do not.") : demo ? t3("d_not_open") : t2("st_home");
+  if (demo && ME.in_class) desc = studentText("现在可以提交体验班任务、下载资料及举手。","You can submit trial tasks, download files and ask for help.");
+  else if (ME.in_class && available) desc = studentText("交作品算出席；有问题可举手请老师协助。","In-class submissions count for attendance. Raise your hand if you need help.");
+  var h = '<section class="st-today"><div class="st-today-top"><div><div class="st-kicker">TODAY · ' + studentText("学习工作台","LEARNING SPACE") + '</div><h1>' + studentText("今天学什么？","What are we learning?") + '</h1><p>' + esc(available && !demo ? topicOf(ME.level,ME.class_week) || ME.class_week || "" : ME.class_name || "") + '</p></div><span class="st-mode ' + (available && ME.in_class ? "live" : "") + '">' + (available && ME.in_class ? "● " : "○ ") + esc(mode) + '</span></div><div class="st-mode-desc">' + esc(desc) + '</div>';
+  if (available) h += '<div class="st-quick"><button class="btn" onclick="studentJump(\'stTasks\')">' + studentText("📤 做任务 / 提交","📤 Tasks / submit") + '</button><button class="btn ghost" onclick="go(\'#/s/files\')">' + studentText("📚 课程资料","📚 Resources") + '</button><button class="btn ghost" onclick="studentJump(\'stHelp\')">' + studentText("🙋 需要帮助","🙋 Get help") + '</button>' + (!demo ? '<button class="btn ghost" onclick="go(\'#/s/code\')">' + studentText("💾 我的 Code","💾 My Code") + '</button>' : "") + '</div>';
+  if (!demo) h += '<div class="st-quick secondary"><button class="btn ghost sm" onclick="go(\'#/s/progress\')">' + studentText("📊 成长地图","📊 Growth map") + '</button><button class="btn ghost sm" onclick="go(\'#/s/take\')">' + studentText("📦 带回家","📦 Take home") + '</button><button class="btn ghost sm" onclick="go(\'#/s/daily\')">' + studentText("📝 每日练习","📝 Daily practice") + '</button></div>';
+  return h + '<div class="row st-refresh-row"><span id="stFresh" role="status">' + (STU.dataStale ? studentText("资料可能不是最新","Data may be out of date") : studentText("课堂资料已载入","Classroom data loaded")) + '</span><span class="sp"></span><button class="btn ghost sm" id="stRefresh" onclick="studentRefreshToday()">' + studentText("↻ 刷新课堂","↻ Refresh class") + '</button></div></section>';
+}
+function studentJump(id) { var el = $(id); if (el) el.scrollIntoView({behavior:reduceMotion()?"auto":"smooth",block:"start"}); }
+function studentTodayTaskHTML(tasks, states, selected) {
+  var checked = tasks.filter(function(t){return states[t.id]===2;}).length, pending = tasks.filter(function(t){return states[t.id]===1;}).length;
+  return '<div class="st-task-summary" id="stTaskSummary" aria-live="polite">' + studentTaskSummaryHTML(tasks.length,checked,pending) + '</div><div class="st-task-grid" role="radiogroup" aria-label="' + esc(t2("task")) + '">' + tasks.map(function (t,i) {
+    var st=states[t.id] || 0;
+    return '<label class="st-task"><input type="radio" name="task" value="' + esc(t.id) + '"' + (t.id===selected?" checked":"") + ' onchange="studentTaskPicked()"><span class="st-task-body"><span class="st-task-top"><span class="st-task-number">' + (i+1) + '</span><b>' + esc(t.name) + '</b></span><span class="st-task-status s' + st + '" data-task-status="' + esc(t.id) + '">' + esc(studentTaskStateLabel(st)) + '</span>' + (t.desc?'<small>'+esc(t.desc)+'</small>':"") + '</span></label>';
+  }).join("") + '</div><div id="stTaskHint" class="st-task-hint" role="status"></div>';
+}
+function studentTaskSummaryHTML(total,checked,pending) { return '<div><b>' + checked + ' / ' + total + '</b> ' + studentText("任务已验收","tasks checked") + ' · ' + pending + ' ' + studentText("待检查","pending") + '</div><div class="st-meter"><i style="width:' + (total?checked/total*100:0) + '%"></i></div>'; }
+function studentTaskPicked() { STU.taskChanged=true; if (ME.role === "student") pickTask(); else saveDraft(); studentUpdateTaskHint(true); }
+function studentUpdateTaskHint(changed) {
+  var el=$("stTaskHint"), input=document.querySelector('input[name="task"]:checked'); if (!el || !input) return;
+  var states=studentTaskStates(studentTasks(ME.role==="demo"),STU.week), st=states[input.value] || 0;
+  el.textContent = (st ? studentText("此任务已有作品。再次提交会替换同任务的作品，老师需要重新检查。","This task already has a submission. Resubmitting may replace it and require another check.") : studentText("确认选对任务，再贴代码或选文件。","Confirm the task before pasting code or selecting a file.")) + ((changed || STU.taskChanged) ? studentText(" 现有草稿内容保留，请核对是否属于新选的任务。"," Your draft is retained; check that it belongs to the selected task.") : "");
+}
+function studentRefreshTaskStatus() {
+  if (location.hash !== "#/s/submit" || !ME || !$("stTaskSummary")) return;
+  var tasks=studentTasks(ME.role==="demo"), states=studentTaskStates(tasks,STU.week);
+  $("stTaskSummary").innerHTML=studentTaskSummaryHTML(tasks.length,tasks.filter(function(t){return states[t.id]===2;}).length,tasks.filter(function(t){return states[t.id]===1;}).length);
+  document.querySelectorAll("[data-task-status]").forEach(function(el){var st=states[el.dataset.taskStatus]||0;el.className="st-task-status s"+st;el.textContent=studentTaskStateLabel(st);});
+  studentUpdateTaskHint(false);
+}
+async function studentRefreshToday() {
+  if (!ME || STU.busy || STU.todayBusy || STU.confirmTask) return;
+  var epoch=SESSION_EPOCH, btn=$("stRefresh"); STU.todayBusy=true;
+  if(btn) btn.disabled=true;
+  saveDraft();
+  try {
+    await refreshMe(true);
+    if (!sessionAlive(epoch)) return;
+    var ok=await loadSubmissionData(ME.role==="demo");
+    if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
+    if(ok) { saveDraft(); await stuSubmit(); if(sessionAlive(epoch)&&location.hash==="#/s/submit")paintNav("s",studentNav(),"submit"); }
+    else if($("stFresh")) $("stFresh").textContent=studentText("刷新失败，请重试","Refresh failed; try again");
+  } catch(e) { if(sessionAlive(epoch)) { STU.dataStale=true; if($("stFresh")) $("stFresh").textContent=studentText("课堂状态未确认","Classroom status unconfirmed"); toast(friendlyDbError(e),true); } }
+  finally { if(sessionAlive(epoch)) { STU.todayBusy=false; if($("stRefresh")) $("stRefresh").disabled=false; } }
+}
+async function studentSubmitSelected(demo) {
+  if (STU.busy || STU.todayBusy || STU.confirmTask || !ME || !$("sSend") || $("sSend").disabled) return;
+  if(STU.dataStale || (STU.renderContext && STU.renderContext!==submissionContext())) { toast(studentText("课堂状态已改变，请刷新并核对任务。","Classroom status changed; refresh and verify the task."),true); return; }
+  var epoch=SESSION_EPOCH, context=submissionContext(), task=(document.querySelector('input[name="task"]:checked')||{}).value;
+  var tasks=studentTasks(demo); if(!tasks.some(function(t){return t.id===task;})) {toast(studentText("请先选择任务","Select a task first"),true);return;}
+  var state=studentTaskStates(tasks,STU.week)[task];
+  if(state) {
+    STU.confirmTask=true;
+    try { if(!await ask({title:studentText("重新提交这个任务？","Resubmit this task?"), text:studentText("同任务的旧作品可能被替换，需老师再次检查。","The previous submission for this task may be replaced and will need checking again."),yes:studentText("确认重新提交","Confirm resubmission")})) return; }
+    finally { if(sessionAlive(epoch)) STU.confirmTask=false; }
+    if(!sessionAlive(epoch) || submissionContext()!==context || location.hash!=="#/s/submit" || (document.querySelector('input[name="task"]:checked')||{}).value!==task) return;
+  }
+  return submitWork(demo);
+}
 async function stuSubmit(force) {
   if (ME && ME.role === "demo") return demoSubmitPage(force);
   var app = $("app");
   if (STU.busy && $("sSend") && !force) return;
   var epoch = SESSION_EPOCH;
-  if (!STU.mates || STU.dataStale) { if (!await loadStudentP2()) { if (sessionAlive(epoch)) submissionLoadError(app); return; } }
+  if (!STU.mates || STU.dataStale) { if (!await loadStudentP2()) { if (sessionAlive(epoch) && location.hash === "#/s/submit") submissionLoadError(app); return; } }
   if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
-  var d = loadDraft(), chs = ME.class_id ? challengesOf(ME.level, ME.class_week) : [];
-  var tasks = [["基础", ""]]; if (chs[0]) tasks.push(["挑战1", chs[0]]); if (chs[1]) tasks.push(["挑战2", chs[1]]);
-  // 这周每个任务交了没：2 = 老师检查过，1 = 等检查
-  var subd = {}; STU.week.forEach(function (s) { subd[s.task] = Math.max(subd[s.task] || 0, s.checked ? 2 : 1); });
-  var has = function (t) { return tasks.some(function (x) { return x[0] === t; }); };
-  var firstOpen = tasks.filter(function (x) { return !subd[x[0]]; })[0];
-  var curTask = (has(d.task) && !subd[d.task]) ? d.task : (firstOpen ? firstOpen[0] : (has(d.task) ? d.task : tasks[tasks.length - 1][0]));
-  var h = whoHTML() + '<div id="quizBanner"></div><div id="dailyBanner"></div>';
+  var d = loadDraft(), tasks = studentTasks(false), subd = studentTaskStates(tasks,STU.week), curTask = studentTaskChoice(tasks,subd,d);
+  var h = whoHTML() + studentTodayHTML(false) + '<div id="quizBanner"></div><div id="dailyBanner"></div>';
   if (ME.finishing) h += '<button class="nextbar t-ok" style="width:100%;text-align:left;cursor:pointer;color:var(--ink);font-family:inherit" onclick="go(\'#/s/take\')"><div class="sp"><b>' + esc(t2("fin_bar")) + '</b><div class="muted">' + esc(t2("fin_bar_d")) + '</div></div><span class="btn sm">📦 →</span></button>';
   if (!ME.class_id) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_noclass")) + "</div></div>"; return; }
   if (ME.archived) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_arch")) + "</div></div>"; return; }
   var ip = infoPair(esc(t2("st_home")));
-  h += '<div class="card ' + (ME.in_class ? "glow" : "") + '" style="margin-top:8px">'
+  h += '<div id="stTasks" class="card st-submit ' + (ME.in_class ? "glow" : "") + '" style="margin-top:8px"><div class="st-kicker">01 · ' + studentText("选择任务","CHOOSE TASK") + '</div><h2>' + esc(t2("task")) + '</h2>'
     + '<div class="row" style="gap:8px">' + (ME.in_class ? '<span class="pill ok">' + esc(t2("st_in")) + "</span>" : '<span class="pill warn">' + esc(t2("st_home_s")) + "</span>" + ip.btn)
     + "</div>" + (ME.in_class ? "" : ip.box)
-    + '<div class="tkpick" role="radiogroup" aria-label="' + esc(t2("task")) + '">' + tasks.map(function (x) {
-      var m = subd[x[0]];
-      return '<label><input type="radio" name="task" value="' + x[0] + '"' + (x[0] === curTask ? " checked" : "") + ' onchange="pickTask()"><span>' + esc(taskLabelS(x[0])) + (m ? "<em>" + (m === 2 ? "✓" : "○") + "</em>" : "") + "</span></label>";
-    }).join("") + tipI(esc(t2("task_hint"))) + "</div>"
-    + '<div class="muted" id="tkDesc" style="margin-top:6px;min-height:1.2em"></div>'
+    + studentTodayTaskHTML(tasks,subd,curTask)
+    + '<div id="tkDesc" class="muted" style="display:none"></div><div class="st-kicker st-step">02 · ' + studentText("准备作品","PREPARE WORK") + '</div>'
     + '<div id="sKindBox">' + subKindHTML(d) + "</div>"
-    + '<label class="keepck"><input type="checkbox" id="sKeep"' + (d.keep ? " checked" : "") + ' onchange="saveDraft()"> ' + esc(t4("keep")) + "</label>" + tipI(esc(t4("keep_tip")))
-    + '<button class="btn wide" style="margin-top:12px;padding:15px;font-size:16px" id="sSend" onclick="submitCode()">' + esc(t2("send")) + '</button><div id="sMsg"></div></div>';
+    + '<label class="keepck"><input type="checkbox" id="sKeep"' + (d.keep ? " checked" : "") + ' onchange="saveDraft()"> ' + esc(t4("keep")) + "</label>" + tipI(esc(t4("keep_tip")));
   // 不常用的收起来：板子、串口 Log、同组
   var board = d.board === "ESP32" ? "ESP32" : "Arduino Uno";
   var head = "<b>⚙ " + esc(t2("more_opts")) + '</b><span class="pill">' + esc(board) + "</span>" + (STU.partners.length ? '<span class="pill acc">👥 ' + STU.partners.length + "</span>" : "") + ((d.log || "").trim() ? '<span class="pill">Log</span>' : "");
@@ -3401,22 +3485,26 @@ async function stuSubmit(force) {
     + (STU.mates.length ? STU.mates.map(function (n) { var on = STU.partners.indexOf(n) >= 0; return '<button class="chip' + (on ? " on" : "") + '" onclick="togglePartner(' + jsq(n) + ')">' + (on ? "✅ " : "") + esc(n) + "</button>"; }).join("") : '<span class="muted">' + esc(t2("pt_none")) + "</span>") + "</div>"
     + "<label>" + esc(t2("log")) + '</label><textarea class="code" id="sLog" style="min-height:90px" spellcheck="false" placeholder="' + esc(t2("log_ph")) + '" oninput="saveDraft()">' + esc(d.log || "") + "</textarea>";
   h += '<div style="margin:12px 0">' + foldHTML("sub:opts", false, head, body, "", STU.partners.length > 0) + "</div>";
+  h += '<div class="st-kicker st-step">03 · ' + studentText("检查并提交","CHECK AND SUBMIT") + '</div><button class="btn wide" style="margin-top:12px;padding:15px;font-size:16px" id="sSend" onclick="studentSubmitSelected(false)">' + esc(t2("send")) + '</button><div id="sMsg"></div></div>';
   // 举手（问题写在这里）
-  h += '<div class="card" style="border-style:dashed;border-color:var(--warn)"><div class="row"><h2 style="margin:0">' + esc(t2("help_t")) + " " + tipI(esc(t2("help_hint2"))) + "</h2></div>"
+  h += '<div id="stHelp" class="card st-help" style="border-style:dashed;border-color:var(--warn)"><div class="row"><h2 style="margin:0">' + esc(t2("help_t")) + " " + tipI(esc(t2("help_hint2"))) + "</h2></div>"
     + "<label>" + esc(t2("problem")) + '</label><input id="sProb" value="' + esc(d.problem || "") + '" placeholder="' + esc(t2("problem_ph")) + '" oninput="saveDraft()">'
     + '<div id="helpBox"></div></div>';
+  if(STU.renderContext && STU.renderContext!==submissionContext() && (d.code || STU.mb.file)) STU.taskChanged=true;
+  STU.renderContext=submissionContext();
   app.innerHTML = h;
-  pickTask(true);
+  if(d.task && d.task!==curTask)STU.taskChanged=true;
+  pickTask(true); studentUpdateTaskHint(false);
   refreshQuizBanner(); refreshDailyBanner(false);
   paintHelp();
   clearInterval(STU.meTimer);
   STU.meTimer = setInterval(async function () {
-    if (STU.busy || location.hash !== "#/s/submit" || !ME || ME.role !== "student" || document.visibilityState !== "visible") return;
-    var was = ME.in_class + "|" + ME.class_week + "|" + ME.finishing;
+    if (STU.busy || STU.todayBusy || STU.confirmTask || location.hash !== "#/s/submit" || !ME || ME.role !== "student" || document.visibilityState !== "visible") return;
+    var was = submissionContext() + "|" + ME.finishing;
     var epoch = SESSION_EPOCH;
     try { await refreshMe(); } catch (e) { return; }
-    if (!sessionAlive(epoch) || STU.busy) return;
-    if (was !== ME.in_class + "|" + ME.class_week + "|" + ME.finishing) { saveDraft(); await loadStudentP2(); if (sessionAlive(epoch) && !STU.busy) { paintNav("s", studentNav(), "submit"); stuSubmit(); } }
+    if (!sessionAlive(epoch) || STU.busy || STU.todayBusy || location.hash!=="#/s/submit") return;
+    if (was !== submissionContext() + "|" + ME.finishing) { saveDraft(); var ok=await loadStudentP2(); if (sessionAlive(epoch) && !STU.busy && location.hash==="#/s/submit") { paintNav("s", studentNav(), "submit"); if(ok) stuSubmit(); else submissionLoadError($("app")); } }
   }, 30000);
 }
 function pickTask(quiet) {
@@ -3545,7 +3633,7 @@ async function submitWork(demo) {
     if (keepNote) text += "\n" + keepNote;
     var refreshed = await loadSubmissionData(demo);
     if (!sessionAlive(epoch)) return;
-    if (location.hash === "#/s/submit" && refreshed) await stuSubmit(true);
+    if (location.hash === "#/s/submit" && refreshed) { STU.taskChanged=false; await stuSubmit(true); }
     if (!sessionAlive(epoch)) return;
     if (!refreshed) text += "\n" + (LANG === "en" ? "Submitted; refresh to see the latest status." : "提交成功，状态暂未更新，请刷新。");
     submissionMessage(text, false);
@@ -3567,10 +3655,13 @@ function paintHelp() {
   var box = $("helpBox"); if (!box) return;
   var hs = STU.help || { status: "none" };
   clearTimeout(STU.helpTimer);
+  if(STU.helpBusy) { box.innerHTML='<div role="status" class="muted">'+ studentText("正在确认举手状态…","Updating help status…") +'</div>'; return; }
   if (STU.helpStale) { box.innerHTML = '<div class="err">' + esc(LANG === "en" ? "Help status unavailable. Refresh to try again." : "举手状态暂时无法载入，请刷新重试。") + '</div><button class="btn ghost sm" onclick="refreshHelp()">' + esc(LANG === "en" ? "Retry" : "重试") + "</button>"; return; }
   if (hs.status === "waiting") {
-    box.innerHTML = '<div class="okbox" style="background:var(--warn-soft);color:var(--warn)">' + esc(t2("help_wait").replace("{N}", hs.position)) + '</div><button class="btn ghost sm" style="margin-top:8px" onclick="cancelHelp(' + jsq(hs.id) + ')">' + esc(t2("help_cancel")) + "</button>";
-    var epoch = SESSION_EPOCH, helpVersion = STU.helpVersion || 0; STU.helpTimer = setTimeout(async function () { if (!sessionAlive(epoch) || STU.helpBusy || (STU.helpVersion || 0) !== helpVersion) return; try { var r = await sb.rpc("my_help"); if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion || 0) === helpVersion && !r.error) STU.help = r.data; } catch (e) {} if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion || 0) === helpVersion) paintHelp(); }, 4000);
+    var sig=[LANG,hs.id,hs.position].join("|");
+    if(box.dataset.helpSig!==sig || !box.querySelector(".st-help-wait")) box.innerHTML = '<div class="st-help-wait" role="status" aria-live="polite"><span class="st-help-dot"></span><div><b>' + esc(studentText("等待老师","Waiting for teacher")) + '</b><div>' + esc(t2("help_wait").replace("{N}", hs.position == null ? "—" : hs.position)) + '</div></div></div><button class="btn ghost sm" style="margin-top:8px" onclick="cancelHelp(' + jsq(hs.id) + ')">' + esc(t2("help_cancel")) + "</button>";
+    box.dataset.helpSig=sig;
+    var epoch = SESSION_EPOCH, helpVersion = STU.helpVersion || 0; STU.helpTimer = setTimeout(async function () { if (!sessionAlive(epoch) || STU.helpBusy || (STU.helpVersion || 0) !== helpVersion) return; try { var r = await sb.rpc("my_help"); if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion || 0) === helpVersion) { if(!r.error) {STU.help = r.data; STU.helpStale=false;} else STU.helpStale=true; } } catch (e) { if(sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion||0)===helpVersion) STU.helpStale=true; } if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion || 0) === helpVersion) paintHelp(); }, 4000);
     return;
   }
   box.innerHTML = (hs.status === "done" ? '<div class="okbox">' + esc(t2("help_done")) + "</div>" : "")
@@ -3578,9 +3669,10 @@ function paintHelp() {
     + (ME.in_class ? "" : '<div class="muted" style="margin-top:6px">' + esc(t2("help_only_class")) + "</div>");
 }
 async function refreshHelp() {
-  var epoch = SESSION_EPOCH;
-  try { var r = await sb.rpc("my_help"); if (r.error) throw r.error; if (sessionAlive(epoch)) { STU.help = r.data; STU.helpStale = false; paintHelp(); } }
-  catch (e) { if (sessionAlive(epoch)) alertBox(friendlyDbError(e)); }
+  var epoch = SESSION_EPOCH, version=STU.helpVersion||0;
+  if(STU.helpBusy) return;
+  try { var r = await sb.rpc("my_help"); if (r.error) throw r.error; if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion||0)===version) { STU.help = r.data; STU.helpStale = false; paintHelp(); } }
+  catch (e) { if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion||0)===version) alertBox(friendlyDbError(e)); }
 }
 async function helpAction(cancel, id) {
   if (!ME || STU.helpBusy || LOGGING_OUT) return;
@@ -3599,7 +3691,7 @@ async function helpAction(cancel, id) {
     if (sessionAlive(epoch)) { STU.helpBusy = false; paintHelp(); }
   }
 }
-async function askHelp() { return helpAction(false); }
+async function askHelp() { if(STU.renderContext && STU.renderContext!==submissionContext()) { toast(LANG==="en"?"Classroom changed; refresh first.":"课堂状态已改变，请先刷新。",true); return; } return helpAction(false); }
 async function cancelHelp(id) { return helpAction(true, id); }
 
 /* ---------- 学生：带回家 ---------- */
@@ -3739,11 +3831,11 @@ async function demoSubmitPage(force) {
   var app = $("app");
   if (STU.busy && $("sSend") && !force) return;
   var epoch = SESSION_EPOCH;
-  if (!STU.mates || STU.dataStale) { if (!await loadDemoP2()) { if (sessionAlive(epoch)) submissionLoadError(app); return; } }
+  if (!STU.mates || STU.dataStale) { if (!await loadDemoP2()) { if (sessionAlive(epoch) && location.hash === "#/s/submit") submissionLoadError(app); return; } }
   if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
-  var d = loadDraft(), names = demoTaskNames(ME.demo_tasks);
-  var curTask = /^T\d+$/.test(d.task) && parseInt(d.task.slice(1), 10) <= names.length ? d.task : "T1";
-  var h = whoHTML() + "<h1>📤 " + esc(t2("submit_h")) + "</h1>";
+  var d = loadDraft(), names = demoTaskNames(ME.demo_tasks), tasks=studentTasks(true), states=studentTaskStates(tasks,STU.week);
+  var curTask = studentTaskChoice(tasks,states,d);
+  var h = whoHTML() + studentTodayHTML(true);
   if (ME.archived) { app.innerHTML = h + '<div class="card"><div class="err">' + esc(t3("d_ended")) + "</div></div>"; return; }
   h += '<div class="card ' + (ME.in_class ? "glow" : "") + '">' + (ME.in_class ? '<div class="okbox" style="margin:0">✅ ' + esc(ME.class_name) + "</div>" : '<div class="err" style="margin:0">' + esc(t3("d_not_open")) + "</div>")
     + '<div class="row" style="margin-top:8px;gap:6px">' + (STU.week.length ? '<span class="muted">' + esc(t2("today")) + "</span>" + STU.week.map(function (s) { var i = parseInt(String(s.task).slice(1), 10) - 1; return '<span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(names[i] || s.task) + "</span>"; }).join("") : '<span class="muted">' + esc(t2("none_yet")) + "</span>") + "</div></div>";
@@ -3751,24 +3843,27 @@ async function demoSubmitPage(force) {
   h += '<details class="box"' + (STU.partners.length ? " open" : "") + "><summary>" + esc(t2("pt_title")) + (STU.partners.length ? ' <span class="pill acc">' + STU.partners.length + "</span>" : "") + '</summary><div class="in"><div class="muted">' + esc(t2("pt_hint")) + '</div><div class="chips" style="margin-top:8px">'
     + STU.mates.concat(extra).map(function (n) { var on = STU.partners.indexOf(n) >= 0; return '<button class="chip' + (on ? " on" : "") + '" onclick="togglePartner(' + jsq(n) + ')">' + (on ? "✅ " : "") + esc(n) + "</button>"; }).join("")
     + '</div><div class="row" style="margin-top:8px;gap:6px"><input id="dmMate" style="flex:1" placeholder="' + esc(t3("d_mates_add")) + '"><button class="btn ghost sm" onclick="addDemoMate()">' + esc(t3("d_add")) + "</button></div></div></details>";
-  h += '<div class="card"><label style="margin-top:0">' + esc(t2("task")) + "</label>"
-    + names.map(function (n, i) { var v = "T" + (i + 1); return '<label class="file" style="cursor:pointer;margin:6px 0 0;font-weight:400"><input type="radio" name="task" value="' + v + '"' + (v === curTask ? " checked" : "") + ' onchange="saveDraft()"><div class="sp"><b>' + esc(n) + "</b></div></label>"; }).join("")
+  h += '<div class="card st-submit" id="stTasks"><div class="st-kicker">01 · ' + studentText("选择任务","CHOOSE TASK") + '</div><h2>' + esc(t2("task")) + '</h2>' + studentTodayTaskHTML(tasks,states,curTask) + '<div class="st-kicker st-step">02 · ' + studentText("准备作品","PREPARE WORK") + '</div>'
     + '<div class="grid2"><div><label>' + esc(t2("board")) + '</label><select id="sBoard" onchange="saveDraft()"><option' + (d.board === "ESP32" ? "" : " selected") + ">Arduino Uno</option><option" + (d.board === "ESP32" ? " selected" : "") + ">ESP32</option></select></div>"
     + "<div><label>" + esc(t2("problem")) + '</label><input id="sProb" value="' + esc(d.problem || "") + '" placeholder="' + esc(t2("problem_ph")) + '" oninput="saveDraft()"></div></div>'
     + "<label>" + esc(t2("code")) + ' *</label><textarea class="code" id="sCode" spellcheck="false" placeholder="' + esc(t2("code_ph")) + '" oninput="saveDraft()">' + esc(d.code || "") + "</textarea>"
     + '<details class="box"><summary>' + esc(t2("log")) + '</summary><div class="in"><textarea class="code" id="sLog" style="min-height:90px" spellcheck="false" placeholder="' + esc(t2("log_ph")) + '" oninput="saveDraft()">' + esc(d.log || "") + "</textarea></div></details>"
-    + '<button class="btn wide" style="margin-top:12px" id="sSend" onclick="submitDemo()"' + (ME.in_class ? "" : " disabled") + ">" + esc(t2("send")) + '</button><div id="sMsg"></div></div>';
-  h += '<div class="card" style="border-style:dashed;border-color:var(--warn)"><h2>' + esc(t2("help_t")) + '</h2><div class="muted">' + esc(t2("help_hint")) + '</div><div id="helpBox"></div></div>';
+    + '<div class="st-kicker st-step">03 · ' + studentText("检查并提交","CHECK AND SUBMIT") + '</div><button class="btn wide" style="margin-top:12px" id="sSend" onclick="studentSubmitSelected(true)"' + (ME.in_class ? "" : " disabled") + ">" + esc(t2("send")) + '</button><div id="sMsg"></div></div>';
+  h += '<div id="stHelp" class="card st-help" style="border-style:dashed;border-color:var(--warn)"><h2>' + esc(t2("help_t")) + '</h2><div class="muted">' + esc(t2("help_hint")) + '</div><div id="helpBox"></div></div>';
+  if(STU.renderContext && STU.renderContext!==submissionContext() && (d.code || STU.mb.file)) STU.taskChanged=true;
+  STU.renderContext=submissionContext();
   app.innerHTML = h;
-  paintHelp();
+  if(d.task && d.task!==curTask)STU.taskChanged=true;
+  studentUpdateTaskHint(false); paintHelp();
   clearInterval(STU.meTimer);
   STU.meTimer = setInterval(async function () {
-    if (STU.busy || location.hash !== "#/s/submit" || !ME || ME.role !== "demo" || document.visibilityState !== "visible") return;
-    var was = ME.in_class + "|" + ME.class_week + "|" + JSON.stringify(ME.demo_tasks);
+    if (STU.busy || STU.todayBusy || STU.confirmTask || location.hash !== "#/s/submit" || !ME || ME.role !== "demo" || document.visibilityState !== "visible") return;
+    var was = submissionContext() + "|" + JSON.stringify(ME.demo_tasks);
     var epoch = SESSION_EPOCH;
     try { await refreshMe(); } catch (e) { return; }
-    if (!sessionAlive(epoch) || STU.busy) return;
-    if (was !== ME.in_class + "|" + ME.class_week + "|" + JSON.stringify(ME.demo_tasks)) { saveDraft(); await loadDemoP2(); if (sessionAlive(epoch) && !STU.busy) demoSubmitPage(); }
+    if (!sessionAlive(epoch) || STU.busy || STU.todayBusy || location.hash!=="#/s/submit") return;
+    if (was !== submissionContext() + "|" + JSON.stringify(ME.demo_tasks)) { saveDraft(); var changedOK=await loadDemoP2(); if (sessionAlive(epoch) && !STU.busy && location.hash==="#/s/submit") {if(changedOK)demoSubmitPage();else submissionLoadError($("app"));} }
+    else { var ok=await loadDemoP2(); if(ok && sessionAlive(epoch) && !STU.busy && location.hash==="#/s/submit") { studentRefreshTaskStatus(); paintHelp(); } }
   }, 30000);
 }
 function addDemoMate() {
@@ -4139,19 +4234,18 @@ function startCheckWatch() {
   var epoch = SESSION_EPOCH;
   var tick = async function () {
     if (!sessionAlive(epoch) || ME.role !== "student") return;
-    if (document.visibilityState === "visible" && !STU.busy) {
-      var r; try { r = await sb.rpc("my_week_submissions"); } catch (e) { r = {error:e}; }
-      if (!r.error && sessionAlive(epoch) && !STU.busy && ME.role === "student") {
+    if (document.visibilityState === "visible" && !STU.busy && !STU.todayBusy) {
+      var context = submissionContext(), r; try { r = await sb.rpc("my_week_submissions"); } catch (e) { r = {error:e}; }
+      if (!r.error && sessionAlive(epoch) && !STU.busy && !STU.todayBusy && ME.role === "student" && context === submissionContext()) {
         var list = r.data || [], now = {}, got = [];
         list.forEach(function (x) { var k = x.task + "|" + x.created_at; now[k] = x.checked; if (_chkSeen && x.checked && _chkSeen[k] !== true) got.push(x); });
-        var changed = _chkSeen && JSON.stringify(now) !== JSON.stringify(_chkSeen);
+        var changed = !_chkSeen || JSON.stringify(now) !== JSON.stringify(_chkSeen);
         _chkSeen = now; STU.week = list;
-        got.forEach(function (x, i) { setTimeout(function () { if (sessionAlive(epoch)) checkedFx(x); }, i * 2200); });
-        if (got.length) { try { var rp = await sb.rpc("my_progress"); if (!rp.error && sessionAlive(epoch) && S) (rp.data || []).forEach(function (p) { S.progress[p.week] = p; }); } catch (e) {} }
-        if (changed && sessionAlive(epoch) && !STU.busy) {
-          var ae = document.activeElement, typing = ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT");
-          if (location.hash === "#/s/submit" && !typing) { saveDraft(); stuSubmit(); }
-          else if (location.hash === "#/s/progress" && got.length) stuProgress();
+        got.forEach(function (x, i) { setTimeout(function () { if (sessionAlive(epoch) && context===submissionContext()) checkedFx(x); }, i * 2200); });
+        if (changed) { try { var rp = await sb.rpc("my_progress"); if (!rp.error && sessionAlive(epoch) && context===submissionContext() && S) { var pmap={}; (rp.data || []).forEach(function (p) { pmap[p.week] = p; }); S.progress=pmap; } } catch (e) {} }
+        if (changed && sessionAlive(epoch) && context===submissionContext() && !STU.busy) {
+          if (location.hash === "#/s/submit") studentRefreshTaskStatus();
+          else if (location.hash === "#/s/progress") stuProgress();
         }
       }
     }
@@ -4180,6 +4274,47 @@ function whoWeekHTML() {
   return '<div class="whowk"><span class="wk">' + esc(ME.class_week) + "</span><span>" + esc(LANG === "en" ? "This week" : "这周") + (tp ? "：<b>" + esc(tp) + "</b>" : "") + "</span>" + (ME.finishing ? '<span class="pill ok">📦 ' + esc(LANG === "en" ? "Finishing week" : "成品化周") + "</span>" : "") + "</div>";
 }
 function attLabel(a) { return { "✓": tx("att_ok"), "迟": tx("att_late"), "补": tx("att_make"), "缺": tx("att_abs") }[a] || tx("att_none"); }
+function growthState(p) {
+  p=p||{}; var rank=completeRank(p.complete);
+  // A pending challenge after Basic was checked remains visible as pending.
+  if(p.pending) return {key:"pending",icon:"○",label:studentText("待检查","Pending review")};
+  if(rank>=2) return {key:"challenge",icon:"★",label:studentText("挑战完成","Challenge checked")};
+  if(rank===1) return {key:"basic",icon:"✓",label:studentText("基础完成","Basic checked")};
+  if(p.attend==="缺") return {key:"absent",icon:"–",label:studentText("缺席","Absent")};
+  if(isPresent(p.attend)) return {key:"present",icon:"•",label:studentText("已出席","Attended")};
+  return {key:"empty",icon:"·",label:studentText("暂无记录","No record")};
+}
+function growthDetailHTML(w,p) {
+  p=p||{}; var st=growthState(p);
+  return '<div class="st-growth-detail"><div class="st-kicker">' + esc(w) + ' · ' + studentText("周次详情","WEEK DETAILS") + '</div><h3>' + esc(topicOf(ME.level,w) || w) + '</h3><div class="row"><span class="st-week-state st-' + st.key + '">' + esc(st.icon+" "+st.label) + '</span><span class="muted">' + esc(studentText("出席：","Attendance: ") + attLabel(p.attend)) + '</span></div>' + (p.complete?'<p class="muted">'+esc(studentText("完成度：","Completion: ")+p.complete)+'</p>':"") + (p.summary?'<p class="st-summary">'+esc(p.summary)+'</p>':'<p class="muted">'+studentText("暂无老师总结。","No teacher note yet.")+'</p>') + '<button class="btn ghost sm" onclick="stuWeekJump(' + jsq(w) + ')">' + studentText("查看原周次记录","View week record") + '</button></div>';
+}
+function growthMapHTML(P,cur) {
+  var selected=WEEKS.indexOf(STU.growthWeek)>=0?STU.growthWeek:WEEKS.indexOf(cur)>=0?cur:"W1";
+  var h='<section class="card st-growth"><div class="st-kicker">36 WEEKS · ' + studentText("成长地图","GROWTH MAP") + '</div><h2>'+studentText("我的学习旅程","My learning journey")+'</h2><p class="muted">'+studentText("点选任意一周查看学习主题、出席状态和老师总结。","Select any week to see its topic, attendance and teacher notes.")+'</p><div class="st-week-grid">';
+  WEEKS.forEach(function(w){var st=growthState(P[w]); h+='<button type="button" class="st-week st-'+st.key+(w===cur?" current":"")+'" data-growth-week="'+esc(w)+'" aria-pressed="'+(w===selected)+'" aria-label="'+esc(w+" · "+st.label+(w===cur?studentText(" · 当前周"," · Current week"):""))+'" onclick="growthSelect('+jsq(w)+')"><small>'+esc(w)+'</small><b>'+esc(st.icon)+'</b></button>';});
+  h+='</div><div class="st-growth-legend">'+["basic","challenge","pending","present","absent","empty"].map(function(k){var labels={basic:"✓ "+studentText("基础","Basic"),challenge:"★ "+studentText("挑战","Challenge"),pending:"○ "+studentText("待检查","Pending"),present:"• "+studentText("出席","Attended"),absent:"– "+studentText("缺席","Absent"),empty:"· "+studentText("无记录","No record")};return '<span class="st-week-state st-'+k+'">'+esc(labels[k])+'</span>';}).join("")+'</div><div id="stGrowthDetail">'+growthDetailHTML(selected,P[selected])+'</div></section>';
+  return h;
+}
+function growthSelect(w) {
+  if(WEEKS.indexOf(w)<0 || !S || !ME) return;
+  STU.growthWeek=w;
+  document.querySelectorAll("[data-growth-week]").forEach(function(el){el.setAttribute("aria-pressed",String(el.dataset.growthWeek===w));});
+  var e=$("stGrowthDetail");if(e)e.innerHTML=growthDetailHTML(w,(S.progress||{})[w]);
+}
+async function studentRefreshPage(which) {
+  if(!ME || STU.pageRefreshBusy || ["progress","files"].indexOf(which)<0 || (which==="progress" && ME.role!=="student")) return;
+  var epoch=SESSION_EPOCH, hash="#/s/"+which, btn=$("stPageRefresh");
+  if(location.hash!==hash)return;
+  STU.pageRefreshBusy=true; if(btn)btn.disabled=true;
+  try {
+    var r=await sb.rpc(which==="progress"?"my_progress":"my_files");
+    if(r.error)throw r.error;
+    if(!sessionAlive(epoch)||location.hash!==hash||!S)return;
+    if(which==="progress"){var data={};(r.data||[]).forEach(function(p){data[p.week]=p;});S.progress=data;stuProgress();}
+    else {S.files=r.data||[];stuFiles();}
+  }catch(e){if(sessionAlive(epoch)&&location.hash===hash)toast(friendlyDbError(e),true);}
+  finally{if(sessionAlive(epoch)){STU.pageRefreshBusy=false;if($("stPageRefresh"))$("stPageRefresh").disabled=false;}}
+}
 function stuProgress() {
   var en = LANG === "en", P = S.progress || {};
   var rows = WEEKS.filter(function (w) { var p = P[w]; return p && (p.attend || p.complete || p.pending || p.summary); });
@@ -4193,13 +4328,8 @@ function stuProgress() {
     else if (n === weekNum(cur) && !p0.attend) continue;
     else break;
   }
-  var h = whoHTML() + progSeg("p") + "<h1>📊 " + esc(tx("my_progress")) + "</h1>";
-  // 36 格进度条
-  h += '<div class="card"><div class="heat stuheat"><div class="strip">' + WEEKS.map(function (w) {
-    var p = P[w] || {}, rk = completeRank(p.complete);
-    var cls = rk >= 2 ? "h-c" : (rk === 1 ? "h-b" : (p.pending ? "h-p" : (p.attend === "缺" ? "h-x" : (isPresent(p.attend) ? "h-a" : ""))));
-    return '<i class="' + cls + (w === cur ? " cur" : "") + '" title="' + esc(w + " · " + topicOf(ME.level, w)) + '" onclick="stuWeekJump(\'' + w + '\')"></i>';
-  }).join("") + '</div><div class="legend"><span><i class="h-c" style="display:inline-block"></i>' + (en ? "Challenge" : "挑战") + '</span><span><i class="h-b" style="display:inline-block"></i>' + (en ? "Basic" : "基础") + '</span><span><i class="h-p" style="display:inline-block"></i>' + esc(tx("waiting")) + '</span><span><i class="h-x" style="display:inline-block"></i>' + (en ? "Absent" : "缺席") + "</span></div></div>"
+  var h = whoHTML() + progSeg("p") + '<div class="row"><h1>📊 ' + esc(tx("my_progress")) + '</h1><span class="sp"></span><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'progress\')">' + studentText("↻ 刷新进度","↻ Refresh progress") + "</button></div>";
+  h += growthMapHTML(P,cur) + '<div class="card">'
     + '<div class="badges">'
     + '<div class="badge' + (streak >= 3 ? " hot" : "") + '"><i>🔥</i><b data-count="' + streak + '">0</b><small>' + (en ? "week streak" : "连续出席（周）") + "</small></div>"
     + '<div class="badge"><i>✅</i><b data-count="' + done + '">0</b><small>' + esc(tx("done")) + "</small></div>"
@@ -4228,7 +4358,7 @@ function stuWeekJump(w) {
 }
 function stuFiles() {
   var list = S.files.slice().sort(function (a, b) { var wa = a.week ? weekNum(a.week) : 0, wb = b.week ? weekNum(b.week) : 0; return wb - wa || String(b.created_at).localeCompare(String(a.created_at)); });
-  var h = whoHTML() + "<h1>📥 " + esc(tx("files")) + "</h1>";
+  var h = whoHTML() + '<div class="row"><h1>📥 ' + esc(tx("files")) + '</h1><span class="sp"></span><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')">' + studentText("↻ 刷新资料","↻ Refresh files") + "</button></div>";
   if (!list.length) h += '<div class="card"><div class="empty">' + esc(tx("no_files")) + "</div></div>";
   var last = null;
   list.forEach(function (f) {
@@ -4341,23 +4471,56 @@ async function photosHTML(paths) {
 
 /* ---------- 学生：💾 我的 Code ---------- */
 function progSeg(on) { return '<div class="seg" style="margin:4px 0 2px"><button class="' + (on === "p" ? "on" : "") + '" onclick="go(\'#/s/progress\')">' + esc(t4("tab_prog")) + '</button><button class="' + (on === "c" ? "on" : "") + '" onclick="go(\'#/s/code\')">' + esc(t4("tab_code")) + '</button><button class="' + (on === "h" ? "on" : "") + '" onclick="go(\'#/s/history\')">📜 ' + (LANG === "en" ? "Past" : "历年") + "</button></div>"; }
-async function clLoad() { var r = await sb.rpc("my_code_lib"); if (r.error) throw r.error; CL.lib = r.data; return CL.lib; }
+async function clLoad() { var epoch=SESSION_EPOCH, r = await sb.rpc("my_code_lib"); if (r.error) throw r.error; if(!sessionAlive(epoch)) throw Error("Session changed"); CL.lib = r.data; return CL.lib; }
+function studentLibraryFilters(L,filter) {
+  var f=filter||{}, q=String(f.q||"").trim().toLowerCase(), kind=f.kind||"", scope=f.scope||"";
+  function match(x,isSub) {
+    if(kind && x.kind!==kind)return false;
+    if(isSub && f.status && (f.status==="checked")!==!!x.checked)return false;
+    if(!isSub && f.status)return false;
+    var h=isSub?[x.week,taskLabelS(x.task),x.task,topicOf(x.level||ME.level,x.week),x.kind]:[x.title,x.kind];
+    return !q || h.join(" ").toLowerCase().indexOf(q)>=0;
+  }
+  return {files:scope==="subs"?[]:(L.files||[]).filter(function(x){return match(x,false);}),subs:scope==="mine"?[]:(L.subs||[]).filter(function(x){return match(x,true);})};
+}
+function studentLibraryChange(k,v) {
+  STU.libraryFilter=STU.libraryFilter||{};STU.libraryFilter[k]=v;
+  if(k==="scope" && v==="mine") STU.libraryFilter.status="";
+  studentLibraryRender();
+}
+function studentLibraryReset() {STU.libraryFilter={};studentLibraryRender();}
+function studentLibraryRender() {
+  if(location.hash!=="#/s/code" || !CL.lib || !ME || ME.role!=="student")return;
+  var old=$("stLibSearch"), focused=old&&document.activeElement===old;
+  if(old&&old.dataset.composing==="1")return;
+  var range=focused?[old.selectionStart,old.selectionEnd]:null;
+  var app=$("app"), L=CL.lib, f=STU.libraryFilter||{}, filtered=studentLibraryFilters(L,f);
+  var files=filtered.files,subs=filtered.subs;
+  function opts(values,current){return values.map(function(x){return '<option value="'+esc(x[0])+'"'+((current||"")===x[0]?' selected':'')+'>'+esc(x[1])+'</option>';}).join("");}
+  var nf=(L.files||[]).filter(function(x){return x.kind!=="photo";}).length,np=(L.files||[]).length-nf;
+  var filters='<section class="card st-lib-panel"><div class="st-kicker">MY CODE · '+studentText("作品资料库","PROJECT LIBRARY")+'</div><h2>'+studentText("找到自己的作品","Find your work")+'</h2><div class="st-lib-grid"><input id="stLibSearch" aria-label="'+esc(studentText("搜索作品","Search work"))+'" placeholder="'+esc(studentText("搜索名称、周次、任务或主题","Search name, week, task or topic"))+'" value="'+esc(f.q||"")+'" oncompositionstart="this.dataset.composing=1" oncompositionend="delete this.dataset.composing;studentLibraryChange(\'q\',this.value)" oninput="if(this.dataset.composing!==\'1\')studentLibraryChange(\'q\',this.value)"><select aria-label="'+studentText("来源","Source")+'" onchange="studentLibraryChange(\'scope\',this.value)">'+opts([["",studentText("所有作品","All work")],["mine",studentText("自己保存","Saved by me")],["subs",studentText("交过的作业","Submitted work")]],f.scope)+'</select><select aria-label="'+studentText("文件类型","File type")+'" onchange="studentLibraryChange(\'kind\',this.value)">'+opts([["",studentText("所有类型","All types")],["ino","Arduino / .ino"],["mblock","mBlock"],["photo",studentText("照片","Photos")]],f.kind)+'</select><select aria-label="'+studentText("检查状态","Review status")+'" onchange="studentLibraryChange(\'status\',this.value)"'+(f.scope==="mine"?" disabled":"")+'>'+opts([["",studentText("所有状态","All statuses")],["pending",studentText("待检查作业","Pending submissions")],["checked",studentText("已验收作业","Checked submissions")]],f.status)+'</select></div><div class="row" style="margin-top:10px"><span class="muted">'+files.length+' '+studentText("保存作品","saved")+' · '+subs.length+' '+studentText("提交记录","submissions")+'</span><span class="sp"></span><button class="btn ghost sm" onclick="studentLibraryReset()">'+studentText("清除筛选","Clear filters")+'</button></div></section>';
+  studentLibraryBody(app,L,files,subs,nf,np,filters);
+  if(range&&$("stLibSearch")){var input=$("stLibSearch");input.focus({preventScroll:true});input.setSelectionRange(range[0],range[1]);}
+}
 async function stuCode() {
-  var app = $("app");
-  app.innerHTML = whoHTML() + progSeg("c") + '<div class="loading"><i></i><i></i><i></i></div>';
-  try { await clLoad(); } catch (e) { app.innerHTML = whoHTML() + progSeg("c") + '<div class="card"><div class="err">' + esc(friendlyDbError(e)) + "</div></div>"; return; }
-  var L = CL.lib, files = L.files || [], subs = L.subs || [];
-  var nf = files.filter(function (f) { return f.kind !== "photo"; }).length, np = files.length - nf;
+  var app=$("app"), epoch=SESSION_EPOCH;
+  app.innerHTML=whoHTML()+progSeg("c")+'<div class="loading"><i></i><i></i><i></i></div>';
+  try{await clLoad();}
+  catch(e){if(sessionAlive(epoch)&&location.hash==="#/s/code")app.innerHTML=whoHTML()+progSeg("c")+'<div class="card"><div class="err">'+esc(friendlyDbError(e))+'</div><button class="btn" onclick="stuCode()">'+studentText("重试","Retry")+'</button></div>';return;}
+  if(sessionAlive(epoch)&&location.hash==="#/s/code")studentLibraryRender();
+}
+function studentLibraryBody(app,L,files,subs,nf,np,filters) {
   var ip = infoPair(t4("code_tip"));
-  var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box;
+  var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box + filters;
   h += '<div class="row" style="gap:8px;margin:10px 0"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button><span class="muted droph">' + esc(t4("drop")) + "</span></div>";
   var mine = files.length ? '<div class="llist">' + files.map(function (f) {
     return '<button type="button" class="lrow clrow" onclick="clOpenFile(' + jsq(f.id) + ')"><span class="fi">' + kindIcon(f.kind) + '</span><span class="sp"><b>' + esc(f.title) + '</b><small class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16))
       + (f.kind !== "ino" && f.size ? " · " + fmtSize(f.size) : "") + (f.nver ? " · " + esc(t4("ver_n").replace("{N}", f.nver)) : "") + "</small></span><span class=\"chev\">›</span></button>";
-  }).join("") + "</div>" : '<div class="empty">' + esc(t4("none_mine")) + "</div>";
-  h += foldHTML("cl:mine", true, "<b>" + esc(t4("mine")) + '</b><span class="pill">' + files.length + "</span>", mine, "", false);
+  }).join("") + "</div>" : '<div class="empty">' + esc(Object.values(STU.libraryFilter||{}).some(Boolean)?studentText("没有符合筛选的保存作品。","No matching saved work."):t4("none_mine")) + "</div>";
+  var filtering=Object.values(STU.libraryFilter||{}).some(Boolean);
+  h += foldHTML("cl:mine", true, "<b>" + esc(t4("mine")) + '</b><span class="pill">' + files.length + "</span>", mine, "", filtering);
   h += '<div class="sec">' + esc(t4("subs")) + "</div>";
-  if (!subs.length) h += '<div class="card"><div class="empty">' + esc(t4("none_subs")) + "</div></div>";
+  if (!subs.length) h += '<div class="card"><div class="empty">' + esc(filtering?studentText("没有符合筛选的提交记录。","No matching submissions."):t4("none_subs")) + "</div></div>";
   var byW = [], idx = {};
   subs.forEach(function (s) { if (!(s.week in idx)) { idx[s.week] = byW.length; byW.push({ w: s.week, items: [] }); } byW[idx[s.week]].items.push(s); });
   h += '<div class="flist one">' + byW.map(function (g, gi) {
@@ -4367,7 +4530,7 @@ async function stuCode() {
       return '<button type="button" class="lrow clrow" onclick="clOpenSub(' + jsq(s.id) + ')"><span class="fi">' + kindIcon(s.kind) + '</span><span class="sp"><b>' + esc(taskLabelS(s.task)) + '</b><small class="muted">'
         + esc(fmtTime(s.created_at).slice(0, 16)) + " · " + esc(s.checked ? t4("checked") : t4("pending")) + (s.photos && s.photos.length ? " · 🖼️ " + s.photos.length : "") + '</small></span><span class="chev">›</span></button>';
     }).join("") + "</div>";
-    return foldHTML("cl:w:" + g.w, gi === 0, head, body, "", false);
+    return foldHTML("cl:w:" + g.w, gi === 0, head, body, "", filtering);
   }).join("") + "</div>";
   app.innerHTML = h;
 }
