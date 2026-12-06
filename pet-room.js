@@ -1,19 +1,24 @@
-/* Phase 4B — local presentation only. Existing room coordinates remain in 800×380 space. */
+/* Phase 4B V5 — illustrated isometric room; saved furniture offsets are unchanged. */
 (function(){
   'use strict';
-  const W=800,H=380, bounds={x0:128,x1:672,y0:304,y1:364};
+  const W=800,H=380, TOP=-153.333333, HEIGHT=H-TOP, bounds={x0:128,x1:672,y0:280,y1:352};
+  const base=typeof document!=="undefined"&&document.currentScript?new URL("assets/isometric/",document.currentScript.src).href:"assets/isometric/";
+  const asset=name=>base+name+".webp";
+  const species=["rabbit","dog","cat","robot","mechdog","tank","drone","mecha"];
+  const floorLimit=y=>Math.max(128,Math.ceil((y-260)*2.15+72));
+  const valid=p=>p.y>=bounds.y0&&p.y<=bounds.y1&&p.x>=floorLimit(p.y)&&p.x<=W-floorLimit(p.y);
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-  const point=(x,y)=>({x:clamp(x,bounds.x0,bounds.x1),y:clamp(y,bounds.y0,bounds.y1)});
+  const point=(x,y)=>{y=clamp(y,bounds.y0,bounds.y1);const l=floorLimit(y);return {x:clamp(x,l,W-l),y};};
   const inside=(p,r)=>p.x>=r.x0&&p.x<=r.x1&&p.y>=r.y0&&p.y<=r.y1;
   // Grid route: four-neighbour links, never cross an occupied cell. Rugs/wall art are ignored.
   function route(from,to,blocks){
     const nodes=[];
     for(let y=bounds.y0;y<=bounds.y1;y+=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){
-      let p={x,y};if(!blocks.some(r=>inside(p,r)))nodes.push(p);
+      let p={x,y};if(valid(p)&&!blocks.some(r=>inside(p,r)))nodes.push(p);
     }
     const clear=(a,b)=>{
       let n=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/4));
-      for(let i=0;i<=n;i++)if(blocks.some(r=>inside({x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n},r)))return false;
+      for(let i=0;i<=n;i++){const p={x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n};if(!valid(p)||blocks.some(r=>inside(p,r)))return false;}
       return true;
     };
     const near=(p,requireClear)=>nodes.slice().sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y)).find(n=>!requireClear||clear(p,n));
@@ -30,7 +35,7 @@
     return result;
   }
   // Room shell: dimensional walls and tiled floor, independent browser theme and room lighting.
-  function shell(bot,day,paper,stage){
+  function legacyShell(bot,day,paper,stage){
     let s='<g class="p4b-shell"><rect width="800" height="380" fill="var(--room-back)"/>'+
     '<path d="M0 0H800V264L740 292H60L0 264Z" fill="'+(paper?'url(#wp)':'var(--room-wall)')+'"/>'+
     '<path d="M0 0L60 27V292L0 264Z" fill="var(--room-side)"/><path d="M800 0L740 27V292L800 264Z" fill="var(--room-side)"/>'+
@@ -60,7 +65,7 @@
     s+='<path d="M0 264L60 292M740 292L800 264" stroke="var(--room-edge)" stroke-width="2"/>';
     return s+'</g>';
   }
-  function decoration(svg,id,slot,bot){
+  function legacyDecoration(svg,id,slot,bot){
     if(!bot)return svg;
     // Repaint familiar items without changing names, slot, hit box or ownership. Retain seasonal originals.
     if(slot==='bed'){
@@ -74,80 +79,104 @@
     if(slot==='rug'||slot==='wall'||slot==='furn')return svg.replace(/#8D6E63|#A1887F|#6D4C41|#5D4037|#B07A48/gi,m=>({'#8D6E63':'#56758b','#A1887F':'#83a5b6','#6D4C41':'#39566b','#5D4037':'#243d52','#B07A48':'#729aab'}[m.toUpperCase()]));
     return svg;
   }
-  let active=null, importModel=null, preferences={paused:false,flat:false,night:null};
-  function stop(reset){
-    if(active){active.destroy();active=null;}
-    if(reset)preferences={paused:false,flat:false,night:null};
+  // Backgrounds are separate, pre-cached day/night illustrations; SVG behind is a fallback.
+  function shell(bot,day,paper,stage){
+    const type=bot?'lab':'cottage';
+    return '<rect x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" fill="var(--room-back)"/>'+legacyShell(bot,day,paper,stage)+
+      '<image class="p5-day" href="'+asset(type+'-day')+'" x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" preserveAspectRatio="none"/>'+
+      '<image class="p5-night" href="'+asset(type+'-night')+'" x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" preserveAspectRatio="none"/>'+
+      (!bot?'<g class="p5-bowl" transform="translate(305 320)" pointer-events="none"><ellipse cy="3" rx="28" ry="9" fill="#5b413c" opacity=".15"/><path d="M-24 -12Q-22 6-15 8Q0 13 15 8Q22 6 24-12Z" fill="#91b9a0" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="24" ry="10" fill="#f9e5c6" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="17" ry="6" fill="#9e7759"/><g fill="#b98b62"><circle cx="-8" cy="-14" r="3"/><circle cx="3" cy="-10" r="3"/><circle cx="10" cy="-14" r="3"/><circle cx="-2" cy="-15" r="3"/></g></g>':'')+
+      (paper?'<path d="M36 -56L400 -143 762 -56V206L400 124 36 206Z" fill="url(#wp)" opacity=".10" pointer-events="none"/><path class="p5-wallpaper" d="M38 -52 L400 -143 762 -52V-35L400 -126 38 -35Z" fill="url(#wp)" stroke="#75665b" stroke-width="1.2"/>':'');
   }
+  const art={
+    plant:['plant',120,306,88,125],bookshelf:['bookshelf',120,306,135,155],
+    lamp:['lamp',120,306,72,155],desk:['desk',120,306,170,145],
+    aquarium:['aquarium',120,306,140,140],printer3d:['printer3d',120,306,125,145],
+    basket:['bed',640,304,160,126],tent:['tent',640,304,148,148],beanbag:['beanbag',640,304,133,110],
+    spacepod:['dock',640,304,142,148],rug_blue:['rug-tech',400,343,245,105]
+  };
+  function decoration(svg,id,slot,bot){
+    let d=art[id];
+    if(!id&&slot==='bed')d=[bot?'dock':'bed',bot?640:210,304,165,145];
+    else if(!id&&slot==='rug')d=[bot?'rug-tech':'rug-flower',440,343,240,98];
+    else if(slot==='bed'&&bot&&id!=='spacepod')return '<g transform="translate(0 -31)">'+legacyDecoration(svg,id,slot,bot)+'</g>';
+    if(d){const [img,x,y,w,h]=d;return '<image class="p5-furniture" href="'+asset(img)+'" x="'+(x-w/2)+'" y="'+(y-h)+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet"/>';}
+    return '<g class="p5-legacy-decor">'+legacyDecoration(svg,id,slot,bot)+'</g>';
+  }
+  // Offsets in the database remain the original x/y. Clamp the *render* to the new floor;
+  // the editor starts from that visible position and saves only when requested.
+  function offset(slot,x,y){
+    x=Number.isFinite(+x)?+x:0;y=Number.isFinite(+y)?+y:0;
+    if(slot==='wall')return {x:clamp(x,-290,290),y:clamp(y,-90,90)};
+    if(slot==='rug')return {x:clamp(x,-100,100),y:clamp(y,-60,0)};
+    const ax=slot==='bed'?640:120,ay=slot==='bed'?304:306;
+    y=clamp(y,270-ay,337-ay);
+    const edge=Math.max(100,(ay+y-260)*2.15+42);
+    return {x:clamp(x,edge-ax,800-edge-ax),y};
+  }
+  function character(p,classic){
+    const id=species.includes(p.species)?p.species:'dog', stage=clamp(Number(p.stage)||0,0,4);
+    const old=window.IOTPET.svg(p,{size:300});
+    if(classic||p.hospital)return old;
+    return old+`<span class="p5-art" style="--growth:${[.76,.83,.9,.96,1][stage]||1}"><img class="p5-sprite" src="${asset(id)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')"></span>`;
+  }
+  let active=null, preferences={paused:false,classic:false,night:null};
+  function stop(reset){if(active){active.destroy();active=null;}if(reset)preferences={paused:false,classic:false,night:null};}
   function mount(view,p,slots,onPoke){
     stop(false);
     const room=view.querySelector('.p4b-room'),actor=view.querySelector('#petEl');
     if(!room||!actor||p.hospital)return;
-    const scene=room.querySelector('svg.bg'),bot=!!room.classList.contains('p4b-tech'),weak=p.hp<=30;
-    const control=view.querySelector('.p4b-controls');
-    const reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const scene=room.querySelector('svg.bg'),bot=room.classList.contains('p4b-tech'),weak=p.hp<=30;
+    const control=view.querySelector('.p4b-controls'),reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
     const blocks=[];
+    let restPoint={x:565,y:337};
     scene.querySelectorAll('.rmi[data-slot="furn"],.rmi[data-slot="bed"],.p4b-default-bed').forEach(g=>{
       try{const b=g.getBBox(),tr=g.transform.baseVal.consolidate(),x=tr?tr.matrix.e:0,y=tr?tr.matrix.f:0;
-        blocks.push({x0:b.x+x-55,x1:b.x+x+b.width+55,y0:b.y+y+b.height-22,y1:b.y+y+b.height+16});
+        blocks.push({x0:b.x+x-22,x1:b.x+x+b.width+22,y0:b.y+y+b.height-25,y1:b.y+y+b.height+12});
+        if(g.classList.contains('p4b-default-bed')||g.dataset.slot==='bed')restPoint=point(b.x+x+b.width/2,b.y+y+b.height+30);
       }catch(_){}
     });
-    let pos={x:400,y:352};
-    if(blocks.some(r=>inside(pos,r))){outer:for(let y=364;y>=304;y-=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){let q={x,y};if(!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
-    let path=[],frame=0,last=0,wait=1800,yaw=.32,model=null,disposed=false,drag=null,suppress=false,pendingReact=null,loadToken=0,lastDraw=0;
-    let paused=preferences.paused||reduced||weak,flat=preferences.flat,night=preferences.night===null?room.dataset.night==='true':preferences.night;
+    let pos=point(400,340),path=[],frame=0,last=0,wait=2200,disposed=false,paused=preferences.paused||weak||reduced,night=preferences.night===null?room.dataset.night==='true':preferences.night,classic=preferences.classic,resting=false,arrival=null,timers=new Set();
+    if(blocks.some(r=>inside(pos,r))){outer:for(let y=352;y>=280;y-=12)for(let x=128;x<=672;x+=16){let q={x,y};if(valid(q)&&!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
     const status=control&&control.querySelector('[data-status]'),btn=n=>control&&control.querySelector('[data-control="'+n+'"]');
     const say=t=>{if(status)status.textContent=t;};
-    const paint=()=>{actor.style.left=(pos.x/W*100)+'%';actor.style.top=(pos.y/H*100)+'%';actor.style.setProperty('--actor-scale',String(.84+(pos.y-304)/60*.16));};
+    const paint=()=>{actor.style.left=pos.x/W*100+'%';actor.style.top=(pos.y-TOP)/HEIGHT*100+'%';actor.style.setProperty('--actor-scale',String(.84+(pos.y-280)/72*.16));};
     const light=()=>{room.classList.toggle('p4b-night',night);if(btn('light'))btn('light').textContent=night?'☀ Day / 白昼':'☾ Night / 夜晚';};
-    const rotateButtons=enabled=>{for(const n of ['left','right'])if(btn(n))btn(n).disabled=!enabled;};
+    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode'))btn('mode').textContent=classic?'🎨 Illustrated / 手绘':'👕 Classic / 原装扮';};
     const pauseLabel=()=>{if(btn('pause')){btn('pause').textContent=paused?'▶ Walk / 走动':'Ⅱ Pause / 暂停';btn('pause').setAttribute('aria-pressed',String(paused));}};
-    function move(q){if(weak)return;const next=route(pos,q,blocks);path=next;if(!next.length)say('没有可通行路线 / No clear path');}
+    function later(f,ms){let id=setTimeout(()=>{timers.delete(id);if(!disposed)f();},ms);timers.add(id);}
+    function react(kind){actor.classList.remove('p5-react');void actor.offsetWidth;actor.classList.add('p5-react');later(()=>actor.classList.remove('p5-react'),650);}
+    function rest(on){resting=on;actor.classList.toggle('p5-resting',on);if(btn('rest'))btn('rest').textContent=on?'☀ Wake / 起床':'☾ Rest / 休息';}
+    function move(q,done){if(weak)return false;const next=route(pos,q,blocks);if(!next.length){say('没有可通行路线 / No clear path');return false;}arrival=done||null;path=next;return true;}
     function tick(now){
       if(disposed||!room.isConnected){destroy();return;}
       if(document.hidden){last=now;frame=requestAnimationFrame(tick);return;}
-      const dt=Math.min(50,now-(last||now));last=now;
-      let moving=false;
-      if(!paused&&!drag){
-        if(path.length){
-          const t=path[0],dx=t.x-pos.x,dy=t.y-pos.y,dist=Math.hypot(dx,dy),step=dt*.055;
-          if(dist<=step){pos={...t};path.shift();if(!path.length)wait=1500+Math.random()*2200;}
-          else{pos={x:pos.x+dx/dist*step,y:pos.y+dy/dist*step};moving=true;let target=Math.atan2(dx,dy*3);yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*.14;}
-        }else if((wait-=dt)<=0){move(point(bounds.x0+Math.random()*(bounds.x1-bounds.x0),307+Math.random()*51));wait=2200;}
+      const dt=Math.min(50,now-(last||now));last=now;let moving=false;
+      if(!paused&&!resting){
+        if(path.length){const t=path[0],dx=t.x-pos.x,dy=t.y-pos.y,d=Math.hypot(dx,dy),step=dt*.07;
+          if(d<=step){pos={...t};path.shift();if(!path.length){wait=2000+Math.random()*3000;let f=arrival;arrival=null;if(f)f();}}
+          else{pos={x:pos.x+dx/d*step,y:pos.y+dy/d*step};moving=true;if(Math.abs(dx)>1)actor.classList.toggle('p4b-left',dx<0);}
+        }else if(!reduced&&(wait-=dt)<=0){move(point(128+Math.random()*544,280+Math.random()*72));wait=2400;}
       }
-      actor.classList.toggle('p4b-moving',moving);
-      if(!model)actor.classList.toggle('p4b-left',Math.sin(yaw)<-.12);
-      paint();
-      if(model&&now-lastDraw>=30)try{lastDraw=now;model.draw(now,yaw,moving&&!paused,night,reduced||weak);}catch(_){model.dispose();model=null;actor.classList.remove('p4b-rendered');rotateButtons(false);say('2D · 图形设备兼容模式');}
-      frame=requestAnimationFrame(tick);
+      actor.classList.toggle('p4b-moving',moving);paint();frame=requestAnimationFrame(tick);
     }
-    function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);if(model)model.dispose();if(active&&active.destroy===destroy)active=null;}
-    active={destroy,react(kind){if(model)model.react(kind);else pendingReact=kind||'jump';},charge(){const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?'🔋 Charging complete / 充电完成':'✓ Feed complete / 喂食完成';room.appendChild(msg);setTimeout(()=>msg.remove(),1500);if(model)model.react();else pendingReact='jump';}};
+    function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);timers.forEach(clearTimeout);timers.clear();if(active&&active.destroy===destroy)active=null;}
+    function charge(){const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?'🔋 Charging complete / 充电完成':'✓ Feed complete / 喂食完成';room.appendChild(msg);later(()=>msg.remove(),1500);react('jump');if(!weak&&!paused&&!reduced){rest(false);move(bot?restPoint:point(305,337),()=>{react('jump');say(bot?'充电站 / Charging station':'食物区 / Food bowl');});}}
+    active={destroy,react,charge};
     actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label','Interact / 与伙伴互动');
     actor.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPoke();}});
-    actor.addEventListener('pointerdown',e=>{if(!model)return;drag={x:e.clientX,yaw};suppress=false;try{actor.setPointerCapture(e.pointerId)}catch(_){}});
-    actor.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>5){suppress=true;yaw=drag.yaw+dx*.025;paused=true;preferences.paused=true;pauseLabel();}});
-    actor.addEventListener('pointerup',()=>{drag=null;});actor.addEventListener('pointercancel',()=>{drag=null;suppress=true;});
-    actor.addEventListener('click',e=>{e.stopPropagation();if(suppress){suppress=false;return;}onPoke();});
-    scene.addEventListener('click',e=>{if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const rect=scene.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width*W,y=(e.clientY-rect.top)/rect.height*H;if(y<bounds.y0)return;move(point(x,y));if(!reduced){paused=false;preferences.paused=false;pauseLabel();}});
-    function load(){
-      if(flat||disposed)return;
-      const token=++loadToken;rotateButtons(false);
-      say('3D loading / 加载中…');
-      importModel=importModel||import('./pet3d.js').catch(e=>{importModel=null;throw e;});
-      importModel.then(m=>{if(disposed||flat||token!==loadToken||!room.isConnected)return;if(model)model.dispose();model=m.createPet3D(actor,p);if(pendingReact){model.react(pendingReact);pendingReact=null;}actor.classList.remove('p4b-left');actor.classList.add('p4b-rendered');rotateButtons(true);say('3D · 拖动伙伴旋转 / Drag to rotate');}).catch(()=>{if(!disposed&&token===loadToken&&!flat){rotateButtons(false);say('2D · 设备兼容模式 / Compatible mode');}});
-    }
+    actor.addEventListener('click',e=>{e.stopPropagation();onPoke();});
+    scene.addEventListener('click',e=>{if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const r=scene.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*HEIGHT+TOP;if(y<bounds.y0||y>bounds.y1||!valid({x,y}))return;rest(false);if(reduced){const q=route(pos,{x,y},blocks);if(q.length){pos=q.at(-1);paint();}return;}if(move({x,y})){paused=false;preferences.paused=false;pauseLabel();}});
     if(control)control.addEventListener('click',e=>{
-      const b=e.target.closest('button[data-control]');if(!b)return;
-      const n=b.dataset.control;
-      if(n==='pause'&&!weak){paused=!paused;preferences.paused=paused;pauseLabel();}
-      if(model&&(n==='left'||n==='right')){yaw+=(n==='left'?-1:1)*Math.PI/4;paused=true;preferences.paused=true;pauseLabel();}
+      const b=e.target.closest('button[data-control]');if(!b)return;const n=b.dataset.control;
+      if(n==='pause'&&!weak){if(resting)rest(false);paused=!paused;preferences.paused=paused;pauseLabel();}
       if(n==='light'){night=!night;preferences.night=night;light();}
-      if(n==='mode'){flat=!flat;preferences.flat=flat;b.textContent=flat?'3D view / 3D 模式':'2D view / 2D 模式';if(flat){loadToken++;rotateButtons(false);if(model)model.dispose();model=null;actor.classList.remove('p4b-rendered');say('2D · 原始伙伴外观');}else load();}
+      if(n==='mode'){classic=!classic;preferences.classic=classic;classicLabel();}
+      if(n==='rest'&&!weak){if(resting){rest(false);paused=preferences.paused||reduced;pauseLabel();say('醒来了 / Awake');}else if(reduced){rest(true);say('休息中 / Resting');}else if(move(restPoint,()=>{rest(true);say('休息中 / Resting');})){paused=false;pauseLabel();say('走向休息区 / Going to rest');}}
+      if(n==='play'&&!weak){rest(false);onPoke();}
     });
-    if(weak&&btn('pause'))btn('pause').disabled=true;
-    if(btn('mode'))btn('mode').textContent=flat?'3D view / 3D 模式':'2D view / 2D 模式';
-    paint();light();pauseLabel();rotateButtons(false);load();frame=requestAnimationFrame(tick);
+    if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
+    paint();light();classicLabel();pauseLabel();say(weak?'休息中 / Resting':'点击地面移动 · 点击伙伴互动 / Tap floor to move');frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={shell,decoration,route,point,inside,mount,stop,react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={shell,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

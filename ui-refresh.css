@@ -341,3 +341,59 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
 .petpg .p4b-room .petwalk{width:43%;height:86%;transform:translate(-50%,-96%) scale(var(--actor-scale,1))}
 .petpg .p4b-room .p4b-rendered{touch-action:none}
 @media(max-width:560px){.petpg .p4b-room .petwalk{width:46%;height:86%}}
+
+
+/* Phase 4B V4 — animals stay in their original SVG style. Suppress the
+   mobile browser's large rectangular tap feedback, not keyboard focus. */
+.petpg .p4b-room .petwalk,.petpg .p4b-room .petwalk *,
+.petpg .p4b-room>svg.bg,.petpg .room.hosp .petwalk{
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none
+}
+.petpg .p4b-room .p4b-actor:focus:not(:focus-visible){outline:none}
+.petpg .p4b-room .p4b-actor:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:16px}
+/* Only the visible animal artwork intercepts pointer taps; blank floor
+   inside its SVG viewport remains available for room navigation. */
+.petpg .p4b-room.p4b-cottage .petwalk,
+.petpg .p4b-room.p4b-cottage .petwalk>svg{pointer-events:none}
+.petpg .p4b-room.p4b-cottage .petwalk>svg :is(path,ellipse,circle,rect,polygon,polyline,line,text){pointer-events:visiblePainted}
+.petpg .p4b-room.p4b-cottage .petwalk>svg>ellipse{pointer-events:none}
+.petpg .p4b-room .say,.petpg .p4b-room .hearts-fly{pointer-events:none}
+
+/* V5 — hand-illustrated isometric scenes, artwork and actors are independent layers. */
+.petpg :is(.p4b-room,.p4b-visit){background:#fbf3e8;border-color:var(--line);border-radius:22px}
+.petpg :is(.p4b-room,.p4b-visit).p4b-night>svg.bg{filter:none}
+.petpg :is(.p4b-room,.p4b-visit) .p5-night{display:none}
+.petpg :is(.p4b-room,.p4b-visit).p4b-night .p5-night{display:inline}
+.petpg :is(.p4b-room,.p4b-visit).p4b-night .p5-day{display:none}
+.petpg :is(.p4b-room,.p4b-visit).p4b-night .p5-furniture{filter:brightness(.83) saturate(.94)}
+.petpg :is(.p4b-room,.p4b-visit) .p5-wallpaper{opacity:.85}
+.petpg .p4b-room .petwalk,.petpg .p4b-visit .petwalk{position:absolute;left:50%;top:92%;width:23%;height:33%;display:grid;place-items:end center;transform:translate(-50%,-99%) scale(var(--actor-scale,1));transform-origin:bottom center;animation:none;pointer-events:auto;touch-action:pan-y}
+.petpg .p4b-room.p4b-tech .p4b-actor{touch-action:pan-y}
+.petpg .p4b-visit .petlayer{position:absolute;inset:0;height:auto;display:block}
+.petpg :is(.p4b-room,.p4b-visit) .petwalk>svg{grid-area:1/1;width:100%;height:100%;visibility:hidden}
+.petpg :is(.p4b-room,.p4b-visit) .petwalk.p5-fallback>svg,.petpg .p4b-room.p5-classic .petwalk>svg{visibility:visible;pointer-events:auto}
+.petpg .p5-art{grid-area:1/1;width:100%;height:100%;display:flex;align-items:flex-end;justify-content:center;pointer-events:none;transform-origin:bottom center;transform:scale(var(--growth,1));}
+.petpg .p5-sprite{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom;transform-origin:bottom center;pointer-events:auto;user-select:none;animation:p5-breathe 3.2s ease-in-out infinite}
+.petpg .p4b-left .p5-art{transform:scaleX(calc(-1 * var(--growth,1))) scaleY(var(--growth,1))}
+.petpg .p4b-moving .p5-sprite{animation:p5-step .35s ease-in-out infinite alternate}
+.petpg .p5-react .p5-sprite{animation:p5-hop .56s ease-in-out}
+.petpg .p5-resting .p5-sprite{animation:p5-breathe 5s ease-in-out infinite;filter:saturate(.8);transform:scaleY(.88)}
+.petpg .p5-resting::before{content:"z Z";position:absolute;right:-1%;top:4%;font-weight:800;font-size:clamp(12px,2vw,20px);color:#7567ae;text-shadow:0 1px 2px white;z-index:2;animation:p5-float 2.4s ease-in-out infinite}
+.petpg .p5-classic .p5-art,.petpg .p5-art.p5-missing{display:none}
+.petpg .p4b-room .p4b-actor::after{bottom:-1%;left:26%;width:48%;height:6%;background:#573e2b33;filter:blur(2px);z-index:-1}
+.petpg .p4b-night .p5-sprite{filter:brightness(.87) saturate(.92)}
+.petpg .p4b-room.p4b-cottage .petwalk{pointer-events:auto}
+.petpg .p4b-room.editing .petlayer{display:none}
+.petpg .p4b-room .say{z-index:3}
+@keyframes p5-breathe{50%{transform:scale(1.02,.98)}}
+@keyframes p5-step{to{transform:translateY(-5%) rotate(-2deg)}}
+@keyframes p5-hop{40%{transform:translateY(-17%) rotate(5deg)}75%{transform:scale(1.04,.94)}}
+@keyframes p5-float{50%{transform:translateY(-5px);opacity:.5}}
+@media(max-width:560px){.petpg .p4b-room .petwalk,.petpg .p4b-visit .petwalk{width:25%;height:33%}}
+@media(prefers-reduced-motion:reduce){.petpg .p4b-room .p5-sprite,.petpg .p4b-room .p5-resting::before,.petpg .p4b-visit .p5-sprite{animation:none!important}}
+.petpg .p4b-room:not(.p5-classic) .petwalk:not(.p5-fallback)>svg *{pointer-events:none}
+.petpg .p5-adopt-art{height:96px;display:grid;place-items:center;grid-template:1fr/1fr}
+.petpg .p5-adopt-art>svg,.petpg .p5-adopt-art>.p5-art{grid-area:1/1;max-width:100%;max-height:96px}
+.petpg .p5-adopt-art>svg{visibility:hidden}
+.petpg .p5-adopt-art.p5-fallback>svg{visibility:visible}
+.petpg .p5-adopt-art .p5-sprite{animation:none;pointer-events:none}
