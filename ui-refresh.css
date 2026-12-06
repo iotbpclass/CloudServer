@@ -426,3 +426,20 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
 .petpg .p62-atlas[data-motion=sleep] .p62-sheet{transform-origin:50% 98%;animation:p62-breath 3.8s ease-in-out infinite}
 @keyframes p62-breath{50%{transform:scaleY(1.025)}}
 @media (prefers-reduced-motion:reduce){.petpg .p62-atlas[data-motion=sleep] .p62-sheet{animation:none!important}}
+
+/* V6.2.1: articulated robot gait and physical charging-pod foreground. */
+.petpg .p621-gait,.petpg .p621-classic-standby,.petpg .p621-screen-off{display:none}
+.petpg .p621-rig .p621-gait{display:block;width:100%;height:100%;overflow:hidden;flex:none;pointer-events:auto}
+.petpg .p621-rig .p62-sheet{display:none}
+.petpg .p621-standby .p621-screen-off{display:inline}
+.petpg .p621-mechanical[data-motion=walk] .p5-sprite,.petpg .p621-mechanical[data-motion=sleep] .p62-sheet,.petpg .p621-mechanical[data-motion=charge] .p62-sheet{animation:none!important}
+.petpg .p4b-room.p4b-night .p621-gait{filter:brightness(.87) saturate(.92)}
+.petpg .p621-mechanical.p5-resting::before{content:"";display:none}
+.petpg .p621-dock-front{pointer-events:none}
+.petpg .p5-classic .p621-standby>svg,.petpg .p621-standby.p5-fallback>svg{visibility:hidden!important}
+.petpg .p5-classic .p621-standby .p621-classic-standby,.petpg .p621-standby.p5-fallback .p621-classic-standby{display:block;grid-area:1/1;width:100%;height:100%}
+.petpg .p621-classic-standby>svg{width:100%;height:100%}
+
+.petpg .p621-standby:not(.p62-atlas)>svg{visibility:hidden!important}
+.petpg .p621-standby:not(.p62-atlas) .p621-classic-standby{display:block;grid-area:1/1;width:100%;height:100%}
+.petpg .p621-standby:not(.p62-atlas) .p5-art{display:none}

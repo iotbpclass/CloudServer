@@ -57,6 +57,7 @@
   }
   function robotEyes(m, e){
     e = e || "#7CFFB2";
+    if(m==="standby") return '';
     if(m==="happy") return '<path d="M74 100 q8 -10 16 0 M110 100 q8 -10 16 0" stroke="'+e+'" stroke-width="5" fill="none" stroke-linecap="round"/>';
     if(m==="fight") return '<g fill="'+e+'"><path d="M72 90 L92 98 L91 107 L73 104 Z M128 90 L108 98 L109 107 L127 104 Z"/></g>';
     if(m==="hospital") return '<path d="M74 100 h16 M110 100 h16" stroke="'+e+'" stroke-width="4" stroke-linecap="round" opacity=".6"/>';
@@ -64,7 +65,7 @@
     if(m==="weak") return '<g fill="#FFB74D"><rect x="74" y="98" width="16" height="6" rx="3"/><rect x="110" y="98" width="16" height="6" rx="3"/></g>';
     return '<g class="ip-blink" fill="'+e+'"><rect x="75" y="90" width="14" height="18" rx="5"/><rect x="111" y="90" width="14" height="18" rx="5"/></g>';
   }
-  function botMouth(m, e){ if(m==="smug") return '<path d="M90 114 q12 4 22 -4" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>'; if(m==="fight") return '<path d="M86 115 l7 -5 l7 5 l7 -5 l7 5" stroke="'+e+'" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; return (m==="happy"||m==="ok") ? '<path d="M88 112 q12 8 24 0" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>' : '<path d="M90 114 h20" stroke="'+e+'" stroke-width="3" opacity=".7"/>'; }
+  function botMouth(m, e){ if(m==="standby") return ''; if(m==="smug") return '<path d="M90 114 q12 4 22 -4" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>'; if(m==="fight") return '<path d="M86 115 l7 -5 l7 5 l7 -5 l7 5" stroke="'+e+'" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; return (m==="happy"||m==="ok") ? '<path d="M88 112 q12 8 24 0" stroke="'+e+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>' : '<path d="M90 114 h20" stroke="'+e+'" stroke-width="3" opacity=".7"/>'; }
   function botHead(sp, c, m){
     var E=robotEyes(m,c.eye), M=botMouth(m,c.eye), blush='<circle cx="70" cy="126" r="5" fill="#FF8A80" opacity=".5"/><circle cx="130" cy="126" r="5" fill="#FF8A80" opacity=".5"/>';
     if(sp==="mechdog") return '<path d="M60 70 Q60 56 74 56 H126 Q140 56 140 70 V116 Q140 132 124 132 H76 Q60 132 60 116 Z" fill="'+c.main+'" stroke="'+c.dark+'" stroke-width="3"/><rect x="68" y="72" width="64" height="44" rx="12" fill="'+c.scr+'"/>'+E+M+'<rect x="86" y="120" width="28" height="14" rx="6" fill="'+c.light+'" stroke="'+c.dark+'" stroke-width="2"/><ellipse cx="100" cy="124" rx="6" ry="4" fill="#212121"/>';

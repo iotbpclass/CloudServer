@@ -1,4 +1,4 @@
-/* Phase 4B V6.2 — independent room layers and local illustrated frame animation. */
+/* Phase 4B V6.2.1 — independent room layers and local illustrated frame animation. */
 (function(){
   'use strict';
   const W=800,H=380, TOP=-153.333333, HEIGHT=H-TOP, bounds={x0:72,x1:728,y0:185,y1:350};
@@ -167,11 +167,78 @@
     const id=species.includes(p.species)?p.species:'dog', stage=clamp(Number(p.stage)||0,0,4);
     const old=window.IOTPET.svg(p,{size:300});
     if(classic||p.hospital)return old;
-    return old+`<span class="p5-art" style="--growth:${[.76,.83,.9,.96,1][stage]||1}"><img class="p5-sprite" src="${asset(id)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')"></span>`;
+    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(p,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:${[.76,.83,.9,.96,1][stage]||1}"><img class="p5-sprite" src="${asset(id)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')"></span>`;
   }
   // Atlas contract: 8 frames, each 192 x 192, common baseline; rows packed horizontally.
   const frameSize=192, frameCount=8, stride=9;
   const animationAsset=id=>base+'motion/'+id+'.webp';
+  // A biped uses two independently planted feet. During each half-cycle one
+  // foot stays on the ground while the other swings forward and clears it.
+  const biped=id=>id==='robot'||id==='mecha';
+  const mechanical=id=>['robot','mechdog','tank','drone','mecha'].includes(id);
+  function gait(distance,away=false){
+    const phase=((distance%38)+38)%38/38;
+    function foot(p,far){
+      const stance=p<.5,t=stance?p*2:(p-.5)*2;
+      const x=stance?19-38*t:-19+38*t;
+      const lift=stance?0:Math.sin(Math.PI*t)*13;
+      return {x:(far?92:104)+x,y:(far?178:188)-lift,lift,stance};
+    }
+    return {far:foot(phase,true),near:foot((phase+.5)%1,false),phase,away};
+  }
+  function gaitSVG(id,away,distance,url){
+    const g=gait(distance,away),armor=id==='mecha',outline='#534d61',light=armor?'#f1dfec':'#f8e7d8',dark=armor?'#8d7caa':'#a394aa';
+    const shell='url(#p621-shell)',joint='#5b536b';
+    const n=v=>Number(v.toFixed(2));
+    function leg(f,far){
+      const hip={x:far?91:103,y:139},knee={x:(hip.x+f.x)/2+5,y:(hip.y+f.y)/2-2},w=armor?23:20;
+      const seg=(a,b)=>'<path d="M'+n(a.x)+' '+n(a.y)+' L'+n(b.x)+' '+n(b.y)+'" stroke="'+outline+'" stroke-width="'+w+'" stroke-linecap="round"/><path d="M'+n(a.x)+' '+n(a.y)+' L'+n(b.x)+' '+n(b.y)+'" stroke="'+shell+'" stroke-width="'+(w-3)+'" stroke-linecap="round"/>';
+      return '<g data-leg="'+(far?'far':'near')+'" opacity="'+(far?.89:1)+'">'+seg(hip,knee)+'<circle cx="'+n(knee.x)+'" cy="'+n(knee.y)+'" r="8" fill="'+joint+'" stroke="'+outline+'"/>'+seg(knee,{x:f.x,y:f.y-9})+'<path d="M'+n(f.x-10)+' '+n(f.y-10)+' q3 -8 13 -7 q11 1 15 10 l-1 5 q-15 5 -27 0Z" fill="'+shell+'" stroke="'+outline+'" stroke-width="1.6"/><path d="M'+n(f.x-10)+' '+n(f.y-2)+' q14 5 27 0" fill="none" stroke="'+dark+'" stroke-width="4" stroke-linecap="round"/></g>';
+    }
+    function arm(f,far){
+      const x=far?122:72,y=111,dx=(f.x-(far?104:92))*.45;
+      const elbow={x:x+dx,y:y+18},hand={x:x+dx*1.45+5,y:y+30};
+      return '<g opacity="'+(far?.87:1)+'"><path d="M'+x+' '+y+' L'+n(elbow.x)+' '+elbow.y+' L'+n(hand.x)+' '+hand.y+'" fill="none" stroke="'+outline+'" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/><path d="M'+x+' '+y+' L'+n(elbow.x)+' '+elbow.y+' L'+n(hand.x)+' '+hand.y+'" fill="none" stroke="'+shell+'" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/><circle cx="'+n(elbow.x)+'" cy="'+elbow.y+'" r="6" fill="'+joint+'"/><circle cx="'+n(hand.x)+'" cy="'+hand.y+'" r="8" fill="'+joint+'" stroke="'+outline+'"/><circle cx="'+n(hand.x+2)+'" cy="'+(hand.y-2)+'" r="3" fill="#96e6e5"/></g>';
+    }
+    // The head retains the original illustrated atlas artwork; only its
+    // limbs are articulated. Front/rear crops share a fixed upper-body anchor.
+    const ix=away?4*192:0;
+    const mask=armor?(away?'M61 21 Q58 9 65 14 L80 34 Q92 27 105 32 L103 20 Q101 7 108 12 Q119 17 130 46 Q141 54 138 68 Q137 83 124 80 Q104 89 86 84 Q65 78 63 64 Q56 53 68 44 Z':'M65 47 L74 40 L74 22 Q74 9 81 15 Q90 20 96 35 L115 32 L118 21 Q120 8 127 18 L136 38 Q150 53 146 72 Q142 88 126 91 Q105 93 89 84 Q73 79 68 73 Q61 65 65 47Z'):
+      (away?'M44 46 Q47 30 62 19 Q82 7 105 11 Q129 14 143 37 Q151 44 153 59 Q153 75 140 82 Q122 92 94 91 Q68 92 52 79 Q40 73 43 55 Z':'M31 56 Q34 45 39 32 Q56 10 83 9 Q111 5 131 23 Q146 36 150 57 Q154 72 138 84 Q119 96 94 100 Q72 101 52 95 Q32 90 30 75 Q28 64 31 56 Z');
+    return '<defs><linearGradient id="p621-shell" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="'+light+'"/><stop offset=".72" stop-color="'+light+'"/><stop offset="1" stop-color="'+dark+'"/></linearGradient></defs>'+
+      leg(g.far,true)+arm(g.near,true)+
+      '<rect x="88" y="89" width="25" height="22" rx="8" fill="'+joint+'" stroke="'+outline+'" stroke-width="1.7"/>'+
+      (armor?'<path d="M74 94 L55 105 L51 133 L65 136 L82 117" fill="'+dark+'" stroke="'+outline+'" stroke-width="2"/>':'')+
+      '<path d="M72 99 Q101 91 127 104 L131 126 Q121 147 102 151 Q77 148 67 134 L65 114Z" fill="'+shell+'" stroke="'+outline+'" stroke-width="2.2"/><rect x="96" y="113" width="19" height="18" rx="5" fill="'+(away?dark:'#a4dedd')+'" stroke="#69b7c3" stroke-width="2"/><path d="M100 118 h11 M100 123 h11" stroke="#dcffff" stroke-width="1.7"/>'+
+      leg(g.near,false)+arm(g.far,false)+
+      '<svg class="p621-head" x="0" y="'+(armor?10:2)+'" width="192" height="105" viewBox="0 0 192 105" overflow="hidden"><defs><clipPath id="p621-headMask"><path d="'+mask+'"/></clipPath></defs><g clip-path="url(#p621-headMask)"><image href="'+url+'" x="'+(-ix)+'" width="1536" height="192"/></g></svg>';
+  }
+  // Screen polygons track the original sleep-frame artwork. In standby the
+  // display is genuinely dark, not the awake smiling eyes or a Z-only effect.
+  const screens={
+    robot:'M69 82 Q88 58 123 64 Q145 69 142 97 Q133 108 107 115 Q84 119 72 112 Q64 102 69 82Z',
+    mechdog:'M106 137 Q112 129 122 135 Q143 144 163 136 L162 151 Q154 164 131 162 Q104 158 106 137Z',
+    tank:'M88 80 Q110 72 141 69 Q155 67 153 89 Q151 108 132 108 L97 112 Q84 108 85 94Z',
+    drone:'M91 145 Q95 138 121 139 Q132 137 135 150 Q137 164 120 167 L101 167 Q90 166 91 145Z',
+    mecha:'M86 104 Q93 89 107 94 Q121 102 135 93 Q139 108 132 116 Q120 124 103 118 Q89 116 86 104Z'
+  };
+  // Geometry of the dock artwork (268×294). The opening is cut out of the
+  // front plate, so the robot is between the back wall and the door rim.
+  const dockOpening='M44 83 L81 51 L173 63 L208 89 L208 217 L171 244 L77 237 L27 216 L44 198 Z';
+  function dockGeometry(id,q){
+    const width=id==='spacepod'?142:145,height=id==='spacepod'?148:127;
+    const scale=Math.min(width/268,height/294),cx=640+q.x,by=304+q.y;
+    return {x:cx-134*scale,y:by-294*scale,w:268*scale,h:294*scale,seat:{x:cx-4*scale,y:by-66*scale},scale};
+  }
+  function dockFront(foreground,geo){
+    if(!foreground||!document.createElementNS)return null;
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),defs=document.createElementNS(ns,'defs'),clip=document.createElementNS(ns,'clipPath'),path=document.createElementNS(ns,'path'),img=document.createElementNS(ns,'image');
+    const set=(el,k,v)=>el.setAttribute(k,String(v));
+    Object.entries({x:geo.x,y:geo.y,width:geo.w,height:geo.h,viewBox:'0 0 268 294',class:'p621-dock-front','aria-hidden':'true'}).forEach(([k,v])=>set(svg,k,v));
+    set(clip,'id','p621-dock-rim');set(path,'d','M0 0H268V294H0Z '+dockOpening);set(path,'clip-rule','evenodd');clip.appendChild(path);defs.appendChild(clip);svg.appendChild(defs);
+    Object.entries({href:asset('dock'),width:268,height:294,'clip-path':'url(#p621-dock-rim)',class:'p5-furniture'}).forEach(([k,v])=>set(img,k,v));svg.appendChild(img);
+    svg.style.visibility='hidden';foreground.appendChild(svg);return svg;
+  }
   function motionFrame(state,away,distance){
     if(state==='sleep'||state==='charge')return 6;
     if(state==='react'||state==='wake')return 7;
@@ -182,22 +249,32 @@
   // SVG viewport clips a single frame without stretching the image.
   function animator(actor,id){
     const art=actor.querySelector('.p5-art');
-    if(!art||typeof Image==='undefined'||!document.createElementNS)return {draw(){},destroy(){},ready(){return false}};
+    if(!art||typeof Image==='undefined'||!document.createElementNS)return {draw(i,a){actor.classList.toggle('p621-standby',mechanical(id)&&(a==='sleep'||a==='charge'));},destroy(){actor.classList.remove('p621-standby');},ready(){return false}};
     const NS='http://www.w3.org/2000/svg',sheet=document.createElementNS(NS,'svg'),crop=document.createElementNS(NS,'svg'),bitmap=document.createElementNS(NS,'image');
     sheet.setAttribute('class','p62-sheet');sheet.setAttribute('viewBox','0 0 192 192');
     sheet.setAttribute('preserveAspectRatio','xMidYMax meet');sheet.setAttribute('aria-hidden','true');
     sheet.setAttribute('focusable','false');bitmap.setAttribute('width',String(frameSize*frameCount));bitmap.setAttribute('height',String(frameSize));
     crop.setAttribute('width','192');crop.setAttribute('height','192');crop.setAttribute('overflow','hidden');crop.setAttribute('viewBox','0 0 192 192');crop.appendChild(bitmap);sheet.appendChild(crop);art.appendChild(sheet);
+    const rig=document.createElementNS(NS,'svg'),screen=document.createElementNS(NS,'path'),bodyRig=document.createElementNS(NS,'g'),headRig=document.createElementNS(NS,'g');
+    rig.setAttribute('class','p621-gait');rig.setAttribute('viewBox','0 0 192 192');rig.setAttribute('aria-hidden','true');rig.setAttribute('preserveAspectRatio','xMidYMax meet');
+    if(biped(id)){rig.appendChild(bodyRig);rig.appendChild(headRig);art.appendChild(rig);}
+    if(mechanical(id)){screen.setAttribute('class','p621-screen-off');screen.setAttribute('d',screens[id]);screen.setAttribute('fill','#272938');sheet.appendChild(screen);}
+
     let loaded=false,disposed=false,last=-2,wanted=-1;
     const url=animationAsset(species.includes(id)?id:'dog'),loader=new Image();
-    function draw(index){wanted=index;if(disposed)return;const next=loaded?index:-1;
+    let wantedActivity='idle',wantedAway=false,wantedDistance=0,rigKey='',headKey=null;
+    function draw(index,activity=wantedActivity,away=wantedAway,distance=wantedDistance){wanted=index;wantedActivity=activity;wantedAway=away;wantedDistance=distance;if(disposed)return;const next=loaded?index:-1;
+      const walk=loaded&&biped(id)&&activity==='walk';
+      actor.classList.toggle('p621-rig',walk);actor.classList.toggle('p621-standby',mechanical(id)&&(activity==='sleep'||activity==='charge'));
+      if(walk){const k=away+':'+Math.round(distance*2);if(k!==rigKey){rigKey=k;const markup=gaitSVG(id,away,distance,url),cut=markup.indexOf('<svg class="p621-head"');bodyRig.innerHTML=markup.slice(0,cut);if(headKey!==away){headKey=away;headRig.innerHTML=markup.slice(cut);}}}
+
       if(last===next)return;last=next;actor.classList.toggle('p62-atlas',next>=0);
       if(next>=0)crop.setAttribute('viewBox',next*frameSize+' 0 '+frameSize+' '+frameSize);
     }
     loader.onload=()=>{if(disposed)return;bitmap.setAttribute('href',url);loaded=true;last=-2;draw(wanted);};
     loader.onerror=()=>{if(!disposed){loaded=false;draw(-1);}};
     loader.src=url;
-    return {draw,ready:()=>loaded,destroy(){disposed=true;loader.onload=null;loader.onerror=null;actor.classList.remove('p62-atlas');sheet.remove();}};
+    return {draw,ready:()=>loaded,destroy(){disposed=true;loader.onload=null;loader.onerror=null;actor.classList.remove('p62-atlas');sheet.remove();rig.remove();actor.classList.remove('p621-rig');actor.classList.remove('p621-standby');}};
   }
   let active=null, preferences={paused:false,classic:false,night:null};
   function stop(reset){if(active){active.destroy();active=null;}if(reset)preferences={paused:false,classic:false,night:null};}
@@ -222,19 +299,24 @@
       if(foreground&&foreground!==scene&&g.cloneNode){const clone=g.cloneNode(true);foreground.appendChild(clone);clone.style.visibility='hidden';layer={g,clone,d,front:false};layers.push(layer);}
       if(slot==='bed'&&!bed){restPoint=point((b.x0+b.x1)/2,b.y1+13);
         const open=(!id||(!bot&&id==='basket')||(bot&&id==='spacepod'));
-        bed={layer,open,seat:{x:(b.x0+b.x1)/2,y:d-30}};}
+        const geo=bot&&(!id||id==='spacepod')?dockGeometry(id,q):null;
+        bed={layer,open,geo,rim:geo?dockFront(foreground,geo):null,seat:geo?geo.seat:{x:(b.x0+b.x1)/2,y:d-30}};}
     });
     let pos=point(400,340),path=[],frame=0,last=0,wait=2200,disposed=false,paused=preferences.paused||weak||reduced,night=preferences.night===null?room.dataset.night==='true':preferences.night,classic=preferences.classic,resting=false,arrival=null,timers=new Set();
     let pending='',activity='idle',away=false,distance=0,reaction=0,seated=false,returnPoint=null,transition=null;
-    const anim=animator(actor,p.species);
+    const anim=animator(actor,p.species);actor.classList.toggle('p621-mechanical',bot);
     if(blocks.some(r=>inside(pos,r))){outer:for(let y=bounds.y1;y>=bounds.y0;y-=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){let q={x,y};if(valid(q)&&!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
     const status=control&&control.querySelector('[data-status]'),btn=n=>control&&control.querySelector('[data-control="'+n+'"]');
     const say=t=>{if(status)status.textContent=t;};
     const paint=()=>{
       actor.style.left=pos.x/W*100+'%';actor.style.top=(pos.y-TOP)/HEIGHT*100+'%';
-      actor.style.setProperty('--actor-scale',String((.75+(pos.y-bounds.y0)/(bounds.y1-bounds.y0)*.25)*(seated?(bot?.61:.66):1)));
+      const docked=seated&&bed&&bed.geo;
+      const docking=docked?(transition?(transition.kind==='wake'?(transition.startDock??1)*(1-transition.t):transition.t):1):0;
+      const fitted=docked?1-(1-(bed.geo.w/116)*.48)*docking:seated?(bot?.61:.66):1;
+      actor.style.setProperty('--actor-scale',String((.75+(pos.y-bounds.y0)/(bounds.y1-bounds.y0)*.25)*fitted));
+      if(bed&&bed.rim)bed.rim.style.visibility=docked?'visible':'hidden';
       const pose=motionFrame(activity,away,distance);if(actor.dataset.motion!==activity)actor.dataset.motion=activity;if(actor.dataset.frame!==String(pose))actor.dataset.frame=String(pose);
-      anim.draw(pose);
+      anim.draw(pose,activity,away,distance);
       actor.classList.toggle('p62-seated',seated);
       layers.forEach(l=>{const front=l.d>pos.y&&!(seated&&bed&&l===bed.layer);if(front!==l.front){l.front=front;l.g.style.visibility=front?'hidden':'';l.clone.style.visibility=front?'visible':'hidden';}});
     };
@@ -266,9 +348,9 @@
       const near=Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34;
       if(bed&&!near){pending='';restLabel();activity='idle';say('休息区被挡住 / Rest area blocked');return;}
       pending='';away=false;
-      if(bed&&bed.open&&!classic&&anim.ready()){
-        returnPoint={...pos};seated=true;
-        if(!reduced){transition={kind:'rest',from:{...pos},to:bed.seat,t:0};activity='react';restLabel();return;}
+      if(bed&&bed.open&&((!classic&&anim.ready())||(bot&&bed.geo))){
+        returnPoint={...pos};seated=true;if(bot)actor.classList.remove('p4b-left');
+        if(!reduced){transition={kind:'rest',from:{...pos},to:bed.seat,t:0};activity=bot?'walk':'react';restLabel();return;}
         pos={...bed.seat};
       }
       rest(true);say(bot?'待机休息中 / Standby':'睡觉中 / Sleeping');
@@ -279,7 +361,7 @@
     }
     function wake(){
       cancelTrip();away=false;paused=preferences.paused||reduced;wait=2200;reaction=0;
-      if(seated&&returnPoint&&!reduced){resting=false;actor.classList.remove('p5-resting');transition={kind:'wake',from:{...pos},to:{...returnPoint},t:0};activity='wake';}
+      if(seated&&returnPoint&&!reduced){resting=false;actor.classList.remove('p5-resting');transition={kind:'wake',from:{...pos},to:{...returnPoint},t:0,startDock:transition?transition.t:1};activity='wake';}
       else {rest(false);activity='wake';reaction=reduced?300:420;}
       restLabel();pauseLabel();say('醒来了 / Awake');paint();
     }
@@ -288,13 +370,16 @@
       if(document.hidden){last=now;frame=requestAnimationFrame(tick);return;}
       const dt=Math.min(50,now-(last||now));last=now;let moving=false;
       if(transition){
-        transition.t=Math.min(1,transition.t+dt/240);
+        transition.t=Math.min(1,transition.t+dt/(bot?600:240));
         const t=transition.t;
-        pos={x:transition.from.x+(transition.to.x-transition.from.x)*t,y:transition.from.y+(transition.to.y-transition.from.y)*t-Math.sin(t*Math.PI)*12};
+        const prevPos=pos;
+        if(bot){activity='walk';away=transition.kind!=='wake';}
+        pos={x:transition.from.x+(transition.to.x-transition.from.x)*t,y:transition.from.y+(transition.to.y-transition.from.y)*t-(bot?0:Math.sin(t*Math.PI)*12)};
+        if(bot)distance+=Math.hypot(pos.x-prevPos.x,pos.y-prevPos.y);
         if(t===1){const kind=transition.kind;transition=null;
-          if(kind==='wake'){leaveBed();activity='idle';restLabel();}
+          if(kind==='wake'){leaveBed();activity=bot?'wake':'idle';reaction=bot?420:0;restLabel();}
           else if(kind==='charge'){activity='charge';reaction=1100;restLabel();}
-          else {rest(true);say(bot?'待机休息中 / Standby':'睡觉中 / Sleeping');}
+          else {away=false;rest(true);say(bot?'待机休息中 / Standby':'睡觉中 / Sleeping');}
         }
       }else if(reaction>0){
         reaction=Math.max(0,reaction-dt);if(!reaction){if(activity==='charge'&&seated)wake();else activity='idle';actor.classList.remove('p5-react');}
@@ -307,15 +392,15 @@
       }else if(paused&&!resting)activity='idle';
       actor.classList.toggle('p4b-moving',moving);paint();frame=requestAnimationFrame(tick);
     }
-    function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);timers.forEach(clearTimeout);timers.clear();anim.destroy();layers.forEach(l=>{l.g.style.visibility="";l.clone.remove();});if(active&&active.destroy===destroy)active=null;}
+    function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);timers.forEach(clearTimeout);timers.clear();anim.destroy();if(bed&&bed.rim)bed.rim.remove();layers.forEach(l=>{l.g.style.visibility="";l.clone.remove();});if(active&&active.destroy===destroy)active=null;}
     function charge(){
       const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?'🔋 Charging complete / 充电完成':'✓ Feed complete / 喂食完成';room.appendChild(msg);later(()=>msg.remove(),1500);
       react('jump');
       if(!weak&&!paused&&!reduced){reaction=0;
         if(move(bot?restPoint:point(305,346),()=>{
           pending='';away=false;actor.classList.add('p5-react');
-          if(bot&&bed&&bed.open&&!classic&&anim.ready()&&Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34){
-            returnPoint={...pos};seated=true;transition={kind:'charge',from:{...pos},to:bed.seat,t:0};activity='react';
+          if(bot&&bed&&bed.open&&((!classic&&anim.ready())||bed.geo)&&Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34){
+            returnPoint={...pos};seated=true;actor.classList.remove('p4b-left');transition={kind:'charge',from:{...pos},to:bed.seat,t:0};activity='react';
           }else{activity=bot?'charge':'react';reaction=900;}
           say(bot?'充电站 / Charging station':'食物区 / Food bowl');paint();
         }))pending='feed';
@@ -330,7 +415,7 @@
       const b=e.target.closest('button[data-control]');if(!b)return;const n=b.dataset.control;
       if(n==='pause'&&!weak){const next=resting||transition||seated?false:!paused;if(resting||transition||seated)wake();paused=next;preferences.paused=paused;if(paused){activity='idle';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');if(pending)cancelTrip();}pauseLabel();paint();}
       if(n==='light'){night=!night;preferences.night=night;light();}
-      if(n==='mode'){classic=!classic;preferences.classic=classic;if(classic&&seated){leaveBed();if(!resting)rest(true);}classicLabel();paint();}
+      if(n==='mode'){classic=!classic;preferences.classic=classic;if(classic&&seated&&!bot){leaveBed();if(!resting)rest(true);}classicLabel();paint();}
       if(n==='rest'&&!weak){if(transition&&transition.kind==='wake')return;if(resting||transition||seated)wake();else if(pending==='rest'){cancelTrip();activity='idle';wait=3000;say('已取消 / Cancelled');paint();}else startRest();}
       if(n==='play'&&!weak){if(resting||transition)wake();onPoke();}
 
@@ -338,5 +423,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();say(weak?'休息中 / Resting':'点击地面移动 · 点击伙伴互动 / Tap floor to move');frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();
