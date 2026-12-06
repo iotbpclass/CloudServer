@@ -336,3 +336,8 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
 @media(prefers-reduced-motion:reduce){.pcard,.petpg .shop .item{transition:none!important}.pcard:not(:disabled):hover{transform:none}}
 .petpg .p4b-room .petwalk{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-width:0;min-height:0}
 .petpg .p4b-room .petwalk>svg,.petpg .p4b-room .p4b-canvas{min-width:0;min-height:0}
+
+/* Phase 4B V2 — larger companions, wide responsive canvas for eight species. */
+.petpg .p4b-room .petwalk{width:43%;height:86%;transform:translate(-50%,-96%) scale(var(--actor-scale,1))}
+.petpg .p4b-room .p4b-rendered{touch-action:none}
+@media(max-width:560px){.petpg .p4b-room .petwalk{width:46%;height:86%}}

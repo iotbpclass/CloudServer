@@ -1,7 +1,7 @@
 /* Phase 4B — local presentation only. Existing room coordinates remain in 800×380 space. */
 (function(){
   'use strict';
-  const W=800,H=380, bounds={x0:80,x1:720,y0:304,y1:364};
+  const W=800,H=380, bounds={x0:128,x1:672,y0:304,y1:364};
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const point=(x,y)=>({x:clamp(x,bounds.x0,bounds.x1),y:clamp(y,bounds.y0,bounds.y1)});
   const inside=(p,r)=>p.x>=r.x0&&p.x<=r.x1&&p.y>=r.y0&&p.y<=r.y1;
@@ -89,11 +89,11 @@
     const blocks=[];
     scene.querySelectorAll('.rmi[data-slot="furn"],.rmi[data-slot="bed"],.p4b-default-bed').forEach(g=>{
       try{const b=g.getBBox(),tr=g.transform.baseVal.consolidate(),x=tr?tr.matrix.e:0,y=tr?tr.matrix.f:0;
-        blocks.push({x0:b.x+x-37,x1:b.x+x+b.width+37,y0:b.y+y+b.height-22,y1:b.y+y+b.height+16});
+        blocks.push({x0:b.x+x-55,x1:b.x+x+b.width+55,y0:b.y+y+b.height-22,y1:b.y+y+b.height+16});
       }catch(_){}
     });
     let pos={x:400,y:352};
-    if(blocks.some(r=>inside(pos,r))){outer:for(let y=364;y>=304;y-=12)for(let x=80;x<=720;x+=16){let q={x,y};if(!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
+    if(blocks.some(r=>inside(pos,r))){outer:for(let y=364;y>=304;y-=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){let q={x,y};if(!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
     let path=[],frame=0,last=0,wait=1800,yaw=.32,model=null,disposed=false,drag=null,suppress=false,pendingReact=null,loadToken=0,lastDraw=0;
     let paused=preferences.paused||reduced||weak,flat=preferences.flat,night=preferences.night===null?room.dataset.night==='true':preferences.night;
     const status=control&&control.querySelector('[data-status]'),btn=n=>control&&control.querySelector('[data-control="'+n+'"]');
@@ -113,10 +113,10 @@
           const t=path[0],dx=t.x-pos.x,dy=t.y-pos.y,dist=Math.hypot(dx,dy),step=dt*.055;
           if(dist<=step){pos={...t};path.shift();if(!path.length)wait=1500+Math.random()*2200;}
           else{pos={x:pos.x+dx/dist*step,y:pos.y+dy/dist*step};moving=true;let target=Math.atan2(dx,dy*3);yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*.14;}
-        }else if((wait-=dt)<=0){move(point(100+Math.random()*600,307+Math.random()*51));wait=2200;}
+        }else if((wait-=dt)<=0){move(point(bounds.x0+Math.random()*(bounds.x1-bounds.x0),307+Math.random()*51));wait=2200;}
       }
       actor.classList.toggle('p4b-moving',moving);
-      if(!bot||!model)actor.classList.toggle('p4b-left',Math.sin(yaw)<-.12);
+      if(!model)actor.classList.toggle('p4b-left',Math.sin(yaw)<-.12);
       paint();
       if(model&&now-lastDraw>=30)try{lastDraw=now;model.draw(now,yaw,moving&&!paused,night,reduced||weak);}catch(_){model.dispose();model=null;actor.classList.remove('p4b-rendered');rotateButtons(false);say('2D · 图形设备兼容模式');}
       frame=requestAnimationFrame(tick);
@@ -125,23 +125,23 @@
     active={destroy,react(kind){if(model)model.react(kind);else pendingReact=kind||'jump';},charge(){const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?'🔋 Charging complete / 充电完成':'✓ Feed complete / 喂食完成';room.appendChild(msg);setTimeout(()=>msg.remove(),1500);if(model)model.react();else pendingReact='jump';}};
     actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label','Interact / 与伙伴互动');
     actor.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPoke();}});
-    actor.addEventListener('pointerdown',e=>{if(!bot||!model)return;drag={x:e.clientX,yaw};suppress=false;try{actor.setPointerCapture(e.pointerId)}catch(_){}});
-    actor.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>5){suppress=true;yaw=drag.yaw+dx*.025;}});
+    actor.addEventListener('pointerdown',e=>{if(!model)return;drag={x:e.clientX,yaw};suppress=false;try{actor.setPointerCapture(e.pointerId)}catch(_){}});
+    actor.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>5){suppress=true;yaw=drag.yaw+dx*.025;paused=true;preferences.paused=true;pauseLabel();}});
     actor.addEventListener('pointerup',()=>{drag=null;});actor.addEventListener('pointercancel',()=>{drag=null;suppress=true;});
     actor.addEventListener('click',e=>{e.stopPropagation();if(suppress){suppress=false;return;}onPoke();});
     scene.addEventListener('click',e=>{if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const rect=scene.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width*W,y=(e.clientY-rect.top)/rect.height*H;if(y<bounds.y0)return;move(point(x,y));if(!reduced){paused=false;preferences.paused=false;pauseLabel();}});
     function load(){
-      if(!bot||flat||disposed)return;
+      if(flat||disposed)return;
       const token=++loadToken;rotateButtons(false);
       say('3D loading / 加载中…');
       importModel=importModel||import('./pet3d.js').catch(e=>{importModel=null;throw e;});
-      importModel.then(m=>{if(disposed||flat||token!==loadToken||!room.isConnected)return;if(model)model.dispose();model=m.createPet3D(actor,p);if(pendingReact){model.react(pendingReact);pendingReact=null;}actor.classList.add('p4b-rendered');rotateButtons(true);say('3D · 拖动伙伴旋转 / Drag to rotate');}).catch(()=>{if(!disposed&&token===loadToken&&!flat){rotateButtons(false);say('2D · 设备兼容模式 / Compatible mode');}});
+      importModel.then(m=>{if(disposed||flat||token!==loadToken||!room.isConnected)return;if(model)model.dispose();model=m.createPet3D(actor,p);if(pendingReact){model.react(pendingReact);pendingReact=null;}actor.classList.remove('p4b-left');actor.classList.add('p4b-rendered');rotateButtons(true);say('3D · 拖动伙伴旋转 / Drag to rotate');}).catch(()=>{if(!disposed&&token===loadToken&&!flat){rotateButtons(false);say('2D · 设备兼容模式 / Compatible mode');}});
     }
     if(control)control.addEventListener('click',e=>{
       const b=e.target.closest('button[data-control]');if(!b)return;
       const n=b.dataset.control;
       if(n==='pause'&&!weak){paused=!paused;preferences.paused=paused;pauseLabel();}
-      if(n==='left'||n==='right'){yaw+=(n==='left'?-1:1)*Math.PI/4;paused=true;preferences.paused=true;pauseLabel();}
+      if(model&&(n==='left'||n==='right')){yaw+=(n==='left'?-1:1)*Math.PI/4;paused=true;preferences.paused=true;pauseLabel();}
       if(n==='light'){night=!night;preferences.night=night;light();}
       if(n==='mode'){flat=!flat;preferences.flat=flat;b.textContent=flat?'3D view / 3D 模式':'2D view / 2D 模式';if(flat){loadToken++;rotateButtons(false);if(model)model.dispose();model=null;actor.classList.remove('p4b-rendered');say('2D · 原始伙伴外观');}else load();}
     });
