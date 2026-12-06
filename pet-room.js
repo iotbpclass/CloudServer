@@ -1,4 +1,4 @@
-/* Phase 4B V6.1 — independent room layers, floor geometry and depth; stored offsets stay compatible. */
+/* Phase 4B V6.2 — independent room layers and local illustrated frame animation. */
 (function(){
   'use strict';
   const W=800,H=380, TOP=-153.333333, HEIGHT=H-TOP, bounds={x0:72,x1:728,y0:185,y1:350};
@@ -33,6 +33,20 @@
     if(!prev.has(end))return [];
     let result=[];for(let p=end;p;p=prev.get(p))result.unshift(p);
     const target=point(to.x,to.y);if(clear(end,target)&&Math.hypot(end.x-target.x,end.y-target.y)>0.1)result.push(target);
+    return result;
+  }
+  function smoothPath(from,points,blocks){
+    const clear=(a,b)=>{
+      const n=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/3));
+      for(let i=0;i<=n;i++){const p={x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n};if(!valid(p)||blocks.some(r=>inside(p,r)))return false;}
+      return true;
+    };
+    const result=[];let current=from;
+    for(let i=0;i<points.length;){
+      let j=points.length-1;while(j>i&&!clear(current,points[j]))j--;
+      if(!clear(current,points[j]))return points;
+      current=points[j];result.push(current);i=j+1;
+    }
     return result;
   }
   // Room shell: dimensional walls and tiled floor, independent browser theme and room lighting.
@@ -155,6 +169,36 @@
     if(classic||p.hospital)return old;
     return old+`<span class="p5-art" style="--growth:${[.76,.83,.9,.96,1][stage]||1}"><img class="p5-sprite" src="${asset(id)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')"></span>`;
   }
+  // Atlas contract: 8 frames, each 192 x 192, common baseline; rows packed horizontally.
+  const frameSize=192, frameCount=8, stride=9;
+  const animationAsset=id=>base+'motion/'+id+'.webp';
+  function motionFrame(state,away,distance){
+    if(state==='sleep'||state==='charge')return 6;
+    if(state==='react'||state==='wake')return 7;
+    if(state==='walk')return away?4+Math.floor(distance/stride)%2:Math.floor(distance/stride)%4;
+    return -1; // keep the original idle illustration
+  }
+  // Only room actors load the new atlas; adoption cards and visitors retain the idle art.
+  // SVG viewport clips a single frame without stretching the image.
+  function animator(actor,id){
+    const art=actor.querySelector('.p5-art');
+    if(!art||typeof Image==='undefined'||!document.createElementNS)return {draw(){},destroy(){},ready(){return false}};
+    const NS='http://www.w3.org/2000/svg',sheet=document.createElementNS(NS,'svg'),crop=document.createElementNS(NS,'svg'),bitmap=document.createElementNS(NS,'image');
+    sheet.setAttribute('class','p62-sheet');sheet.setAttribute('viewBox','0 0 192 192');
+    sheet.setAttribute('preserveAspectRatio','xMidYMax meet');sheet.setAttribute('aria-hidden','true');
+    sheet.setAttribute('focusable','false');bitmap.setAttribute('width',String(frameSize*frameCount));bitmap.setAttribute('height',String(frameSize));
+    crop.setAttribute('width','192');crop.setAttribute('height','192');crop.setAttribute('overflow','hidden');crop.setAttribute('viewBox','0 0 192 192');crop.appendChild(bitmap);sheet.appendChild(crop);art.appendChild(sheet);
+    let loaded=false,disposed=false,last=-2,wanted=-1;
+    const url=animationAsset(species.includes(id)?id:'dog'),loader=new Image();
+    function draw(index){wanted=index;if(disposed)return;const next=loaded?index:-1;
+      if(last===next)return;last=next;actor.classList.toggle('p62-atlas',next>=0);
+      if(next>=0)crop.setAttribute('viewBox',next*frameSize+' 0 '+frameSize+' '+frameSize);
+    }
+    loader.onload=()=>{if(disposed)return;bitmap.setAttribute('href',url);loaded=true;last=-2;draw(wanted);};
+    loader.onerror=()=>{if(!disposed){loaded=false;draw(-1);}};
+    loader.src=url;
+    return {draw,ready:()=>loaded,destroy(){disposed=true;loader.onload=null;loader.onerror=null;actor.classList.remove('p62-atlas');sheet.remove();}};
+  }
   let active=null, preferences={paused:false,classic:false,night:null};
   function stop(reset){if(active){active.destroy();active=null;}if(reset)preferences={paused:false,classic:false,night:null};}
   function mount(view,p,slots,onPoke){
@@ -164,7 +208,7 @@
     const scene=room.querySelector('svg.bg'),bot=room.classList.contains('p4b-tech'),weak=p.hp<=30;
     const control=view.querySelector('.p4b-controls'),reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
     const blocks=[],layers=[];
-    let restPoint={x:565,y:337};
+    let restPoint={x:565,y:337},bed=null;
     const foreground=room.querySelector('svg.p6-foreground');
     const source=scene.querySelectorAll('[data-depth]');
     source.forEach(g=>{
@@ -172,50 +216,127 @@
       const q=slot==='bowl'?{x:0,y:0}:{x:Number(g.dataset.x)||0,y:Number(g.dataset.y)||0};
       const b=footprint(slot,id,q,bot);
       blocks.push(b);
-      if(slot==='bed')restPoint=point((b.x0+b.x1)/2,b.y1+13);
-      if(foreground&&foreground!==scene&&g.cloneNode){const clone=g.cloneNode(true);foreground.appendChild(clone);clone.style.visibility='hidden';layers.push({g,clone,d,front:false});}
+      // Known open bed/dock illustrations have a safe visible surface. Other furniture
+      // (tents, enclosed pods, legacy beds) uses the floor beside it instead.
+      let layer;
+      if(foreground&&foreground!==scene&&g.cloneNode){const clone=g.cloneNode(true);foreground.appendChild(clone);clone.style.visibility='hidden';layer={g,clone,d,front:false};layers.push(layer);}
+      if(slot==='bed'&&!bed){restPoint=point((b.x0+b.x1)/2,b.y1+13);
+        const open=(!id||(!bot&&id==='basket')||(bot&&id==='spacepod'));
+        bed={layer,open,seat:{x:(b.x0+b.x1)/2,y:d-30}};}
     });
     let pos=point(400,340),path=[],frame=0,last=0,wait=2200,disposed=false,paused=preferences.paused||weak||reduced,night=preferences.night===null?room.dataset.night==='true':preferences.night,classic=preferences.classic,resting=false,arrival=null,timers=new Set();
+    let pending='',activity='idle',away=false,distance=0,reaction=0,seated=false,returnPoint=null,transition=null;
+    const anim=animator(actor,p.species);
     if(blocks.some(r=>inside(pos,r))){outer:for(let y=bounds.y1;y>=bounds.y0;y-=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){let q={x,y};if(valid(q)&&!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
     const status=control&&control.querySelector('[data-status]'),btn=n=>control&&control.querySelector('[data-control="'+n+'"]');
     const say=t=>{if(status)status.textContent=t;};
-    const paint=()=>{actor.style.left=pos.x/W*100+'%';actor.style.top=(pos.y-TOP)/HEIGHT*100+'%';actor.style.setProperty('--actor-scale',String(.75+(pos.y-bounds.y0)/(bounds.y1-bounds.y0)*.25));layers.forEach(l=>{const front=l.d>pos.y;if(front!==l.front){l.front=front;l.g.style.visibility=front?'hidden':'';l.clone.style.visibility=front?'visible':'hidden';}});};
+    const paint=()=>{
+      actor.style.left=pos.x/W*100+'%';actor.style.top=(pos.y-TOP)/HEIGHT*100+'%';
+      actor.style.setProperty('--actor-scale',String((.75+(pos.y-bounds.y0)/(bounds.y1-bounds.y0)*.25)*(seated?(bot?.61:.66):1)));
+      const pose=motionFrame(activity,away,distance);if(actor.dataset.motion!==activity)actor.dataset.motion=activity;if(actor.dataset.frame!==String(pose))actor.dataset.frame=String(pose);
+      anim.draw(pose);
+      actor.classList.toggle('p62-seated',seated);
+      layers.forEach(l=>{const front=l.d>pos.y&&!(seated&&bed&&l===bed.layer);if(front!==l.front){l.front=front;l.g.style.visibility=front?'hidden':'';l.clone.style.visibility=front?'visible':'hidden';}});
+    };
     const light=()=>{room.classList.toggle('p4b-night',night);if(btn('light'))btn('light').textContent=night?'☀ Day / 白昼':'☾ Night / 夜晚';};
     const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode'))btn('mode').textContent=classic?'🎨 Illustrated / 手绘':'👕 Classic / 原装扮';};
     const pauseLabel=()=>{if(btn('pause')){btn('pause').textContent=paused?'▶ Walk / 走动':'Ⅱ Pause / 暂停';btn('pause').setAttribute('aria-pressed',String(paused));}};
+    const restLabel=()=>{if(btn('rest')){btn('rest').textContent=pending==='rest'||(transition&&transition.kind==='rest')?'× Cancel / 取消':resting?'☀ Wake / 起床':'☾ Rest / 休息';btn('rest').setAttribute('aria-pressed',String(resting));}};
     function later(f,ms){let id=setTimeout(()=>{timers.delete(id);if(!disposed)f();},ms);timers.add(id);}
-    function react(kind){actor.classList.remove('p5-react');void actor.offsetWidth;actor.classList.add('p5-react');later(()=>actor.classList.remove('p5-react'),650);}
-    function rest(on){resting=on;actor.classList.toggle('p5-resting',on);if(btn('rest'))btn('rest').textContent=on?'☀ Wake / 起床':'☾ Rest / 休息';}
-    function move(q,done){if(weak)return false;const next=route(pos,q,blocks);if(!next.length){say('没有可通行路线 / No clear path');return false;}arrival=done||null;path=next;return true;}
+    function cancelTrip(){path=[];arrival=null;pending='';restLabel();}
+    function leaveBed(){if(seated&&returnPoint)pos={...returnPoint};seated=false;returnPoint=null;transition=null;}
+    function rest(on){
+      if(!on){leaveBed();resting=false;activity='idle';}
+      else {resting=true;activity='sleep';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');cancelTrip();}
+      actor.classList.toggle('p5-resting',on);restLabel();paint();
+    }
+    function react(kind){
+      if(weak)return;
+      if(seated||resting)rest(false);
+      cancelTrip();actor.classList.remove('p4b-moving');away=false;activity='react';reaction=reduced?500:720;wait=2200;
+      actor.classList.remove('p5-react');void actor.offsetWidth;actor.classList.add('p5-react');paint();
+
+    }
+    function move(q,done){
+      if(weak)return false;const next=route(pos,q,blocks);
+      if(!next.length){say('没有可通行路线 / No clear path');return false;}
+      arrival=done||null;path=smoothPath(pos,next,blocks);distance=0;return true;
+    }
+    function arriveRest(){
+      const near=Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34;
+      if(bed&&!near){pending='';restLabel();activity='idle';say('休息区被挡住 / Rest area blocked');return;}
+      pending='';away=false;
+      if(bed&&bed.open&&!classic&&anim.ready()){
+        returnPoint={...pos};seated=true;
+        if(!reduced){transition={kind:'rest',from:{...pos},to:bed.seat,t:0};activity='react';restLabel();return;}
+        pos={...bed.seat};
+      }
+      rest(true);say(bot?'待机休息中 / Standby':'睡觉中 / Sleeping');
+    }
+    function startRest(){
+      if(reduced){const r=route(pos,restPoint,blocks);if(r.length)pos=r.at(-1);else if(bed){say('休息区被挡住 / Rest area blocked');return;}arriveRest();return;}
+      if(move(restPoint,arriveRest)){pending='rest';paused=false;reaction=0;pauseLabel();restLabel();say('走向休息区 / Going to rest');}
+    }
+    function wake(){
+      cancelTrip();away=false;paused=preferences.paused||reduced;wait=2200;reaction=0;
+      if(seated&&returnPoint&&!reduced){resting=false;actor.classList.remove('p5-resting');transition={kind:'wake',from:{...pos},to:{...returnPoint},t:0};activity='wake';}
+      else {rest(false);activity='wake';reaction=reduced?300:420;}
+      restLabel();pauseLabel();say('醒来了 / Awake');paint();
+    }
     function tick(now){
       if(disposed||!room.isConnected){destroy();return;}
       if(document.hidden){last=now;frame=requestAnimationFrame(tick);return;}
       const dt=Math.min(50,now-(last||now));last=now;let moving=false;
-      if(!paused&&!resting){
+      if(transition){
+        transition.t=Math.min(1,transition.t+dt/240);
+        const t=transition.t;
+        pos={x:transition.from.x+(transition.to.x-transition.from.x)*t,y:transition.from.y+(transition.to.y-transition.from.y)*t-Math.sin(t*Math.PI)*12};
+        if(t===1){const kind=transition.kind;transition=null;
+          if(kind==='wake'){leaveBed();activity='idle';restLabel();}
+          else if(kind==='charge'){activity='charge';reaction=1100;restLabel();}
+          else {rest(true);say(bot?'待机休息中 / Standby':'睡觉中 / Sleeping');}
+        }
+      }else if(reaction>0){
+        reaction=Math.max(0,reaction-dt);if(!reaction){if(activity==='charge'&&seated)wake();else activity='idle';actor.classList.remove('p5-react');}
+      }else if(!paused&&!resting){
         if(path.length){const t=path[0],dx=t.x-pos.x,dy=t.y-pos.y,d=Math.hypot(dx,dy),step=dt*.07;
-          if(d<=step){pos={...t};path.shift();if(!path.length){wait=2000+Math.random()*3000;let f=arrival;arrival=null;if(f)f();}}
-          else{pos={x:pos.x+dx/d*step,y:pos.y+dy/d*step};moving=true;if(Math.abs(dx)>1)actor.classList.toggle('p4b-left',dx<0);}
+          if(d>.01){moving=true;activity='walk';distance+=Math.min(step,d);if(Math.abs(dx)>.1)actor.classList.toggle('p4b-left',dx<0);away=dy<-.20*Math.abs(dx);}
+          if(d<=step){pos={...t};path.shift();if(!path.length){moving=false;activity='idle';wait=2000+Math.random()*3000;let f=arrival;arrival=null;if(f)f();}}
+          else pos={x:pos.x+dx/d*step,y:pos.y+dy/d*step};
         }else if(!reduced&&(wait-=dt)<=0){move(point(72+Math.random()*656,185+Math.random()*165));wait=2400;}
-      }
+      }else if(paused&&!resting)activity='idle';
       actor.classList.toggle('p4b-moving',moving);paint();frame=requestAnimationFrame(tick);
     }
-    function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);timers.forEach(clearTimeout);timers.clear();layers.forEach(l=>{l.g.style.visibility="";l.clone.remove();});if(active&&active.destroy===destroy)active=null;}
-    function charge(){const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?'🔋 Charging complete / 充电完成':'✓ Feed complete / 喂食完成';room.appendChild(msg);later(()=>msg.remove(),1500);react('jump');if(!weak&&!paused&&!reduced){rest(false);move(bot?restPoint:point(305,346),()=>{react('jump');say(bot?'充电站 / Charging station':'食物区 / Food bowl');});}}
+    function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);timers.forEach(clearTimeout);timers.clear();anim.destroy();layers.forEach(l=>{l.g.style.visibility="";l.clone.remove();});if(active&&active.destroy===destroy)active=null;}
+    function charge(){
+      const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?'🔋 Charging complete / 充电完成':'✓ Feed complete / 喂食完成';room.appendChild(msg);later(()=>msg.remove(),1500);
+      react('jump');
+      if(!weak&&!paused&&!reduced){reaction=0;
+        if(move(bot?restPoint:point(305,346),()=>{
+          pending='';away=false;actor.classList.add('p5-react');
+          if(bot&&bed&&bed.open&&!classic&&anim.ready()&&Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34){
+            returnPoint={...pos};seated=true;transition={kind:'charge',from:{...pos},to:bed.seat,t:0};activity='react';
+          }else{activity=bot?'charge':'react';reaction=900;}
+          say(bot?'充电站 / Charging station':'食物区 / Food bowl');paint();
+        }))pending='feed';
+      }
+    }
     active={destroy,react,charge};
     actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label','Interact / 与伙伴互动');
-    actor.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPoke();}});
-    actor.addEventListener('click',e=>{e.stopPropagation();onPoke();});
-    scene.addEventListener('click',e=>{if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const r=scene.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*HEIGHT+TOP;if(y<bounds.y0||y>bounds.y1||!valid({x,y}))return;rest(false);if(reduced){const q=route(pos,{x,y},blocks);if(q.length){pos=q.at(-1);paint();}return;}if(move({x,y})){paused=false;preferences.paused=false;pauseLabel();}});
+    actor.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!weak&&(resting||transition))wake();onPoke();}});
+    actor.addEventListener('click',e=>{e.stopPropagation();if(!weak&&(resting||transition))wake();onPoke();});
+    scene.addEventListener('click',e=>{if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const r=scene.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*HEIGHT+TOP;if(y<bounds.y0||y>bounds.y1||!valid({x,y}))return;cancelTrip();rest(false);reaction=0;actor.classList.remove('p5-react');if(reduced){const q=route(pos,{x,y},blocks);if(q.length){pos=q.at(-1);paint();}return;}if(move({x,y})){paused=false;preferences.paused=false;pauseLabel();}});
     if(control)control.addEventListener('click',e=>{
       const b=e.target.closest('button[data-control]');if(!b)return;const n=b.dataset.control;
-      if(n==='pause'&&!weak){if(resting)rest(false);paused=!paused;preferences.paused=paused;pauseLabel();}
+      if(n==='pause'&&!weak){const next=resting||transition||seated?false:!paused;if(resting||transition||seated)wake();paused=next;preferences.paused=paused;if(paused){activity='idle';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');if(pending)cancelTrip();}pauseLabel();paint();}
       if(n==='light'){night=!night;preferences.night=night;light();}
-      if(n==='mode'){classic=!classic;preferences.classic=classic;classicLabel();}
-      if(n==='rest'&&!weak){if(resting){rest(false);paused=preferences.paused||reduced;pauseLabel();say('醒来了 / Awake');}else if(reduced){rest(true);say('休息中 / Resting');}else if(move(restPoint,()=>{rest(true);say('休息中 / Resting');})){paused=false;pauseLabel();say('走向休息区 / Going to rest');}}
-      if(n==='play'&&!weak){rest(false);onPoke();}
+      if(n==='mode'){classic=!classic;preferences.classic=classic;if(classic&&seated){leaveBed();if(!resting)rest(true);}classicLabel();paint();}
+      if(n==='rest'&&!weak){if(transition&&transition.kind==='wake')return;if(resting||transition||seated)wake();else if(pending==='rest'){cancelTrip();activity='idle';wait=3000;say('已取消 / Cancelled');paint();}else startRest();}
+      if(n==='play'&&!weak){if(resting||transition)wake();onPoke();}
+
     });
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
-    paint();light();classicLabel();pauseLabel();say(weak?'休息中 / Resting':'点击地面移动 · 点击伙伴互动 / Tap floor to move');frame=requestAnimationFrame(tick);
+    paint();light();classicLabel();pauseLabel();restLabel();say(weak?'休息中 / Resting':'点击地面移动 · 点击伙伴互动 / Tap floor to move');frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();
