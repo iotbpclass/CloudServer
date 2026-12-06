@@ -397,3 +397,18 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
 .petpg .p5-adopt-art>svg{visibility:hidden}
 .petpg .p5-adopt-art.p5-fallback>svg{visibility:visible}
 .petpg .p5-adopt-art .p5-sprite{animation:none;pointer-events:none}
+
+/* Phase 4B V6.1: separate scene, character and foreground, all use the same viewBox. */
+.petpg .p4b-room>svg.p6-foreground{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:hidden}
+.petpg .p4b-room>svg.p6-foreground *{pointer-events:none!important}
+.petpg .p4b-room .petlayer{z-index:1}
+.petpg .p4b-room .say,.petpg .p4b-room .p4b-charge{z-index:3}
+.petpg .p4b-room.editing>svg.p6-foreground{display:none}
+.petpg :is(.p4b-room,.p4b-visit) .p5-wallpaper{opacity:.28}
+.petpg :is(.p4b-room,.p4b-visit) .p6-wall-art{filter:saturate(.72) drop-shadow(1px 2px 1px #4b352c44)}
+.petpg .p4b-night :is(.p6-wall-art,.p5-legacy-decor,.p5-bowl){filter:brightness(.82) saturate(.85)}
+.petpg .p4b-controls .p4b-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.petpg .p4b-controls .p4b-tools button:last-child{grid-column:span 2}
+.petpg .p6-mode{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.petpg .p6-mode button{font:inherit;font-size:11px;border-radius:9px;padding:7px 9px;border:1px solid var(--line);color:var(--ink);background:var(--panel);cursor:pointer}
+@media(max-width:360px){.petpg .p4b-controls .p4b-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.petpg .p4b-controls .p4b-tools button:last-child{grid-column:span 2}}
