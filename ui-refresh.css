@@ -467,3 +467,10 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
 @media(prefers-reduced-motion:reduce){.petpg .p63-wear{animation:none!important}}
 .petpg .p63-wear{inset:auto 0 0;margin:auto;width:min(100cqw,100cqh);height:min(100cqw,100cqh)}
 .petpg .p621-standby .p63-wear .ip-flame{visibility:hidden}
+
+/* V6.3.1: toy remains in world coordinates, with a contact shadow. */
+.petpg .p631-floor-toy{pointer-events:none}
+.petpg .p4b-night .p631-floor-toy{filter:brightness(.87) saturate(.92)}
+.petpg .p631-toy-play .p631-toy-art{animation:p631-toy-nudge .65s ease-in-out;transform-box:fill-box;transform-origin:center bottom}
+@keyframes p631-toy-nudge{0%,100%{translate:0 0}35%{translate:4px -7px}70%{translate:-3px 0}}
+@media(prefers-reduced-motion:reduce){.petpg .p631-toy-play .p631-toy-art{animation:none}}
