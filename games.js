@@ -498,7 +498,7 @@ function petDraw(){
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
   if(!p.hospital) h+='<div class="p4b-controls"><div class="p4b-tools"><button type="button" data-control="pause">Ⅱ Pause / 暂停</button>'+
     '<button type="button" data-control="rest">☾ Rest / 休息</button><button type="button" data-control="play">♡ Interact / 互动</button>'+
-    '<button type="button" data-control="light">☾ Night / 夜晚</button><button type="button" onclick="petEditRoom()">✏️ 布置 / Decorate</button></div><div class="p6-mode"><button type="button" data-control="mode">👕 Classic / 原装扮</button><small>原装扮保留已穿戴配件 / Equipped accessories</small></div><small data-status role="status">'+(mood==='weak'?'休息中 / Resting': '点击地面移动 · 点击伙伴互动 / Tap floor to move')+'</small></div>';
+    '<button type="button" data-control="light">☾ Night / 夜晚</button><button type="button" onclick="petEditRoom()">✏️ 布置 / Decorate</button></div><div class="p6-mode"><button type="button" data-control="mode">👕 Classic / 原装扮</button><small>手绘与原装扮均显示装备 / Both views show equipment</small></div><small data-status role="status">'+(mood==='weak'?'休息中 / Resting': '点击地面移动 · 点击伙伴互动 / Tap floor to move')+'</small></div>';
   if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 现在处于休息状态。<br>恢复方式（有空时再做即可）：<b>📝 每日 3 题答对 2 题</b>、<b>🕵️ 侦探 / 🔌 接线过关一题</b>（补做旧周也算）、或小游戏过一个 Boss 关。</div>';
   else if(mood==='weak') h+='<div class="weakban">😣 '+esc(p.name)+' 健康值较低。可以喂食或通过 Boss 关恢复。</div>';
   h+='<div class="pbar"><div><small>名字</small><div class="pname"><b>'+esc(p.name)+'</b>'+((p.bond_lv||1)>=8?'<span class="bondico" title="亲密度 Lv8+">💠</span>':'')+'<button onclick="petRename()" title="改名">✏️</button></div><small style="margin-top:4px">'+IOTPET.SP[p.species].nm+' · '+IOTPET.stageName(p,s)+'</small>'+
@@ -527,7 +527,8 @@ function petDraw(){
     else if(it.earn) btn='<button class="off">🏅 买不到，只能赚</button>';
     else btn='<button '+(p.bones<salePrice(it)?'class="off" disabled':'')+' onclick="petBuy(\''+it.id+'\')">买（'+priceTxt(it)+' ⚡）</button>';
     var tag=it.earn?'🏅 专属 · ':(it.season?'🎊 限定 · ':'');
-    h+='<div class="item'+(wearing?' wearing':'')+'"'+(it.earn&&!own?' style="opacity:.75;border-style:dashed"':'')+'><span class="ic">'+it.ic+'</span><b>'+esc(it.nm)+'</b><small>'+esc(tag+(it.tip||(own?'已经有了':'')))+'</small>'+btn+'</div>';
+    var preview=PetRoom4B.shopPreview(it,BOT,ROOMFREE[it.slot]?rmItem(it.id,!PetRoom4B.nightDefault(hr),p.name):'',it.slot==='paper'?rmPaper(it.id):'');
+    h+='<div class="item'+(wearing?' wearing':'')+'"'+(it.earn&&!own?' style="opacity:.75;border-style:dashed"':'')+'>'+(preview||'<span class="ic">'+it.ic+'</span>')+'<b>'+esc(it.nm)+'</b><small>'+esc(tag+(it.tip||(own?'已经有了':'')))+'</small>'+btn+'</div>';
   });
   h+='</div>';
   h+='<div class="log"><b>📖 '+esc(p.name)+' 的日记</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(x.msg)+'</div>'; }).join('')+'</div>';

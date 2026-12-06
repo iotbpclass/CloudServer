@@ -85,15 +85,58 @@
     basket:['bed',640,304,160,126],tent:['tent',640,304,148,148],beanbag:['beanbag',640,304,133,110],
     spacepod:['dock',640,304,142,148],rug_blue:['rug-tech',400,343,245,105]
   };
+  // The new pieces use the same muted palette, rim, underside and floor
+  // perspective as the existing illustrated furniture. Existing IDs stay intact.
+  function rugArt(id,bot){
+    const colors=bot?['#91b5c9','#b4cbd9','#54758b']:['#96ac8f','#d5dcc0','#6f886a'];
+    const [base,edge,ink]=colors, e=(rx,ry,fill,stroke='',extra='')=>'<ellipse rx="'+rx+'" ry="'+ry+'" fill="'+fill+'" '+(stroke?'stroke="'+stroke+'" stroke-width="1.6"':'')+' '+extra+'/>';
+    let g=e(125,35,'#574b58','','opacity=".13" transform="translate(0 4)"')+e(124,35,ink)+e(124,32,base)+e(115,27,edge,ink,'stroke-dasharray="2 4"');
+    if(id==='rug_soccer')g+=e(111,25,'#7f9f76')+'<path d="M0 -25V25 M-96 -16h25v32h-25 M96 -16H71v32h25" stroke="#f9f6db" stroke-width="2" fill="none"/>'+e(22,14,'none','#f9f6db');
+    else if(id==='rug_rainbow')g+=['#d89591','#e6b28a','#eed5a0','#9db99c','#91b6cb','#b2a0c4'].map((c,i)=>e(115-i*16,27-i*3.8,c)).join('');
+    else if(id==='kolam'){g+=e(111,25,'#f7e6cb','#aa777a');for(let i=0;i<12;i++){let t=i*Math.PI/6;g+='<ellipse cx="'+(Math.cos(t)*80).toFixed(1)+'" cy="'+(Math.sin(t)*18).toFixed(1)+'" rx="13" ry="5" fill="'+['#b57990','#dca367','#9cac8a','#8cabc6'][i%4]+'" stroke="#fff4da" stroke-width="1"/>';}g+=e(25,9,'#dca367','#b57990')+e(10,4,'#f9e5ac');}
+    else if(id==='b_rug_star')g+='<path d="M0 -24 20 -8 62 -7 31 4 44 21 0 11 -44 21 -31 4 -62 -7 -20 -8Z" fill="#f3d697" stroke="#ab885c" stroke-width="1.7"/>';
+    else return '';
+    return '<g class="p63-decor" transform="translate(400 323)">'+g+'</g>';
+  }
+  function cabinArt(){
+    return '<g class="p63-decor" transform="translate(570 185)" stroke="#765b50" stroke-width="1.8" stroke-linejoin="round"><ellipse cx="70" cy="118" rx="75" ry="16" fill="#67514b" opacity=".12" stroke="none"/><path d="M6 61 95 49 138 66 138 113 48 123 6 105Z" fill="#be9478"/><path d="M6 61 48 77 48 123 6 105Z" fill="#a9836d"/><path d="M48 77 138 66V113L48 123Z" fill="#e9c3a0"/><path d="M51 87 135 77M51 99l84 -10M51 112l84 -10M10 76l34 13M10 89l34 13" fill="none" stroke="#b08a72"/><path d="M1 64 41 13 104 3 147 64 49 80Z" fill="#c58178"/><path d="M41 13 104 3 147 64 49 80 91 29Z" fill="#dba197"/><path d="M46 25 14 65M61 22l-32 47M107 13l30 47M94 30l-32 44" fill="none" stroke="#a66e69"/><path d="M73 120V97Q91 75 110 93V116Z" fill="#795a51"/><path d="M78 118V98Q91 83 104 94V117Z" fill="#594b4c"/><rect x="77" y="61" width="23" height="12" rx="3" fill="#f2dfb6"/><path d="M83 67h11" stroke="#bd8e69"/></g>';
+  }
+  function techBed(id){
+    const c={basket:'#9bc7cb',beanbag:'#e3b18e',tent:'#b7afd5',cabin:'#98b9d2'}[id]||'#a4c5cf';
+    const cover=id==='tent'||id==='cabin'?'<path d="M-57 -24V-81L0 -113 57 -81V-24L45 -28V-72L0 -96 -45 -72V-28Z" fill="'+c+'" stroke="#536178" stroke-width="2"/><path d="M-45 -73 0 -99 45 -73" stroke="#f0f4f4" stroke-width="3" fill="none"/>':'';
+    return '<g class="p63-decor" transform="translate(640 304)" stroke="#526378" stroke-width="1.8" stroke-linejoin="round"><ellipse cy="2" rx="80" ry="14" fill="#514d61" opacity=".13" stroke="none"/><path d="M-76 -28 -50 -49H52L76 -28V-9L52 4H-52L-76 -9Z" fill="#78889c"/><path d="M-76 -28 -50 -49H52L76 -28 50 -14H-50Z" fill="'+c+'"/><path d="M-76 -28 -50 -14H50L76 -28V-9L50 4H-52L-76 -9Z" fill="#657b90"/><ellipse cy="-29" rx="48" ry="13" fill="#506779" stroke="#e5f4f2" stroke-width="3"/><ellipse cy="-30" rx="35" ry="8" fill="#8baab9" stroke="none"/>'+cover+'<path d="M-41 -5H41" stroke="#a9e6dd" stroke-width="4" stroke-linecap="round"/><path d="M-62 -16l9 3M62 -16l-9 3" stroke="#f7e9d3" stroke-width="2"/></g>';
+  }
+  const palette={'#E53935':'#c87f75','#EF5350':'#d48d81','#F9A825':'#c6a06c','#FFD54F':'#efd69c','#43A047':'#849f79','#66BB6A':'#9db78a','#1E88E5':'#7da8c4','#1565C0':'#5c83a5','#FB8C00':'#d99d67','#8D6E63':'#997c68','#A1887F':'#b79a86','#5D4037':'#695247','#B0BEC5':'#a7b3bb','#212121':'#514853'};
+  function coordinated(svg,bot){
+    const recolored=svg.replace(/#[0-9a-f]{6}/gi,c=>palette[c.toUpperCase()]||c);
+    return legacyDecoration(recolored,'','wall',bot);
+  }
   function decoration(svg,id,slot,bot){
     let d=art[id];
     if(!id&&slot==='bed')d=[bot?'dock':'bed',bot?640:210,304,145,127];
     else if(!id&&slot==='rug')return '';
-    else if(slot==='bed'&&bot&&id!=='spacepod')return '<g transform="translate(0 -31)">'+legacyDecoration(svg,id,slot,bot)+'</g>';
-    if(slot==='wall')return '<g class="p6-wall-art" transform="matrix(.62 .135 0 .78 292 -104)">'+legacyDecoration(svg,id,slot,bot)+'</g>';
-    if(slot==='rug'&&!d)return '<g transform="translate(400 345) scale(.53 .7) translate(-400 -345)">'+legacyDecoration(svg,id,slot,bot)+'</g>';
+    else if(slot==='bed'&&bot&&id!=='spacepod')return techBed(id);
+    else if(slot==='bed'&&id==='cabin')return cabinArt();
+    if(slot==='wall')return '<g class="p6-wall-art p63-decor" transform="matrix(.62 .135 0 .78 292 -104)">'+coordinated(svg,bot)+'</g>';
+    if(slot==='rug'&&!d)return rugArt(id,bot)||'<g class="p63-decor" transform="translate(400 345) scale(.53 .7) translate(-400 -345)">'+coordinated(svg,bot)+'</g>';
     if(d){const [img,x,y,w,h]=d;return '<image class="p5-furniture" href="'+asset(img)+'" x="'+(x-w/2)+'" y="'+(y-h)+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet"/>';}
-    return '<g class="p5-legacy-decor">'+legacyDecoration(svg,id,slot,bot)+'</g>';
+    return '<g class="p5-legacy-decor p63-decor">'+coordinated(svg,bot)+'</g>';
+  }
+  // Shop uses the actual renderer and crops to the item's native scene box;
+  // no independent emoji substitute for known equipment or decorations.
+  function shopPreview(it,bot,svg,paper){
+    const slot=it.slot, id=it.id;
+    let body='', box='';
+    if(['hat','face','neck','back','toy'].includes(slot)){
+      const f=window.IOTPET.accessory;body=f?coordinated(f(slot,id),false):'';
+      box={hat:'32 -15 144 100',face:'45 66 157 76',neck:'48 119 104 72',back:'0 65 200 135',toy:'115 100 85 101'}[slot];
+    }else if(slot==='paper'){body='<defs>'+(paper||'').replace('id="wp"','id="p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+'"')+'</defs><rect width="120" height="75" rx="8" fill="url(#p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+')"/>';box='0 0 120 75';}
+    else if(['wall','furn','bed','rug'].includes(slot)){
+      body=decoration(svg,id,slot,bot);
+      box={wall:'440 -90 210 225',furn:'12 125 216 200',bed:'548 140 184 180',rug:'250 230 300 150'}[slot];
+    }
+    if(!body||!box||(slot==='wall'&&!svg)||(slot==='furn'&&!art[id]&&!svg)||(slot==='rug'&&!art[id]&&!svg&&!rugArt(id,bot)))return '';
+    return '<span aria-hidden="true" class="p63-shop-art'+(bot?' p63-tech':'')+'"><svg viewBox="'+box+'" preserveAspectRatio="xMidYMid meet">'+body+'</svg></span>';
   }
   // Offsets in the database remain the original x/y. Clamp the *render* to the new floor;
   // the editor starts from that visible position and saves only when requested.
@@ -163,11 +206,40 @@
     }
     return result;
   }
+  // Anchor coordinates are measured in a 132px reference square for each
+  // illustrated pose (head crown, eye line, collar, back, accessory scale).
+  // Static images and 192px animation atlas share the same bottom-centred box.
+  const wearAnchors={
+    dog:[[77,15,82,38,77,70,50,94,.94],[84,41,91,57,79,81,44,93,.82],[84,39,91,56,79,80,48,94,.82],[86,40,93,55,81,79,46,92,.82],[86,40,92,58,81,81,48,95,.82],[78,31,78,52,76,69,63,83,.85],[78,33,78,54,75,70,62,84,.85],[84,78,88,101,73,114,40,103,.85],[72,35,83,56,72,80,53,97,.86]],
+    cat:[[78,22,83,43,85,76,54,105,.88],[83,34,94,59,86,82,49,100,.79],[84,34,94,57,86,81,48,100,.79],[84,34,94,58,86,81,48,100,.79],[85,35,95,59,86,82,48,100,.79],[78,31,78,54,79,66,60,86,.82],[78,31,78,54,79,66,62,86,.82],[83,64,94,102,77,113,45,97,.78],[77,47,89,65,82,86,48,101,.83]],
+    rabbit:[[78,22,87,42,82,84,54,106,.84],[84,38,94,54,83,92,46,107,.8],[84,38,94,54,83,92,51,107,.8],[84,38,94,54,83,92,46,107,.8],[84,38,94,54,83,92,51,107,.8],[80,32,80,53,78,84,62,100,.8],[80,32,80,53,78,84,62,100,.8],[76,77,86,108,78,119,40,110,.82],[74,32,84,49,76,86,55,100,.86]],
+    robot:[[61,12,73,36,72,72,59,96,1.02],[62,18,74,37,73,75,66,94,.96],[62,18,74,37,73,75,66,94,.96],[62,18,74,37,73,75,66,94,.96],[62,18,74,37,73,75,66,94,.96],[66,18,66,44,67,69,65,92,.96],[66,18,66,44,67,69,65,92,.96],[63,39,78,67,67,94,58,108,.88],[62,16,73,36,72,74,65,96,.96]],
+    mechdog:[[66,16,83,38,77,74,42,85,.95],[80,36,91,54,77,82,43,91,.8],[80,36,91,54,77,82,43,91,.8],[80,36,91,54,77,82,43,91,.8],[80,36,91,54,77,82,43,91,.8],[71,31,71,54,72,73,54,91,.84],[71,31,71,54,72,73,54,91,.84],[82,73,92,104,75,116,43,103,.8],[72,39,85,54,75,80,43,93,.84]],
+    tank:[[67,25,80,51,70,76,47,92,.93],[71,34,83,55,71,77,47,94,.87],[71,34,83,55,71,77,47,94,.87],[71,34,83,55,71,77,47,94,.87],[71,34,83,55,71,77,47,94,.87],[65,35,65,58,65,79,67,96,.87],[65,35,65,58,65,79,67,96,.87],[72,34,82,60,72,80,51,95,.87],[71,34,83,55,71,77,47,94,.87]],
+    drone:[[67,70,68,98,66,112,63,103,.72],[70,73,76,99,70,114,61,104,.7],[70,73,76,99,70,114,61,104,.7],[70,73,76,99,70,114,61,104,.7],[70,73,76,99,70,114,61,104,.7],[67,72,67,96,67,112,66,102,.7],[67,72,67,96,67,112,66,102,.7],[68,76,76,106,70,119,64,108,.7],[70,73,76,99,70,114,61,104,.7]],
+    mecha:[[65,21,66,37,65,70,61,91,.76],[66,29,77,46,69,79,64,96,.72],[66,29,77,46,69,79,64,96,.72],[66,29,77,46,69,79,64,96,.72],[66,29,77,46,69,79,64,96,.72],[66,31,66,54,67,76,65,96,.72],[66,31,66,54,67,76,65,96,.72],[64,47,76,70,69,101,58,111,.72],[65,25,74,44,67,78,62,96,.72]]
+  };
+  function wardrobe(p,frame=-1,away=false,rig=false){
+    const id=species.includes(p.species)?p.species:'dog', w=p.wear||{}, factory=window.IOTPET.accessory;
+    if(!factory)return {back:'',front:''};
+    let a=wearAnchors[id][clamp(frame+1,0,8)];
+    if(rig)a=id==='robot'?(away?[66,10,68,42,68,72,68,94,.96]:[63,10,71,36,73,72,68,94,.96]):(away?[67,23,67,47,68,72,68,94,.76]:[71,23,76,43,68,72,68,94,.76]);
+    const [hx,hy,fx,fy,nx,ny,bx,by,scale]=a, k=192/132;
+    const layer=(slot,x,y,ox,oy,s=scale)=>{
+      const g=coordinated(factory(slot,w[slot]),false);if(!g)return '';
+      return '<g data-wear-slot="'+slot+'" transform="translate('+(x*k).toFixed(1)+' '+(y*k).toFixed(1)+') scale('+s+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
+    };
+    const back=layer('back',bx,by,100,150,scale*(away?1:1.31));
+    const front=layer('hat',hx,hy,100,56)+(away?'':((frame===6&&mechanical(id)&&w.face==='laser')?'':layer('face',fx,fy,100,99))+layer('neck',nx,ny,100,140))+layer('toy',112,116,166,172,.78);
+    return {back:away?'':back,front:(away?back:'')+front};
+  }
+  function wearSVG(name,g){return '<svg class="p63-wear p63-wear-'+name+'" viewBox="0 0 192 192" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">'+g+'</svg>';}
   function character(p,classic){
     const id=species.includes(p.species)?p.species:'dog', stage=clamp(Number(p.stage)||0,0,4);
     const old=window.IOTPET.svg(p,{size:300});
     if(classic||p.hospital)return old;
-    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(p,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:${[.76,.83,.9,.96,1][stage]||1}"><img class="p5-sprite" src="${asset(id)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')"></span>`;
+    const wear=wardrobe(p);
+    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(p,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:${[.76,.83,.9,.96,1][stage]||1}">${wearSVG("back",wear.back)}<img class="p5-sprite" src="${asset(id)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')">${wearSVG('front',wear.front)}</span>`;
   }
   // Atlas contract: 8 frames, each 192 x 192, common baseline; rows packed horizontally.
   const frameSize=192, frameCount=8, stride=9;
@@ -247,7 +319,7 @@
   }
   // Only room actors load the new atlas; adoption cards and visitors retain the idle art.
   // SVG viewport clips a single frame without stretching the image.
-  function animator(actor,id){
+  function animator(actor,id,p){
     const art=actor.querySelector('.p5-art');
     if(!art||typeof Image==='undefined'||!document.createElementNS)return {draw(i,a){actor.classList.toggle('p621-standby',mechanical(id)&&(a==='sleep'||a==='charge'));},destroy(){actor.classList.remove('p621-standby');},ready(){return false}};
     const NS='http://www.w3.org/2000/svg',sheet=document.createElementNS(NS,'svg'),crop=document.createElementNS(NS,'svg'),bitmap=document.createElementNS(NS,'image');
@@ -262,12 +334,14 @@
 
     let loaded=false,disposed=false,last=-2,wanted=-1;
     const url=animationAsset(species.includes(id)?id:'dog'),loader=new Image();
-    let wantedActivity='idle',wantedAway=false,wantedDistance=0,rigKey='',headKey=null;
+    let wantedActivity='idle',wantedAway=false,wantedDistance=0,rigKey='',headKey=null,wearKey='';
+    const rear=art.querySelector('.p63-wear-back'),front=art.querySelector('.p63-wear-front');
     function draw(index,activity=wantedActivity,away=wantedAway,distance=wantedDistance){wanted=index;wantedActivity=activity;wantedAway=away;wantedDistance=distance;if(disposed)return;const next=loaded?index:-1;
       const walk=loaded&&biped(id)&&activity==='walk';
       actor.classList.toggle('p621-rig',walk);actor.classList.toggle('p621-standby',mechanical(id)&&(activity==='sleep'||activity==='charge'));
       if(walk){const k=away+':'+Math.round(distance*2);if(k!==rigKey){rigKey=k;const markup=gaitSVG(id,away,distance,url),cut=markup.indexOf('<svg class="p621-head"');bodyRig.innerHTML=markup.slice(0,cut);if(headKey!==away){headKey=away;headRig.innerHTML=markup.slice(cut);}}}
 
+      const wk=next+':'+away+':'+walk;if(wk!==wearKey&&rear&&front){wearKey=wk;const w=wardrobe(p,next,next>=0&&away,walk);rear.innerHTML=w.back;front.innerHTML=w.front;}
       if(last===next)return;last=next;actor.classList.toggle('p62-atlas',next>=0);
       if(next>=0)crop.setAttribute('viewBox',next*frameSize+' 0 '+frameSize+' '+frameSize);
     }
@@ -304,7 +378,7 @@
     });
     let pos=point(400,340),path=[],frame=0,last=0,wait=2200,disposed=false,paused=preferences.paused||weak||reduced,night=preferences.night===null?room.dataset.night==='true':preferences.night,classic=preferences.classic,resting=false,arrival=null,timers=new Set();
     let pending='',activity='idle',away=false,distance=0,reaction=0,seated=false,returnPoint=null,transition=null;
-    const anim=animator(actor,p.species);actor.classList.toggle('p621-mechanical',bot);
+    const anim=animator(actor,p.species,p);actor.classList.toggle('p621-mechanical',bot);
     if(blocks.some(r=>inside(pos,r))){outer:for(let y=bounds.y1;y>=bounds.y0;y-=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){let q={x,y};if(valid(q)&&!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
     const status=control&&control.querySelector('[data-status]'),btn=n=>control&&control.querySelector('[data-control="'+n+'"]');
     const say=t=>{if(status)status.textContent=t;};
@@ -423,5 +497,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();say(weak?'休息中 / Resting':'点击地面移动 · 点击伙伴互动 / Tap floor to move');frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

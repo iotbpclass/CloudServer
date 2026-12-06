@@ -242,5 +242,6 @@
     var size = opt.size || 200;
     return '<svg class="ipet m-'+m+(opt.cls?' '+opt.cls:'')+'" viewBox="0 0 200 200" width="'+size+'" height="'+size+'" role="img" aria-label="'+((pet&&pet.name)||c.nm)+'">'+inner+'</svg>';
   }
-  window.IOTPET = {SP:SP, ITEMS:ITEMS, STAGES:STAGES, stageOf:stageOf, moodOf:moodOf, svg:svg, isBot:isBot, famOf:famOf, stageName:stageName};
+  function accessory(slot,id){ var f={hat:hat,neck:neck,face:face,back:back,toy:toy}; return Object.prototype.hasOwnProperty.call(f,slot)&&typeof id==="string"?f[slot](id):""; }
+  window.IOTPET = {accessory:accessory,SP:SP, ITEMS:ITEMS, STAGES:STAGES, stageOf:stageOf, moodOf:moodOf, svg:svg, isBot:isBot, famOf:famOf, stageName:stageName};
 })();

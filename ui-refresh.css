@@ -443,3 +443,27 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
 .petpg .p621-standby:not(.p62-atlas)>svg{visibility:hidden!important}
 .petpg .p621-standby:not(.p62-atlas) .p621-classic-standby{display:block;grid-area:1/1;width:100%;height:100%}
 .petpg .p621-standby:not(.p62-atlas) .p5-art{display:none}
+
+/* V6.3: equipment sits in the same pose coordinate system as the illustration. */
+.petpg .p5-art{position:relative;isolation:isolate;container-type:size}
+.petpg .p5-art>.p5-sprite{width:min(100cqw,100cqh);height:min(100cqw,100cqh);max-width:100%;max-height:100%;position:relative;z-index:1;flex:none}
+.petpg .p5-art>.p62-sheet,.petpg .p5-art>.p621-gait{position:relative;z-index:1}
+.petpg .p63-wear{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;transform-origin:bottom center}
+.petpg .p63-wear-back{z-index:0}
+.petpg .p63-wear-front{z-index:2}
+.petpg .petwalk:not(.p62-atlas) .p63-wear{animation:p5-breathe 3.2s ease-in-out infinite}
+.petpg .petwalk:not(.p62-atlas).p4b-moving .p63-wear{animation:p5-step .35s ease-in-out infinite alternate}
+.petpg .petwalk:not(.p62-atlas).p5-react .p63-wear{animation:p5-hop .56s ease-in-out}
+.petpg .petwalk:not(.p62-atlas).p5-resting .p63-wear{animation:p5-breathe 5s ease-in-out infinite;transform:scaleY(.88)}
+.petpg .p62-atlas:not(.p621-mechanical)[data-motion=sleep] .p63-wear{transform-origin:50% 98%;animation:p62-breath 3.8s ease-in-out infinite}
+.petpg .p4b-night .p63-wear{filter:brightness(.87) saturate(.92)}
+.petpg .p63-wear g[data-wear-slot]{filter:saturate(.84) drop-shadow(0 .6px .35px #47374666)}
+.petpg .p63-wear [data-wear-slot=back]{filter:saturate(.85)}
+.petpg .p63-shop-art{display:grid;place-items:center;width:100%;height:82px;border-radius:12px;background:linear-gradient(145deg,#fff4e5,#e8dfd3);overflow:hidden;margin-bottom:3px}
+.petpg .p63-shop-art.p63-tech{background:linear-gradient(145deg,#f1f1fa,#cbdce8)}
+.petpg .p63-shop-art svg{width:100%;height:100%;max-width:108px;max-height:82px;overflow:hidden}
+.petpg .p4b-night .p63-decor{filter:brightness(.83) saturate(.88)}
+.petpg .p63-decor{filter:drop-shadow(0 1px 1px #59433c35)}
+@media(prefers-reduced-motion:reduce){.petpg .p63-wear{animation:none!important}}
+.petpg .p63-wear{inset:auto 0 0;margin:auto;width:min(100cqw,100cqh);height:min(100cqw,100cqh)}
+.petpg .p621-standby .p63-wear .ip-flame{visibility:hidden}
