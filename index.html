@@ -995,6 +995,8 @@ var sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: "iot_auth" }
 });
 
+var SESSION_EPOCH = 0, LOGGING_OUT = false, AUTH_BUSY = false, BOOT_BUSY = false;
+function sessionAlive(epoch) { return epoch === SESSION_EPOCH && !LOGGING_OUT && !!ME; }
 var ME = null;        // whoami() 的结果
 var COURSE = null;    // course.json
 if (typeof cT !== "function") window.cT = function (zh, en) { return (typeof LANG !== "undefined" && LANG === "en") ? en : zh; };   // chal.js 还没载入也不会卡
@@ -1220,7 +1222,7 @@ function friendlyDbError(e) {
   var m = errText(e);
   if (/students_level_name/.test(m)) return "这个 Level 已经有同名的学生了（如果真的同名，加个姓或缩写分开）";
   if (/classes_code_key/.test(m)) return "这个 Code 已经有班在用了，换一个";
-  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "连不上网络，检查一下 WiFi / 数据";
+  if (/Failed to fetch|NetworkError|Load failed|network|fetch failed|timeout/i.test(m)) return LANG === "en" ? "Connection failed. Check WiFi and retry." : "连不上网络，检查一下 WiFi / 数据后重试。";
   return m;
 }
 
@@ -1389,6 +1391,11 @@ function go(hash) { if (location.hash !== hash) location.hash = hash; else route
 window.addEventListener("hashchange", function () { closeSheets(); route(); });
 
 function route() {
+  if (LOGGING_OUT) return;
+  if (STU.busy && $("sSend")) {
+    if (location.hash !== "#/s/submit") { location.hash = "#/s/submit"; toast(LANG === "en" ? "Please wait for submission to finish." : "请等提交完成再切换页面。"); }
+    return;
+  }
   ACTS = [];
   document.body.classList.remove("playing", "proj");
   PLAY = null;
@@ -1424,6 +1431,7 @@ function route() {
    登入
    ================================================================= */
 var LOGIN_MSG = "";
+try { LOGIN_MSG = sessionStorage.getItem("iot_logout_notice") || ""; sessionStorage.removeItem("iot_logout_notice"); } catch (e) {}
 function renderStudentLogin() {
   var app = $("app");
   app.innerHTML = '<div class="hero">' + chipSVG() + "<h1>" + esc(tx("title")) + '</h1><div class="muted mono">IoT · ARDUINO · ESP32</div></div>'
@@ -1452,12 +1460,12 @@ async function studentLogin() {
   var name = cleanName($("lgName").value), pin = $("lgPin").value.trim();
   var err = $("lgErr"); err.innerHTML = "";
   if (!name || !pin) { err.innerHTML = '<div class="err">' + esc(tx("err_empty")) + "</div>"; return; }
-  var btn = $("lgGo"); btn.disabled = true;
+  var btn = $("lgGo"); if (btn.disabled || LOGGING_OUT || AUTH_BUSY) return; AUTH_BUSY = true; btn.disabled = true; btn.textContent = LANG === "en" ? "Signing in…" : "登入中…";
   try {
     var j = await callFn("student-login", { name: name, pin: pin });
     if (!j.ok) {
       var k = { empty: "err_empty", wrong: "err_wrong", locked: "err_locked" }[j.code] || "err_server";
-      err.innerHTML = '<div class="err">' + esc(tx(k)) + "</div>"; btn.disabled = false; return;
+      err.innerHTML = '<div class="err">' + esc(tx(k)) + "</div>"; btn.disabled = false; btn.textContent = tx("go"); return;
     }
     var s = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
     if (s.error) throw s.error;
@@ -1465,37 +1473,65 @@ async function studentLogin() {
     LOGIN_MSG = "";
     await boot();
   } catch (e) {
-    err.innerHTML = '<div class="err">' + esc(tx("err_net")) + "</div>"; btn.disabled = false;
-  }
+    err.innerHTML = '<div class="err">' + esc(tx("err_net")) + "</div>"; btn.disabled = false; btn.textContent = tx("go");
+  } finally { AUTH_BUSY = false; }
 }
 function renderTeacherLogin() {
   $("app").innerHTML = '<div class="hero">' + chipSVG() + '<h1>老师登入</h1><div class="muted mono">TEACHER CONSOLE</div></div>'
     + '<div class="card login glow"><label>Email</label><input id="tEmail" type="email" autocomplete="username">'
     + '<label>密码</label><input id="tPass" type="password" autocomplete="current-password">'
-    + '<div id="tErr"></div><button class="btn wide" style="margin-top:14px" id="tGo" onclick="teacherLogin()">登入</button>'
+    + '<div id="tErr">' + (LOGIN_MSG ? '<div class="err">' + esc(LOGIN_MSG) + '</div>' : '') + '</div><button class="btn wide" style="margin-top:14px" id="tGo" onclick="teacherLogin()">登入</button>'
     + '<div style="margin-top:14px"><a href="#/login" class="muted">← 学生登入</a></div></div>';
   $("tPass").addEventListener("keydown", function (e) { if (e.key === "Enter") teacherLogin(); });
 }
 async function teacherLogin() {
-  var btn = $("tGo"); btn.disabled = true; $("tErr").innerHTML = "";
-  var r = await sb.auth.signInWithPassword({ email: $("tEmail").value.trim(), password: $("tPass").value });
-  if (r.error) {
-    $("tErr").innerHTML = '<div class="err">' + esc(/invalid/i.test(r.error.message) ? "Email 或密码不对" : friendlyDbError(r.error)) + "</div>";
-    btn.disabled = false; return;
-  }
-  await boot();
-  if (!ME || ME.role !== "teacher") {
-    await sb.auth.signOut(); ME = null; LOGIN_MSG = "";
-    location.hash = "#/teacher";
-    renderTeacherLogin();
-    $("tErr").innerHTML = '<div class="err">这个账号不是老师账号。（设定步骤第 3 步要在 SQL Editor 把它设成老师）</div>';
-  }
+  var btn = $("tGo"); if (btn.disabled || LOGGING_OUT || AUTH_BUSY) return;
+  AUTH_BUSY = true; btn.disabled = true; btn.textContent = "登入中…"; $("tErr").innerHTML = "";
+  try {
+    var r = await sb.auth.signInWithPassword({ email: $("tEmail").value.trim(), password: $("tPass").value });
+    if (r.error) throw r.error;
+    await boot();
+    if (ME && ME.role !== "teacher") {
+      await logout("这个账号不是老师账号。（请使用老师账号登入）", "#/teacher");
+    }
+  } catch (e) {
+    var err = $("tErr"); if (err) err.innerHTML = '<div class="err">' + esc(/invalid/i.test(errText(e)) ? "Email 或密码不对" : friendlyDbError(e)) + "</div>";
+  } finally { AUTH_BUSY = false; btn.disabled = false; btn.textContent = "登入"; }
 }
-async function logout(msg) {
-  try { await sb.auth.signOut(); } catch (e) {}
-  stopRealtime();
-  ME = null; T = null; S = null; LOGIN_MSG = msg || "";
-  go("#/login");
+function clearSessionState() {
+  SESSION_EPOCH++;
+  stopRealtime(); clearTimeout(_rtTimer); clearTimeout(_chkTimer); clearTimeout(window._cq);
+  clearTimeout(STU.helpTimer); clearInterval(STU.meTimer);
+  if (STU.mb) STU.mb.photos.forEach(function (p) { URL.revokeObjectURL(p.url); });
+  STU = { mates: null, partners: [], help: null, helpTimer: null, week: [], meTimer: null, mb: { file: null, photos: [] }, th: null };
+  CL.uid = null; CL.lib = null; CL_T = null;
+  try { var pk = partnerKey(); if (pk) sessionStorage.removeItem(pk); sessionStorage.removeItem("iot_partners"); } catch (e) {}
+  ME = null; T = null; S = null;
+}
+function finishLogout(msg, target) {
+  clearSessionState();
+  try { sessionStorage.setItem("iot_logout_notice", msg || ""); } catch (e) {}
+  // Reload to discard every module's private caches, timers and pending callbacks.
+  location.hash = target || "#/login"; location.reload();
+}
+async function logout(msg, target) {
+  if (LOGGING_OUT) return;
+  LOGGING_OUT = true;
+  SESSION_EPOCH++; // invalidate unfinished student callbacks immediately
+  var app = $("app");
+  if (ME && /#\/s\/submit/.test(location.hash) && !STU.busy) saveDraft();
+  closeSheets();
+  if (app) app.innerHTML = '<div class="card"><div class="muted">' + esc(LANG === "en" ? "Signing out…" : "正在登出…") + '</div></div>';
+  try {
+    var r = await sb.auth.signOut();
+    if (r && r.error) throw r.error;
+    finishLogout(msg, target);
+  } catch (e) {
+    LOGGING_OUT = false; STU.busy = false; STU.helpBusy = false; STU.dataStale = true;
+    toast(LANG === "en" ? "Sign-out failed. Please retry." : "登出失败，请重试。", true);
+    if (ME && ME.role === "student") startCheckWatch();
+    route();
+  }
 }
 async function studentLogoutAsk() {
   if (await ask({ title: tx("logout_q"), yes: tx("yes"), no: tx("cancel") })) logout();
@@ -1522,19 +1558,35 @@ setInterval(function () {
    开机
    ================================================================= */
 async function boot() {
-  var sess = (await sb.auth.getSession()).data.session;
-  if (!sess) { ME = null; route(); return; }
+  if (BOOT_BUSY || LOGGING_OUT) return; BOOT_BUSY = true;
+  try { await bootSession(); }
+  catch (e) {
+    if (LOGGING_OUT) return;
+    $("app").innerHTML = '<div class="card"><div class="err">' + esc((LANG === "en" ? "Could not load: " : "载入失败：") + friendlyDbError(e)) + '</div><button class="btn wide" onclick="boot()">' + esc(LANG === "en" ? "Retry" : "重试") + '</button><button class="btn ghost wide" onclick="logout()">' + esc(LANG === "en" ? "Sign out" : "登出") + '</button></div>';
+  } finally { BOOT_BUSY = false; }
+}
+async function bootSession() {
+  var epoch = SESSION_EPOCH, auth = await sb.auth.getSession();
+  if (auth.error) throw auth.error;
+  if (epoch !== SESSION_EPOCH || LOGGING_OUT) return;
+  var sess = auth.data.session;
+  if (!sess) { if (ME) clearSessionState(); ME = null; route(); return; }
   var w = await sb.rpc("whoami");
-  if (w.error) { ME = null; toast(friendlyDbError(w.error), true); route(); return; }
+  if (w.error) throw w.error;
+  if (!w.data) throw new Error("载入账号失败");
+  if (epoch !== SESSION_EPOCH || LOGGING_OUT) return;
   ME = w.data;
+  restorePartners();
   if (ME.role === "student" || ME.role === "demo" || ME.role === "teacher") await Promise.all([loadCourseFromCloud(), loadPetItems()]);
+  if (!sessionAlive(epoch)) return;
   if (ME.role === "student" || ME.role === "demo") {
     if (idleTooLong()) { await logout(tx("idle_out")); return; }
     markActive(true);
     await loadStudent();
   } else if (ME.role === "teacher") {
     sb.rpc("teacher_ping").then(function () {});   // 要 .then() 才会真的送出去
-    await loadTeacher();
+    var teacherLoaded = await loadTeacher();
+    if (!teacherLoaded && !(T && T.loadedAt)) throw new Error("教师资料载入失败，请重试");
     startRealtime();
   } else {
     await sb.auth.signOut(); ME = null; LOGIN_MSG = tx("err_none");
@@ -1564,14 +1616,17 @@ async function loadTeacher() {
       fetchAll("classes", ["created_at"]), fetchAll("students", ["name"]), fetchAll("progress"),
       fetchAll("class_notes"), fetchAll("teacher_files", ["created_at", false])
     ]);
-    T = { classes: res[0], students: res[1].filter(function (s) { return !s.left_at; }), leftStudents: res[1].filter(function (s) { return !!s.left_at; }), progress: {}, notes: {}, files: res[4], loadedAt: Date.now() };
+    var previous = T || {};
+    T = { subs: previous.subs || [], help: previous.help || [], takehome: previous.takehome || [], quizOpen: previous.quizOpen || {}, demoMembers: previous.demoMembers || [], classes: res[0], students: res[1].filter(function (s) { return !s.left_at; }), leftStudents: res[1].filter(function (s) { return !!s.left_at; }), progress: {}, notes: {}, files: res[4], loadedAt: Date.now() };
     res[2].forEach(function (p) { (T.progress[p.student_id] = T.progress[p.student_id] || {})[p.week] = p; });
     res[3].forEach(function (n) { (T.notes[n.class_id] = T.notes[n.class_id] || {})[n.week] = n; });
-    await loadTeacherP2();
+    var ok = await loadTeacherP2();
     if (typeof repLoad === "function") await repLoad();
+    return ok !== false;
   } catch (e) {
     toast("载入失败：" + friendlyDbError(e), true);
-    T = T || { classes: [], students: [], progress: {}, notes: {}, files: [] };
+    T = T || { classes: [], students: [], progress: {}, notes: {}, files: [], subs: [], help: [], takehome: [] };
+    return false;
   }
 }
 function findClass(id) { for (var i = 0; T && i < T.classes.length; i++) if (T.classes[i].id === id) return T.classes[i]; return null; }
@@ -1765,10 +1820,11 @@ async function quickStart(id, wk) {
 }
 function onLivePage() { return /^#\/[st]\/(play|stars|quiz)\b/.test(location.hash) || !!$("projector") || !!$("qrace"); }
 async function refreshTeacher(quiet) {
-  await loadTeacher();
-  if (!quiet) toast("✅ 刷新好了");
-  if (quiet && onLivePage()) return;
-  route();
+  var ok = await loadTeacher();
+  if (!quiet && ok) toast("✅ 刷新好了");
+  if (quiet && onLivePage()) return ok;
+  if (ok) route();
+  return ok;
 }
 async function createClass() {
   var name = cleanName($("ncName").value), level = $("ncLevel").value, demo = $("ncDemo") && $("ncDemo").checked;
@@ -2491,15 +2547,18 @@ async function loadTeacherP2() {
       sb.from("help_queue").select("*").or("status.eq.waiting,created_at.gte." + new Date(Date.now() - 86400000).toISOString()).order("created_at"),
       fetchAll("takehome", ["created_at"])
     ]);
+    if (res[1].error) throw res[1].error;
     T.subs = res[0];
     T.help = (res[1].data || []);
     T.takehome = res[2];
     var dm = await sb.from("demo_members").select("*");
     T.demoMembers = dm.data || [];
     try { await loadQuizOpen(); } catch (e) { T.quizOpen = {}; }
+    return true;
   } catch (e) {
     toast("载入失败：" + friendlyDbError(e), true);
     T.subs = T.subs || []; T.help = T.help || []; T.takehome = T.takehome || [];
+    return false;
   }
 }
 async function syncTakehomeRules() {
@@ -2551,10 +2610,11 @@ function liveRefresh(quiet) {
     if (!T || !ME || ME.role !== "teacher") return;
     var before = (T.help || []).filter(function (h) { return h.status === "waiting"; }).length;
     var hadSubs = Array.isArray(T.subs), oldIds = {}; (T.subs || []).forEach(function (x) { oldIds[x.id + "|" + x.created_at] = 1; });
-    await Promise.all([loadTeacherP2(), (async function () {
+    try { await Promise.all([loadTeacherP2(), (async function () {
       var r = await fetchAll("progress"); T.progress = {};
       r.forEach(function (p) { (T.progress[p.student_id] = T.progress[p.student_id] || {})[p.week] = p; });
-    })()]);
+    })()]); } catch (e) { toast("课堂数据更新失败：" + friendlyDbError(e), true); return; }
+    if (!T || !ME || ME.role !== "teacher" || LOGGING_OUT) return;
     var after = T.help.filter(function (h) { return h.status === "waiting"; }).length;
     if (T.subs && hadSubs) T.subs.forEach(function (x) { if (!oldIds[x.id + "|" + x.created_at]) FRESH[x.id] = Date.now(); });
     if (quiet && after > before) beep("help");
@@ -2791,35 +2851,46 @@ function studentCards(g) {
   g.items.forEach(function (s) {
     if (F.task && s.task !== F.task) return;
     if (F.todo && s.checked) return;
-    if (F.q && s.name.toLowerCase().indexOf(F.q.toLowerCase()) < 0) return;
+    if (F.q && s.name.toLowerCase().indexOf(F.q.trim().toLowerCase()) < 0) return;
     var k = s.student_id || ("n:" + s.name.toLowerCase());
     if (!map[k]) { map[k] = { key: g.key + "|" + k, name: s.name, list: [] }; order.push(k); }
     map[k].list.push(s);
   });
   return order.map(function (k) { var x = map[k]; x.list.sort(function (a, b) { return taskRank(a.task) - taskRank(b.task); }); return x; }).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
 }
+function scheduleCodeSearch(el, immediate) {
+  UI.code.q = el.value;
+  clearTimeout(window._cq);
+  if (el.dataset.composing === "1") return;
+  window._cq = setTimeout(function () { if (ME && ME.role === "teacher" && location.hash === "#/t/code") pageCode(); }, immediate ? 0 : 200);
+}
 function pageCode() {
+  var oldSearch = $("codeSearch");
+  if (oldSearch && oldSearch.dataset.composing === "1") return;
+  var focused = oldSearch && document.activeElement === oldSearch;
+  var selection = focused ? [oldSearch.selectionStart, oldSearch.selectionEnd, oldSearch.selectionDirection] : null;
   var app = $("app"), F = UI.code;
   var allG = subGroups().filter(function (g) { return !F.cls || g.class_id === F.cls; });
   var wks = {}; allG.forEach(function (g) { wks[g.week] = 1; });
   if (F.wk && !wks[F.wk]) F.wk = "";
-  var groups = allG.filter(function (g) { return !F.wk || g.week === F.wk; });
+  var groups = allG.filter(function (g) { return (!F.wk || g.week === F.wk) && (!F.q.trim() || studentCards(g).length); });
   var ip = infoPair("按「班 + 第几周 + 日期」分开。同一个学生同一堂交不同任务（基础 / 挑战 1 / 挑战 2）分开存；同一个任务重交才覆盖，而且要重新检查。<br>"
     + "按任务方块 = 检查过，这个任务算完成（同组一起交的会一起算）。<br><b>🏠 在家交</b>的不算出席，一样要你检查。<br>"
     + "<b>💾</b> = 写进你电脑的资料夹（第一次会问你选哪个资料夹，要用电脑的 Chrome / Edge）；打勾几位再按 <b>⬇ zip</b> = 下载成 zip，里面也是一样的 ByName / ByClass 资料夹。");
   var h = moreSeg("code") + '<div class="row" style="margin-top:6px"><h1>📥 交的 Code</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="liveRefresh()">↻</button></div>' + ip.box;
   h += helpCardHTML();
-  h += '<div class="card flat" style="padding:12px"><div class="grid2"><input placeholder="🔍 找学生" value="' + esc(F.q) + '" oninput="UI.code.q=this.value;clearTimeout(window._cq);window._cq=setTimeout(pageCode,250)">'
+  h += '<div class="card flat" style="padding:12px"><div class="grid2"><input id="codeSearch" aria-label="找学生" placeholder="🔍 找学生" value="' + esc(F.q) + '" oncompositionstart="this.dataset.composing=1;clearTimeout(window._cq)" oncompositionend="delete this.dataset.composing;scheduleCodeSearch(this)" oninput="scheduleCodeSearch(this)">'
     + '<select onchange="UI.code.cls=this.value;pageCode()"><option value="">全部班</option>' + T.classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cls === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select>"
     + '<select onchange="UI.code.wk=this.value;pageCode()"><option value="">全部周</option>' + WEEKS.filter(function (w) { return wks[w]; }).map(function (w) { return '<option' + (F.wk === w ? " selected" : "") + ">" + w + "</option>"; }).join("") + "</select>"
     + '<select onchange="UI.code.task=this.value;pageCode()"><option value="">全部任务</option>' + TASKS.map(function (t) { return '<option value="' + t + '"' + (F.task === t ? " selected" : "") + ">" + taskName(t) + "</option>"; }).join("") + "</select>"
     + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (F.todo ? " checked" : "") + ' onchange="UI.code.todo=this.checked;pageCode()"> 只看待检查</label></div></div>';
-  if (!groups.length) h += '<div class="card"><div class="empty">还没有学生交 Code。学生交了会马上出现在这里。</div></div>';
+  if (!groups.length) h += '<div class="card"><div class="empty">' + (F.q.trim() ? "没有找到符合的学生提交，请试试其他名字。" : "还没有学生交 Code。学生交了会马上出现在这里。") + '</div></div>';
   groups.forEach(function (g, gi) {
     var live = groupIsLive(g), todo = g.items.filter(function (s) { return !s.checked; }).length;
     var allHome = g.items.every(function (s) { return s.home; });
     var open = (g.key in F.open) ? F.open[g.key] : (live || gi === 0);
-    F.open[g.key] = open;   // 记下画出来的样子：浏览器插入「已展开」的 details 也会触发 toggle，状态一样就不重画
+    if (F.q.trim()) open = true;
+    if (!F.q.trim()) F.open[g.key] = open;   // 记下画出来的样子：浏览器插入「已展开」的 details 也会触发 toggle，状态一样就不重画
     var cards = open ? studentCards(g) : [];
     h += '<details class="box"' + (open ? " open" : "") + ' ontoggle="codeToggle(this,' + jsq(g.key) + ')"><summary>' + (live ? '<span class="live on"></span>' : (isDemoCls(findClass(g.class_id)) ? "🎪" : (allHome ? "🏠" : "📦")))
       + " " + esc(g.class_name) + ' <span class="lvl">' + esc(g.level) + '</span><span class="mono" style="color:var(--accent)">' + esc(g.week) + '</span><span class="muted">' + esc(g.date) + "</span>"
@@ -2852,8 +2923,10 @@ function pageCode() {
   var picks = Object.keys(F.picks);
   if (picks.length) h += '<div class="pickbar"><b>已选 ' + picks.length + ' 位</b><button class="btn sm" onclick="zipPicked()">⬇ zip</button><button class="btn ghost sm" onclick="checkPicked()">✓ 全部检查过</button><button class="btn ghost sm" onclick="UI.code.picks={};pageCode()">取消</button></div>';
   app.innerHTML = h;
+  if (selection && $("codeSearch")) { var input = $("codeSearch"); input.focus({preventScroll:true}); input.setSelectionRange(selection[0], selection[1], selection[2]); }
 }
 function codeToggle(el, key) {
+  if (UI.code.q.trim()) return;
   if (UI.code.open[key] === el.open) return;
   UI.code.open[key] = el.open;
   if (el.open) pageCode();
@@ -3039,25 +3112,48 @@ function invoiceWA(sid) {
    学生页：📤 交 Code、📦 带回家
    ================================================================= */
 var STU = { mates: null, partners: [], help: null, helpTimer: null, week: [], meTimer: null };
-try { STU.partners = JSON.parse(sessionStorage.getItem("iot_partners") || "[]") || []; } catch (e) { STU.partners = []; }
-function draftKey() { return "iot_draft_" + (ME && ME.id); }
+try { sessionStorage.removeItem("iot_partners"); } catch (e) {}
+function partnerKey() { return ME && ME.id ? "iot_partners_" + ME.role + "_" + ME.id + "_" + (ME.class_id || "") : ""; }
+function restorePartners() { try { var k = partnerKey(), x = k && JSON.parse(sessionStorage.getItem(k) || "[]"); STU.partners = Array.isArray(x) ? x.slice(0, 3) : []; } catch (e) { STU.partners = []; } }
+function persistPartners() { try { var k = partnerKey(); if (k) sessionStorage.setItem(k, JSON.stringify(STU.partners)); } catch (e) {} }
+function draftKey() { return ME && ME.id ? "iot_draft_" + ME.id : null; }
 function saveDraft() {
+  if (!ME || !ME.id || !$("sSend")) return;
   try {
     var d = { code: $("sCode") ? $("sCode").value : (loadDraft().code || ""), kind: STU.kind || loadDraft().kind || "", keep: $("sKeep") ? $("sKeep").checked : !!loadDraft().keep, log: ($("sLog") || {}).value || "", problem: ($("sProb") || {}).value || "",
       board: ($("sBoard") || {}).value || "", task: (document.querySelector('input[name="task"]:checked') || {}).value || "" };
     localStorage.setItem(draftKey(), JSON.stringify(d));
   } catch (e) {}
 }
-function loadDraft() { try { return JSON.parse(localStorage.getItem(draftKey()) || "{}") || {}; } catch (e) { return {}; } }
+function loadDraft() { try { var k = draftKey(); return k ? JSON.parse(localStorage.getItem(k) || "{}") || {} : {}; } catch (e) { return {}; } }
 async function refreshMe() {
-  var w = await sb.rpc("whoami");
-  if (!w.error && w.data && (w.data.role === "student" || w.data.role === "demo")) ME = w.data;
+  var epoch = SESSION_EPOCH, w = await sb.rpc("whoami");
+  if (sessionAlive(epoch) && !w.error && w.data && (w.data.role === "student" || w.data.role === "demo")) {
+    if (ME.id !== w.data.id || ME.role !== w.data.role) { await logout(); return; }
+    if (ME.class_id !== w.data.class_id) { STU.partners = []; STU.mates = null; }
+    ME = w.data;
+  }
 }
-async function loadStudentP2() {
-  var r = await Promise.all([sb.rpc("my_week_submissions"), sb.rpc("my_classmates"), sb.rpc("my_help")]);
-  STU.week = r[0].data || [];
-  STU.mates = (r[1].data || []).map(function (x) { return typeof x === "string" ? x : x.my_classmates; });
-  STU.help = r[2].data || { status: "none" };
+async function loadStudentP2() { return loadSubmissionData(false); }
+async function loadSubmissionData(demo) {
+  var epoch = SESSION_EPOCH, helpVersion = STU.helpVersion || 0;
+  try {
+    var r = await Promise.all([sb.rpc(demo ? "demo_my_submissions" : "my_week_submissions"), sb.rpc(demo ? "demo_classmates" : "my_classmates"), sb.rpc("my_help")]);
+    if (!sessionAlive(epoch)) return false;
+    if (r[0].error || r[1].error) throw r[0].error || r[1].error;
+    STU.week = r[0].data || [];
+    STU.mates = (r[1].data || []).map(function (x) { return typeof x === "string" ? x : x[demo ? "demo_classmates" : "my_classmates"]; });
+    if (!demo) STU.partners = STU.partners.filter(function (n) { return STU.mates.indexOf(n) >= 0; });
+    if (!STU.helpBusy && (STU.helpVersion || 0) === helpVersion) {
+      if (!r[2].error) { STU.help = r[2].data || { status: "none" }; STU.helpStale = false; }
+      else STU.helpStale = true;
+    }
+    STU.dataStale = false; return true;
+  } catch (e) {
+    if (sessionAlive(epoch)) STU.dataStale = true;
+    if (sessionAlive(epoch)) toast((LANG === "en" ? "Could not refresh classroom data: " : "课堂资料更新失败：") + friendlyDbError(e), true);
+    return false;
+  }
 }
 var TX2 = {
   zh: { nav_submit: "交 Code", nav_take: "带回家", submit_h: "把 Code 交给老师", st_in: "✅ 在上课 · 交了算出席", st_home: "🏠 现在不是上课时间：交了算「在家交」，不算出席，老师一样会检查。", st_home_s: "🏠 在家交 · 不算出席", more_opts: "板子、串口 Log、同组", sent_fx: "已经送到老师那里", help_hint2: "先自己试 10 分钟。还是不行，写一句卡在哪，再按下面的按钮，老师会按顺序过来。", fin_bar: "🛠 今天是成品化周！", fin_bar_d: "去「带回家」挑你要带回家的作品", more_h: "更多", more_files_d: "老师发的范例程序、简报", more_take_d: "作品带回家的名额和纪录",
@@ -3098,10 +3194,13 @@ var TX2 = {
 function t2(k) { return (TX2[LANG] && TX2[LANG][k] != null) ? TX2[LANG][k] : (TX2.zh[k] || k); }
 function taskLabelS(t) { return t === "挑战1" ? t2("t_c1") : (t === "挑战2" ? t2("t_c2") : t2("t_base")); }
 
-async function stuSubmit() {
-  if (ME && ME.role === "demo") return demoSubmitPage();
+async function stuSubmit(force) {
+  if (ME && ME.role === "demo") return demoSubmitPage(force);
   var app = $("app");
-  if (!STU.mates) await loadStudentP2();
+  if (STU.busy && $("sSend") && !force) return;
+  var epoch = SESSION_EPOCH;
+  if (!STU.mates || STU.dataStale) { if (!await loadStudentP2()) { if (sessionAlive(epoch)) submissionLoadError(app); return; } }
+  if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
   var d = loadDraft(), chs = ME.class_id ? challengesOf(ME.level, ME.class_week) : [];
   var tasks = [["基础", ""]]; if (chs[0]) tasks.push(["挑战1", chs[0]]); if (chs[1]) tasks.push(["挑战2", chs[1]]);
   // 这周每个任务交了没：2 = 老师检查过，1 = 等检查
@@ -3143,10 +3242,12 @@ async function stuSubmit() {
   paintHelp();
   clearInterval(STU.meTimer);
   STU.meTimer = setInterval(async function () {
-    if (location.hash !== "#/s/submit" || !ME || ME.role !== "student" || document.visibilityState !== "visible") return;
+    if (STU.busy || location.hash !== "#/s/submit" || !ME || ME.role !== "student" || document.visibilityState !== "visible") return;
     var was = ME.in_class + "|" + ME.class_week + "|" + ME.finishing;
-    await refreshMe();
-    if (was !== ME.in_class + "|" + ME.class_week + "|" + ME.finishing) { saveDraft(); await loadStudentP2(); paintNav("s", studentNav(), "submit"); stuSubmit(); }
+    var epoch = SESSION_EPOCH;
+    try { await refreshMe(); } catch (e) { return; }
+    if (!sessionAlive(epoch) || STU.busy) return;
+    if (was !== ME.in_class + "|" + ME.class_week + "|" + ME.finishing) { saveDraft(); await loadStudentP2(); if (sessionAlive(epoch) && !STU.busy) { paintNav("s", studentNav(), "submit"); stuSubmit(); } }
   }, 30000);
 }
 function pickTask(quiet) {
@@ -3169,63 +3270,168 @@ function sentFx(sub, title, icon) {
   setTimeout(function () { el.remove(); }, ms + 400);
 }
 function togglePartner(n) {
+  if (STU.busy) return;
   var i = STU.partners.indexOf(n);
   if (i >= 0) STU.partners.splice(i, 1);
   else { if (STU.partners.length >= 3) { alertBox(t2("pt_max")); return; } STU.partners.push(n); }
-  try { sessionStorage.setItem("iot_partners", JSON.stringify(STU.partners)); } catch (e) {}
+  persistPartners();
   saveDraft(); stuSubmit();
 }
-async function submitCode() {
-  var kind = subKind(), code = kind === "ino" ? $("sCode").value : "", msg = $("sMsg");
-  if (kind === "ino" && !code.trim()) { msg.innerHTML = '<div class="err">' + esc(t2("need_code")) + "</div>"; return; }
-  if (kind === "mblock" && !STU.mb.file) { msg.innerHTML = '<div class="err">' + esc(t4("need_mb")) + "</div>"; return; }
-  var task = (document.querySelector('input[name="task"]:checked') || {}).value || "基础";
-  var btn = $("sSend"); btn.disabled = true; msg.innerHTML = "";
-  var file = "", photos = [];
-  if (kind === "mblock") {
-    btn.textContent = t4("uploading");
-    try {
-      file = await clUpload(STU.mb.file, "sub", "mblock", "application/octet-stream");
-      for (var i = 0; i < STU.mb.photos.length; i++) photos.push(await clUpload(STU.mb.photos[i].blob, "sub", "jpg", "image/jpeg"));
-    } catch (e) { clRemove([file].concat(photos)); btn.disabled = false; btn.textContent = t2("send"); msg.innerHTML = '<div class="err">' + esc(friendlyDbError(e)) + "</div>"; return; }
+function submissionLoadError(app) {
+  app.innerHTML = '<div class="card"><div class="err">' + esc(LANG === "en" ? "Could not load classroom data. Check your connection." : "课堂资料载入失败，请检查网络。") + '</div><button class="btn wide" onclick="stuSubmit()">' + esc(LANG === "en" ? "Retry" : "重试") + '</button></div>';
+}
+function submissionContext(who) { var m = who || ME; return m ? [m.role, m.id, m.class_id, m.class_week, m.in_class, m.archived, m.class_date || m.date || ""].join("|") : ""; }
+function uncertaintyKey(key) { return "iot_submit_unconfirmed_" + key; }
+function submissionUncertain(key, value) {
+  STU.uncertain = STU.uncertain || {};
+  if (value !== undefined) {
+    if (value) STU.uncertain[key] = true; else delete STU.uncertain[key];
+    try { if (value) sessionStorage.setItem(uncertaintyKey(key), "1"); else sessionStorage.removeItem(uncertaintyKey(key)); } catch (e) {}
+    return value;
   }
-  var r = await sb.rpc("submit_code", { p_task: task, p_board: $("sBoard").value, p_problem: $("sProb").value, p_code: code, p_log: ($("sLog") || {}).value || "", p_partners: STU.partners, p_kind: kind, p_file: file, p_photos: photos });
-  btn.disabled = false; btn.textContent = t2("send");
-  if (r.error) { clRemove([file].concat(photos)); msg.innerHTML = '<div class="err">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
-  var keepNote = "";
-  if ($("sKeep") && $("sKeep").checked) keepNote = await keepCopy(kind, task, code, STU.mb.file);
-  if (kind === "mblock") { STU.mb.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); STU.mb = { file: null, photos: [] }; }
-  var j = r.data;
-  var text = (j.updated ? t2("updated") : t2("sent")) + "  " + j.class_name + " · " + j.week + " · " + taskLabelS(j.task);
-  if (j.home) text += "\n" + t2("sent_home");
-  if (j.partners && j.partners.length) text += "\n👥 " + t2("with") + j.partners.join("、");
-  if (keepNote) text += "\n" + keepNote;
-  await loadStudentP2();
-  stuSubmit();
-  sentFx(j.week + " · " + taskLabelS(j.task) + (j.home ? " · 🏠" : ""));
-  $("sMsg").innerHTML = '<div class="okbox" style="white-space:pre-line">' + esc(text) + "</div>";
-  $("sMsg").scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
+  try { return !!STU.uncertain[key] || sessionStorage.getItem(uncertaintyKey(key)) === "1"; } catch (e) { return !!STU.uncertain[key]; }
+}
+function submissionMessage(text, bad) {
+  var msg = $("sMsg");
+  if (location.hash === "#/s/submit" && msg) msg.innerHTML = '<div role="status" class="' + (bad ? "err" : "okbox") + '" style="white-space:pre-line">' + esc(text) + '</div>';
+  else toast(text, bad);
+}
+function submissionBusy(on, label) {
+  STU.busy = on;
+  var btn = $("sSend"); if (!btn) return;
+  btn.disabled = on || (ME && ME.role === "demo" && !ME.in_class);
+  btn.textContent = on ? label : t2("send");
+  if (on) btn.setAttribute("aria-busy", "true"); else btn.removeAttribute("aria-busy");
+  // Freeze the submission fields while the captured payload is being sent.
+  document.querySelectorAll("#app input, #app textarea, #app select, #sKindBox button").forEach(function (el) {
+    if (on && !el.disabled) { el.disabled = true; el.dataset.subLock = "1"; }
+    if (!on && el.dataset.subLock === "1") { el.disabled = false; delete el.dataset.subLock; }
+  });
+}
+async function submitCode() { return submitWork(false); }
+async function submitWork(demo) {
+  if (!ME || LOGGING_OUT || STU.busy || !$("sSend") || $("sSend").disabled) return;
+  var epoch = SESSION_EPOCH, context = submissionContext(), kind = demo ? "ino" : subKind();
+  var code = kind === "ino" ? $("sCode").value : "", task = (document.querySelector('input[name="task"]:checked') || {}).value || (demo ? "T1" : "基础");
+  var mb = STU.mb.file, pictures = STU.mb.photos.slice(), keep = !demo && !!($("sKeep") && $("sKeep").checked);
+  if (kind === "ino" && !code.trim()) { submissionMessage(t2("need_code"), true); return; }
+  if (kind === "mblock" && !mb) { submissionMessage(t4("need_mb"), true); return; }
+  var payload = { p_task: task, p_board: $("sBoard").value, p_problem: $("sProb").value, p_code: code, p_log: ($("sLog") || {}).value || "", p_partners: STU.partners.slice() };
+  saveDraft();
+  submissionBusy(true, LANG === "en" ? "Checking classroom…" : "确认课堂中…");
+  var file = "", photos = [], rpcStarted = false, accepted = false, result = null, keepNote = "", retryKey = context + "|" + task;
+  function valid() { return sessionAlive(epoch) && submissionContext() === context; }
+  try {
+    if (submissionUncertain(retryKey)) {
+      var retry = await ask({title: LANG === "en" ? "Check before retrying" : "确认重试", text: LANG === "en" ? "The previous result is unknown. Check with your teacher first. Resubmitting may replace the earlier work." : "上次提交结果未确认。请先向老师确认；再次提交可能覆盖之前的作品。", yes: LANG === "en" ? "Retry anyway" : "确认重试"});
+      if (!retry || !valid()) return;
+    }
+    // Before sending, query the current classroom instead of trusting a stale page.
+    var who = await sb.rpc("whoami");
+    if (who.error) throw who.error;
+    if (!valid()) return;
+    var now = who.data;
+    if (!now || submissionContext(now) !== context) {
+      submissionMessage(LANG === "en" ? "Classroom changed. Refresh and check the task before submitting." : "课堂状态已改变，请刷新并确认任务后再提交。", true);
+      return;
+    }
+    if (kind === "mblock") {
+      submissionBusy(true, t4("uploading") + " 0/" + (pictures.length + 1));
+      file = await clUpload(mb, "sub", "mblock", "application/octet-stream", epoch);
+      for (var i = 0; i < pictures.length; i++) {
+        if (!valid()) return;
+        submissionBusy(true, t4("uploading") + " " + (i + 1) + "/" + (pictures.length + 1));
+        photos.push(await clUpload(pictures[i].blob, "sub", "jpg", "image/jpeg", epoch));
+      }
+    }
+    if (!valid()) return;
+    // Recheck after uploads in case the lesson ended while the file was being sent.
+    if (kind === "mblock") {
+      var check = await sb.rpc("whoami");
+      if (check.error) throw check.error;
+      if (!valid()) return;
+      var cw = check.data;
+      if (!cw || submissionContext(cw) !== context) throw new Error(LANG === "en" ? "Classroom changed; refresh before submitting." : "课堂状态已改变，请刷新后再提交。");
+    }
+    if (!demo) Object.assign(payload, {p_kind: kind, p_file: file, p_photos: photos});
+    submissionBusy(true, LANG === "en" ? "Submitting…" : "提交中…");
+    rpcStarted = true; submissionUncertain(retryKey, true);
+    var r = await sb.rpc(demo ? "demo_submit" : "submit_code", payload);
+    if (r.error) {
+      // An interrupted request might already have committed. Never delete possibly referenced files.
+      if (r.error.code && /^(22|23|28|42|P0001)/.test(r.error.code)) { rpcStarted = false; if (sessionAlive(epoch)) submissionUncertain(retryKey, false); }
+      throw r.error;
+    }
+    if (!r.data || typeof r.data !== "object") throw new Error("提交结果未确认");
+    if (r.data.ok === false) { rpcStarted = false; if (sessionAlive(epoch)) submissionUncertain(retryKey, false); throw new Error(r.data.error || "提交失败"); }
+    accepted = true; result = r.data;
+    if (!valid()) return;
+    submissionUncertain(retryKey, false);
+    if (keep) keepNote = await keepCopy(kind, task, code, mb, result.week || ME.class_week, epoch);
+    if (!valid()) return;
+    if (kind === "mblock") { STU.mb.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); STU.mb = {file: null, photos: []}; }
+    var text = (result.updated ? t2("updated") : t2("sent")) + "  " + result.class_name + " · " + (demo ? result.task_name : result.week + " · " + taskLabelS(result.task));
+    if (result.home) text += "\n" + t2("sent_home");
+    if (result.partners && result.partners.length) text += "\n👥 " + t2("with") + result.partners.join("、");
+    if (keepNote) text += "\n" + keepNote;
+    var refreshed = await loadSubmissionData(demo);
+    if (!sessionAlive(epoch)) return;
+    if (location.hash === "#/s/submit" && refreshed) await stuSubmit(true);
+    if (!sessionAlive(epoch)) return;
+    if (!refreshed) text += "\n" + (LANG === "en" ? "Submitted; refresh to see the latest status." : "提交成功，状态暂未更新，请刷新。");
+    submissionMessage(text, false);
+    if (!demo && location.hash === "#/s/submit") sentFx(result.week + " · " + taskLabelS(result.task) + (result.home ? " · 🏠" : ""));
+  } catch (e) {
+    if (sessionAlive(epoch)) {
+      if (accepted) submissionMessage((LANG === "en" ? "Submitted, but refreshing failed: " : "已提交，但更新画面失败：") + friendlyDbError(e), false);
+      else if (rpcStarted) {
+        submissionUncertain(retryKey, true);
+        submissionMessage(LANG === "en" ? "Submission result unknown. Your draft is kept. Check with your teacher before retrying." : "提交结果未确认。草稿已保留，请先向老师确认再重试。", true);
+      } else submissionMessage(friendlyDbError(e), true);
+    }
+  } finally {
+    if (!accepted && !rpcStarted && sessionAlive(epoch)) { try { clRemove([file].concat(photos)); } catch (e) {} }
+    if (sessionAlive(epoch)) submissionBusy(false);
+  }
 }
 function paintHelp() {
   var box = $("helpBox"); if (!box) return;
   var hs = STU.help || { status: "none" };
   clearTimeout(STU.helpTimer);
+  if (STU.helpStale) { box.innerHTML = '<div class="err">' + esc(LANG === "en" ? "Help status unavailable. Refresh to try again." : "举手状态暂时无法载入，请刷新重试。") + '</div><button class="btn ghost sm" onclick="refreshHelp()">' + esc(LANG === "en" ? "Retry" : "重试") + "</button>"; return; }
   if (hs.status === "waiting") {
     box.innerHTML = '<div class="okbox" style="background:var(--warn-soft);color:var(--warn)">' + esc(t2("help_wait").replace("{N}", hs.position)) + '</div><button class="btn ghost sm" style="margin-top:8px" onclick="cancelHelp(' + jsq(hs.id) + ')">' + esc(t2("help_cancel")) + "</button>";
-    STU.helpTimer = setTimeout(async function () { var r = await sb.rpc("my_help"); if (!r.error) { STU.help = r.data; paintHelp(); } }, 4000);
+    var epoch = SESSION_EPOCH, helpVersion = STU.helpVersion || 0; STU.helpTimer = setTimeout(async function () { if (!sessionAlive(epoch) || STU.helpBusy || (STU.helpVersion || 0) !== helpVersion) return; try { var r = await sb.rpc("my_help"); if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion || 0) === helpVersion && !r.error) STU.help = r.data; } catch (e) {} if (sessionAlive(epoch) && !STU.helpBusy && (STU.helpVersion || 0) === helpVersion) paintHelp(); }, 4000);
     return;
   }
   box.innerHTML = (hs.status === "done" ? '<div class="okbox">' + esc(t2("help_done")) + "</div>" : "")
     + '<button class="btn wide" style="margin-top:10px;background:var(--warn);color:#1f1300"' + (ME.in_class ? "" : " disabled") + ' onclick="askHelp()">' + esc(t2("help_btn")) + "</button>"
     + (ME.in_class ? "" : '<div class="muted" style="margin-top:6px">' + esc(t2("help_only_class")) + "</div>");
 }
-async function askHelp() {
-  var task = (document.querySelector('input[name="task"]:checked') || {}).value || "";
-  var r = await sb.rpc("ask_help", { p_task: task, p_problem: ($("sProb") || {}).value || "" });
-  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
-  STU.help = { status: "waiting", id: r.data.id, position: r.data.position }; paintHelp();
+async function refreshHelp() {
+  var epoch = SESSION_EPOCH;
+  try { var r = await sb.rpc("my_help"); if (r.error) throw r.error; if (sessionAlive(epoch)) { STU.help = r.data; STU.helpStale = false; paintHelp(); } }
+  catch (e) { if (sessionAlive(epoch)) alertBox(friendlyDbError(e)); }
 }
-async function cancelHelp(id) { await sb.rpc("cancel_help", { p_id: id }); STU.help = { status: "none" }; paintHelp(); }
+async function helpAction(cancel, id) {
+  if (!ME || STU.helpBusy || LOGGING_OUT) return;
+  var epoch = SESSION_EPOCH, previous = STU.help;
+  STU.helpBusy = true; STU.helpVersion = (STU.helpVersion || 0) + 1; clearTimeout(STU.helpTimer);
+  var box = $("helpBox"); if (box) box.querySelectorAll("button").forEach(function (b) { b.disabled = true; b.setAttribute("aria-busy", "true"); });
+  try {
+    var task = (document.querySelector('input[name="task"]:checked') || {}).value || "";
+    var r = await sb.rpc(cancel ? "cancel_help" : "ask_help", cancel ? {p_id: id} : {p_task: task, p_problem: ($("sProb") || {}).value || ""});
+    if (!sessionAlive(epoch)) return;
+    if (r.error || r.data === false || (!cancel && !r.data) || (r.data && r.data.ok === false)) throw r.error || new Error((r.data || {}).error || "操作失败");
+    STU.help = cancel ? {status: "none"} : {status: "waiting", id: r.data.id, position: r.data.position};
+  } catch (e) {
+    if (sessionAlive(epoch)) { STU.help = previous; alertBox(friendlyDbError(e)); }
+  } finally {
+    if (sessionAlive(epoch)) { STU.helpBusy = false; paintHelp(); }
+  }
+}
+async function askHelp() { return helpAction(false); }
+async function cancelHelp(id) { return helpAction(true, id); }
 
 /* ---------- 学生：带回家 ---------- */
 STU.th = null;
@@ -3344,30 +3550,28 @@ async function demoLogin() {
   var code = $("dmCode").value.trim(), name = cleanName($("dmName").value), err = $("dmErr");
   err.innerHTML = "";
   if (!code || !name) { err.innerHTML = '<div class="err">' + esc(t3("d_empty")) + "</div>"; return; }
-  var btn = $("dmGo"); btn.disabled = true;
+  var btn = $("dmGo"); if (btn.disabled || LOGGING_OUT || AUTH_BUSY) return; AUTH_BUSY = true; btn.disabled = true; btn.textContent = LANG === "en" ? "Signing in…" : "登入中…";
   try {
     var j = await callFn("student-login", { code: code, name: name });
     if (!j.ok) {
       var k = { no_class: "d_no_class", not_demo: "d_not_demo", ended: "d_ended", empty: "d_empty", locked: "d_locked" }[j.code];
-      err.innerHTML = '<div class="err">' + esc(k ? t3(k) : tx("err_server")) + "</div>"; btn.disabled = false; return;
+      err.innerHTML = '<div class="err">' + esc(k ? t3(k) : tx("err_server")) + "</div>"; btn.disabled = false; btn.textContent = tx("go"); return;
     }
     var s = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
     if (s.error) throw s.error;
     markActive(true); LOGIN_MSG = "";
     await boot();
-  } catch (e) { err.innerHTML = '<div class="err">' + esc(tx("err_net")) + "</div>"; btn.disabled = false; }
+  } catch (e) { err.innerHTML = '<div class="err">' + esc(tx("err_net")) + "</div>"; btn.disabled = false; btn.textContent = tx("go"); } finally { AUTH_BUSY = false; }
 }
 
 /* ---------- 体验班学生：交 Code ---------- */
-async function loadDemoP2() {
-  var r = await Promise.all([sb.rpc("demo_my_submissions"), sb.rpc("demo_classmates"), sb.rpc("my_help")]);
-  STU.week = r[0].data || [];
-  STU.mates = (r[1].data || []).map(function (x) { return typeof x === "string" ? x : x.demo_classmates; });
-  STU.help = r[2].data || { status: "none" };
-}
-async function demoSubmitPage() {
+async function loadDemoP2() { return loadSubmissionData(true); }
+async function demoSubmitPage(force) {
   var app = $("app");
-  if (!STU.mates) await loadDemoP2();
+  if (STU.busy && $("sSend") && !force) return;
+  var epoch = SESSION_EPOCH;
+  if (!STU.mates || STU.dataStale) { if (!await loadDemoP2()) { if (sessionAlive(epoch)) submissionLoadError(app); return; } }
+  if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
   var d = loadDraft(), names = demoTaskNames(ME.demo_tasks);
   var curTask = /^T\d+$/.test(d.task) && parseInt(d.task.slice(1), 10) <= names.length ? d.task : "T1";
   var h = whoHTML() + "<h1>📤 " + esc(t2("submit_h")) + "</h1>";
@@ -3390,35 +3594,26 @@ async function demoSubmitPage() {
   paintHelp();
   clearInterval(STU.meTimer);
   STU.meTimer = setInterval(async function () {
-    if (location.hash !== "#/s/submit" || !ME || ME.role !== "demo" || document.visibilityState !== "visible") return;
+    if (STU.busy || location.hash !== "#/s/submit" || !ME || ME.role !== "demo" || document.visibilityState !== "visible") return;
     var was = ME.in_class + "|" + ME.class_week + "|" + JSON.stringify(ME.demo_tasks);
-    await refreshMe();
-    if (was !== ME.in_class + "|" + ME.class_week + "|" + JSON.stringify(ME.demo_tasks)) { saveDraft(); await loadDemoP2(); demoSubmitPage(); }
+    var epoch = SESSION_EPOCH;
+    try { await refreshMe(); } catch (e) { return; }
+    if (!sessionAlive(epoch) || STU.busy) return;
+    if (was !== ME.in_class + "|" + ME.class_week + "|" + JSON.stringify(ME.demo_tasks)) { saveDraft(); await loadDemoP2(); if (sessionAlive(epoch) && !STU.busy) demoSubmitPage(); }
   }, 30000);
 }
 function addDemoMate() {
+  if (STU.busy) return;
   var n = cleanName(($("dmMate") || {}).value);
   if (!n) return;
   if (STU.partners.indexOf(n) < 0) {
     if (STU.partners.length >= 3) { alertBox(t2("pt_max")); return; }
     STU.partners.push(n);
-    try { sessionStorage.setItem("iot_partners", JSON.stringify(STU.partners)); } catch (e) {}
+    persistPartners();
   }
   saveDraft(); demoSubmitPage();
 }
-async function submitDemo() {
-  var code = $("sCode").value, msg = $("sMsg");
-  if (!code.trim()) { msg.innerHTML = '<div class="err">' + esc(t2("need_code")) + "</div>"; return; }
-  var task = (document.querySelector('input[name="task"]:checked') || {}).value || "T1";
-  var btn = $("sSend"); btn.disabled = true; msg.innerHTML = "";
-  var r = await sb.rpc("demo_submit", { p_task: task, p_board: $("sBoard").value, p_problem: $("sProb").value, p_code: code, p_log: ($("sLog") || {}).value || "", p_partners: STU.partners });
-  btn.disabled = false;
-  if (r.error) { msg.innerHTML = '<div class="err">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
-  var j = r.data, text = (j.updated ? t2("updated") : t2("sent")) + "  " + j.class_name + " · " + j.task_name;
-  if (j.partners && j.partners.length) text += "\n👥 " + t2("with") + j.partners.join("、");
-  await loadDemoP2(); demoSubmitPage();
-  $("sMsg").innerHTML = '<div class="okbox" style="white-space:pre-line">' + esc(text) + "</div>";
-}
+async function submitDemo() { return submitWork(true); }
 
 /* ---------- 老师：体验班 ---------- */
 function demoClassSheetHTML(c) {
@@ -3752,42 +3947,46 @@ var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "page
    学生页
    ================================================================= */
 async function loadStudent() {
-  if (ME && ME.role === "demo") {
-    var fr = await sb.rpc("my_files");
-    S = { progress: {}, files: fr.error ? [] : (fr.data || []) }; STU.mates = null; await loadDemoP2(); return;
-  }
-  var r = await Promise.all([sb.rpc("my_progress"), sb.rpc("my_files")]);
-  S = { progress: {}, files: [] };
-  if (!r[0].error) (r[0].data || []).forEach(function (p) { S.progress[p.week] = p; });
-  if (!r[1].error) S.files = r[1].data || [];
+  if (!ME) return false;
+  var epoch = SESSION_EPOCH, demo = ME.role === "demo";
+  var r = await Promise.all(demo ? [sb.rpc("my_files")] : [sb.rpc("my_progress"), sb.rpc("my_files")]);
+  if (!sessionAlive(epoch)) return false;
+  var bad = r.find(function(x){return x.error;});
+  if (bad) throw bad.error;
+  var progress = {};
+  if (!demo) (r[0].data || []).forEach(function(p){progress[p.week] = p;});
+  S = {progress:progress, files:r[demo ? 0 : 1].data || []};
   STU.mates = null;
-  await loadStudentP2();
-  startCheckWatch();
+  var ok = await loadSubmissionData(demo);
+  if (!sessionAlive(epoch)) return false;
+  if (!demo) startCheckWatch();
+  return ok;
 }
 /* ---------- 即时反馈：老师一打勾，学生这边马上跳 ---------- */
 var _chkTimer = null, _chkSeen = null;
 function startCheckWatch() {
   clearTimeout(_chkTimer); _chkSeen = null;
   if (!ME || ME.role !== "student") return;
+  var epoch = SESSION_EPOCH;
   var tick = async function () {
-    if (!ME || ME.role !== "student") return;
-    if (document.visibilityState === "visible") {
-      var r = await sb.rpc("my_week_submissions");
-      if (!r.error && ME && ME.role === "student") {
+    if (!sessionAlive(epoch) || ME.role !== "student") return;
+    if (document.visibilityState === "visible" && !STU.busy) {
+      var r; try { r = await sb.rpc("my_week_submissions"); } catch (e) { r = {error:e}; }
+      if (!r.error && sessionAlive(epoch) && !STU.busy && ME.role === "student") {
         var list = r.data || [], now = {}, got = [];
         list.forEach(function (x) { var k = x.task + "|" + x.created_at; now[k] = x.checked; if (_chkSeen && x.checked && _chkSeen[k] !== true) got.push(x); });
         var changed = _chkSeen && JSON.stringify(now) !== JSON.stringify(_chkSeen);
         _chkSeen = now; STU.week = list;
-        got.forEach(function (x, i) { setTimeout(function () { checkedFx(x); }, i * 2200); });
-        if (got.length) { try { var rp = await sb.rpc("my_progress"); if (!rp.error) (rp.data || []).forEach(function (p) { S.progress[p.week] = p; }); } catch (e) {} }
-        if (changed) {
+        got.forEach(function (x, i) { setTimeout(function () { if (sessionAlive(epoch)) checkedFx(x); }, i * 2200); });
+        if (got.length) { try { var rp = await sb.rpc("my_progress"); if (!rp.error && sessionAlive(epoch) && S) (rp.data || []).forEach(function (p) { S.progress[p.week] = p; }); } catch (e) {} }
+        if (changed && sessionAlive(epoch) && !STU.busy) {
           var ae = document.activeElement, typing = ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT");
           if (location.hash === "#/s/submit" && !typing) { saveDraft(); stuSubmit(); }
           else if (location.hash === "#/s/progress" && got.length) stuProgress();
         }
       }
     }
-    _chkTimer = setTimeout(tick, ME && ME.in_class ? 6000 : 45000);
+    if (sessionAlive(epoch)) _chkTimer = setTimeout(tick, ME && ME.in_class ? 6000 : 45000);
   };
   tick();
 }
@@ -3920,9 +4119,11 @@ async function clUid() {
   if (!CL.uid) throw new Error(LANG === "en" ? "Please log in again" : "请重新登入");
   return CL.uid;
 }
-async function clUpload(blob, sub, ext, type) {
+async function clUpload(blob, sub, ext, type, epoch) {
   if (blob.size > 3 * 1024 * 1024) throw new Error(t4("too_big"));
-  var path = (await clUid()) + "/" + sub + "/" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8) + "." + ext;
+  var uid = await clUid();
+  if (epoch != null && !sessionAlive(epoch)) throw new Error("Session changed");
+  var path = uid + "/" + sub + "/" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8) + "." + ext;
   var r = await sb.storage.from(SFB).upload(path, blob, { contentType: type || blob.type || "application/octet-stream", upsert: false });
   if (r.error) throw r.error;
   return path;
@@ -3943,7 +4144,7 @@ function clCompress(file) {   // 照片缩到 1600px、JPEG，大约 300 KB
     img.src = u;
   });
 }
-function clPickFile(accept, cb, multi) { var i = document.createElement("input"); i.type = "file"; i.accept = accept; if (multi) i.multiple = true; i.onchange = function () { if (!i.files.length) return; multi ? cb([].slice.call(i.files)) : cb(i.files[0]); }; i.click(); }
+function clPickFile(accept, cb, multi) { var i = document.createElement("input"); i.type = "file"; i.accept = accept; if (multi) i.multiple = true; var epoch = SESSION_EPOCH; i.onchange = function () { if (!sessionAlive(epoch) || !i.files.length) return; multi ? cb([].slice.call(i.files)) : cb(i.files[0]); }; i.click(); }
 function readText(file) { return new Promise(function (ok, bad) { var r = new FileReader(); r.onload = function () { ok(String(r.result || "")); }; r.onerror = bad; r.readAsText(file); }); }
 function extOf(n) { var m = /\.([A-Za-z0-9]+)$/.exec(n || ""); return m ? m[1].toLowerCase() : ""; }
 function inoLibs(code) {
@@ -4182,9 +4383,11 @@ document.addEventListener("drop", function (e) {
   subDropFiles(fs);
 });
 async function subDropFiles(fs) {
+  var epoch = SESSION_EPOCH;
   for (var i = 0; i < fs.length; i++) {
+    if (!sessionAlive(epoch) || STU.busy || location.hash !== "#/s/submit") return;
     var f = fs[i], e = extOf(f.name);
-    if (e === "ino") { if (subKind() !== "ino") setSubKind("ino"); $("sCode").value = await readText(f); saveDraft(); }
+    if (e === "ino") { if (subKind() !== "ino") setSubKind("ino"); await subInoFile(f); }
     else if (e === "mblock") subMbFile(f);
     else if (/^image\//.test(f.type)) { if (subKind() !== "mblock") setSubKind("mblock"); await subPhotoAdd(f); }
     else alertBox(t4("unsupported"));
@@ -4205,30 +4408,42 @@ function subKindHTML(d) {
     + '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap" id="sPhotos">' + STU.mb.photos.map(function (p, i) { return '<span class="thumb"><img src="' + p.url + '" alt=""><button type="button" onclick="subPhotoDel(' + i + ')" aria-label="✕">✕</button></span>'; }).join("")
     + (STU.mb.photos.length < 3 ? '<button type="button" class="btn ghost sm" onclick="clPickFile(\'image/*\',subPhotoAdd)">' + esc(t4("add_photo")) + "</button>" + tipI(esc(t4("photo_tip"))) : "") + "</div>";
 }
-function setSubKind(k) { saveDraft(); STU.kind = k; saveDraft(); var b = $("sKindBox"); if (b) b.innerHTML = subKindHTML(loadDraft()); }
-async function subInoFile(file) { if (extOf(file.name) !== "ino") { alertBox(t4("not_ino")); return; } $("sCode").value = await readText(file); saveDraft(); }
+function setSubKind(k) { if (STU.busy) return; saveDraft(); STU.kind = k; saveDraft(); var b = $("sKindBox"); if (b) b.innerHTML = subKindHTML(loadDraft()); }
+async function subInoFile(file) {
+  if (STU.busy) return;
+  var epoch = SESSION_EPOCH;
+  if (extOf(file.name) !== "ino") { alertBox(t4("not_ino")); return; }
+  try { var code = await readText(file); if (sessionAlive(epoch) && !STU.busy && location.hash === "#/s/submit" && $("sCode")) { $("sCode").value = code; saveDraft(); } }
+  catch (e) { if (sessionAlive(epoch)) alertBox(errText(e)); }
+}
 function subMbFile(file) {
+  if (STU.busy) return;
   if (extOf(file.name) !== "mblock") { alertBox(t4("bad_mb")); return; }
   if (file.size > 3 * 1024 * 1024) { alertBox(t4("too_big")); return; }
   STU.mb.file = file; setSubKind("mblock");
 }
 async function subPhotoAdd(file) {
+  if (STU.busy) return;
+  var epoch = SESSION_EPOCH;
   if (STU.mb.photos.length >= 3) { alertBox(t4("max3")); return; }
-  try { var b = await clCompress(file); STU.mb.photos.push({ blob: b, url: URL.createObjectURL(b) }); setSubKind("mblock"); } catch (e) { alertBox(errText(e)); }
+  try { var b = await clCompress(file); if (!sessionAlive(epoch) || STU.busy || location.hash !== "#/s/submit" || STU.mb.photos.length >= 3) return; STU.mb.photos.push({ blob: b, url: URL.createObjectURL(b) }); setSubKind("mblock"); } catch (e) { alertBox(errText(e)); }
 }
-function subPhotoDel(i) { STU.mb.photos.splice(i, 1); setSubKind("mblock"); }
+function subPhotoDel(i) { if (STU.busy || !STU.mb.photos[i]) return; URL.revokeObjectURL(STU.mb.photos[i].url); STU.mb.photos.splice(i, 1); setSubKind("mblock"); }
 
 // 交 Code 时打勾：存一份到「我的 Code」，名字 W03_base；同名同种就存成新版本
-async function keepCopy(kind, task, code, file) {
-  var title = wkTitle(ME.class_week, task), path = "";
+async function keepCopy(kind, task, code, file, week, epoch) {
+  var title = wkTitle(week || ME.class_week, task), path = "", writeStarted = false;
   try {
     var L = await clLoad(), same = (L.files || []).filter(function (f) { return f.title === title && f.kind === kind; })[0];
-    if (kind === "mblock") path = await clUpload(file, "lib", "mblock", "application/octet-stream");
+    if (epoch != null && !sessionAlive(epoch)) return "";
+    if (kind === "mblock") path = await clUpload(file, "lib", "mblock", "application/octet-stream", epoch);
+    if (epoch != null && !sessionAlive(epoch)) return "";
+    writeStarted = true;
     var r = await sb.rpc("code_file_save", { p_id: same ? same.id : null, p_title: same ? "" : title, p_kind: kind, p_code: kind === "ino" ? code : "", p_path: path, p_size: kind === "ino" ? code.length : file.size, p_src: null });
     if (r.error) throw r.error;
     clRemove(r.data.drop);
     return t4("kept") + title;
-  } catch (e) { clRemove([path]); return t4("keep_fail") + friendlyDbError(e); }
+  } catch (e) { if (!writeStarted && (epoch == null || sessionAlive(epoch))) clRemove([path]); return t4("keep_fail") + friendlyDbError(e); }
 }
 
 /* ---------- 老师：看某个学生的 Code 库 ---------- */
@@ -4255,12 +4470,14 @@ var STUDENT_PAGES = (function () { var m = { submit: "stuSubmit", progress: "stu
    ================================================================= */
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 document.documentElement.lang = LANG === "en" ? "en" : "zh";
-sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT" && ME) { ME = null; route(); } });
+sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT" && ME && !LOGGING_OUT) { LOGGING_OUT = true; finishLogout(""); } });
 document.addEventListener("visibilitychange", function () {
-  if (document.visibilityState !== "visible" || !ME) return;
-  if (ME.role === "student" || ME.role === "demo") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); refreshMe().then(loadStudent).then(function () { if (!onLivePage() && !/^#\/s\/pet/.test(location.hash)) route(); }); }
+  if (document.visibilityState !== "visible" || !ME || LOGGING_OUT || STU.busy) return;
+  if (ME.role === "student" || ME.role === "demo") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); var epoch = SESSION_EPOCH; refreshMe().then(function () { if (sessionAlive(epoch) && !STU.busy) return loadStudent(); }).then(function () { if (sessionAlive(epoch) && !STU.busy && !onLivePage() && !/^#\/s\/pet/.test(location.hash)) route(); }).catch(function (e) { if (sessionAlive(epoch)) toast(friendlyDbError(e), true); }); }
   if (ME.role === "teacher" && T && Date.now() - (T.loadedAt || 0) > 5 * 60 * 1000 && !document.querySelector("#modals .back")) { sb.rpc("teacher_ping").then(function () {}); refreshTeacher(true); }
 });
+window.addEventListener("offline", function () { toast(LANG === "en" ? "Offline. Your code draft stays on this device." : "网络已断开。Code 草稿仍在本机，请恢复网络后提交。", true); });
+window.addEventListener("online", function () { toast(LANG === "en" ? "Back online. Refresh to check your status." : "网络已恢复，请刷新确认状态。"); });
 (async function () { paintTop(); CURR = buildCurriculum({}); await boot(); })();
 </script>
 </body>

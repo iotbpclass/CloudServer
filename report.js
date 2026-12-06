@@ -179,8 +179,8 @@ var REP = { rows: [], missing: false, at: 0, month: {}, cur: null };
 async function repLoad() {
   if (typeof ME === "undefined" || !ME || ME.role !== "teacher") return;
   var r = await sb.from("monthly_reports").select("id,student_id,month,class_id,status,lang,words,token,revoked,expires_at,views,last_view,sent_at,reviewed_at,updated_at");
-  if (r.error) { REP.missing = /monthly_reports/.test(r.error.message || "") || r.error.code === "42P01" || r.error.code === "PGRST205"; REP.rows = []; return; }
-  REP.missing = false; REP.rows = r.data || []; REP.at = Date.now();
+  if (r.error) { REP.missing = /monthly_reports/.test(r.error.message || "") || r.error.code === "42P01" || r.error.code === "PGRST205"; if (!REP.missing) toast("月报载入失败：" + friendlyDbError(r.error), true); return false; }
+  REP.missing = false; REP.rows = r.data || []; REP.at = Date.now(); return true;
 }
 function repKey(sid, m) { return sid + "|" + m; }
 function repRow(sid, m) { for (var i = 0; i < REP.rows.length; i++) { var x = REP.rows[i]; if (x.student_id === sid && String(x.month).slice(0, 7) === m) return x; } return null; }
@@ -341,7 +341,7 @@ function repEdDraw() {
     more.push(["⏳ 再给 90 天", function () { repLinkAct(r.id, "extend"); }]);
     more.push(["🔁 换一条新链接", function () { repLinkAct(r.id, "new"); }, "red", "旧链接马上失效（发错人的时候用）"]);
   }
-  if (st === "ok") more.push(["✓ 标记已发", function () { repMark([r.id], "sent"); }, "", "用别的方式发了"]);
+  if (st === "ok") more.push(["✓ 标记已发", function () { repConfirmSent(r.id); }, "", "用别的方式发了"]);
   if (st === "sent") more.push(["↩ 其实还没发", function () { repMark([r.id], "ok"); }]);
   if (st !== "skip") more.push(["⏭ 这个月不发", function () { repSkip(true); }, "", "例如这个月只来一次、家长说不用"]);
   else more.push(["↩ 还是要发", function () { repSkip(false); }]);
@@ -398,12 +398,29 @@ async function repPreview() {
   b.querySelector(".sheet").style.maxWidth = "680px";
   repFillPhotos(b);
 }
+var REP_MARK_BUSY = false, REP_SEND_BUSY = false;
 async function repMark(ids, st) {
-  var r = await sb.rpc("report_mark", { p_ids: ids, p_status: st });
-  if (r.error) { alertBox(friendlyDbError(r.error)); return false; }
-  await repLoad(); repRepaintNav();
-  if ($("repEd")) repEdDraw();
-  return true;
+  if (REP_MARK_BUSY) return false;
+  REP_MARK_BUSY = true;
+  try {
+    var r = await sb.rpc("report_mark", { p_ids: ids, p_status: st });
+    if (r.error || r.data === false || (r.data && r.data.ok === false)) throw r.error || new Error((r.data || {}).error || "状态未保存");
+    // RPC confirmed; keep local status accurate even if the following list refresh fails.
+    REP.rows.forEach(function (row) { if (ids.indexOf(row.id) >= 0) row.status = st; });
+    try { await repLoad(); } catch (e) { toast("状态已保存，列表刷新失败", true); }
+    repRepaintNav();
+    if ($("repEd")) repEdDraw();
+    return true;
+  } catch (e) { alertBox("状态未确认，请刷新检查后再操作：" + friendlyDbError(e)); return false; }
+  finally { REP_MARK_BUSY = false; }
+}
+async function repConfirmSent(id) {
+  if (REP_MARK_BUSY || REP_SEND_BUSY) return false;
+  REP_SEND_BUSY = true;
+  try {
+    if (!await ask({title:"确认已发送？", text:"只有当你已经把这份月报发送给家长时，才标记为已发。", yes:"✓ 确认已发送", no:"还没发送"})) return false;
+    return await repMark([id], "sent");
+  } finally { REP_SEND_BUSY = false; }
 }
 async function repSkip(on) {
   var C = REP.cur;
@@ -428,13 +445,22 @@ function repWaText(r) {
   var s = findStudent(r.student_id), lang = r.lang || "zh", m = String(r.month).slice(0, 7);
   return repT(lang, "wa").replace("{T}", CFG.TEACHER_NAME || (lang === "zh" ? "老师" : "the teacher")).replace("{N}", s ? s.name : "").replace("{M}", repMonthLabel(m, lang).replace(/^(\d+) 年 /, lang === "zh" ? "" : "$1 ")).replace("{L}", repLink(r.token));
 }
-// 打开 WhatsApp + 记成「发了」
+// WhatsApp is external: opening a link never proves the message was sent.
 async function repSendOne(id) {
-  var r = REP.rows.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+  if (REP_SEND_BUSY || REP_MARK_BUSY) return false;
+  var r = REP.rows.filter(function (x) { return x.id === id; })[0]; if (!r || (r.status !== "ok" && r.status !== "sent")) return false;
   var s = findStudent(r.student_id), num = s && waNumber(s.phone);
-  if (!num) { alertBox("这个学生没有家长电话。先去「👥 名单」填，或按 ⋯ →「🔗 复制链接」用别的方式发。"); return; }
-  window.open("https://wa.me/" + num + "?text=" + encodeURIComponent(repWaText(r)), "_blank", "noopener");
-  if (r.status !== "sent") await repMark([id], "sent");
+  if (!num) { alertBox("这个学生没有家长电话。先去「👥 名单」填，或按 ⋯ →「🔗 复制链接」用别的方式发。"); return false; }
+  REP_SEND_BUSY = true;
+  try {
+    try { window.open("https://wa.me/" + num + "?text=" + encodeURIComponent(repWaText(r)), "_blank", "noopener"); }
+    catch (e) { alertBox("打不开 WhatsApp，请检查浏览器设置，或复制链接发送。"); return false; }
+    if (r.status === "sent") return true;
+    // noopener may return null even when the tab opens; let the teacher explicitly confirm.
+    var confirmed = await ask({title:"月报发送确认", text:"请在 WhatsApp 里按发送，再回到这里确认。若没有打开或还没发送，请选「还没发送」，月报仍为待发送。", yes:"✓ 已发送", no:"还没发送"});
+    if (!confirmed) return false;
+    return await repMark([id], "sent");
+  } finally { REP_SEND_BUSY = false; }
 }
 
 /* ---------- 📨 一键发送：一个一个开 WhatsApp（WhatsApp 不给网页一次发很多个） ---------- */
@@ -454,13 +480,13 @@ function repQDraw() {
   var noPh = rows.filter(function (r) { return withPh.indexOf(r) < 0; });
   var left = withPh.filter(function (r) { return r.status !== "sent"; }), next = left[0];
   var ndone = withPh.length - left.length;
-  var h = "<h2>📨 一键发送 · " + esc(repMonthLabel(Q.m, "zh")) + " " + tipI("WhatsApp 不让网页一次自动发很多个（要的话得接付费的官方 API）。所以这里排好队：按一下就打开下一个家长的 WhatsApp，讯息和链接都写好了，你按送出，回来再按下一个。") + "</h2>";
+  var h = "<h2>📨 一键发送 · " + esc(repMonthLabel(Q.m, "zh")) + " " + tipI("WhatsApp 不让网页一次自动发很多个（要的话得接付费的官方 API）。所以这里排好队：按一下就打开下一个家长的 WhatsApp，讯息和链接都写好了，你按送出，回来确认已发送，才会进入下一个。") + "</h2>";
   h += '<div class="muted">' + ndone + " / " + withPh.length + " 发了</div>";
   if (next) {
     var s = findStudent(next.student_id);
     h += '<div class="nextbar" style="margin-top:10px"><div class="sp"><b>下一个：' + esc(s.name) + ' 的家长</b><div class="muted">' + esc(s.parent || "") + " " + esc(s.phone || "") + " · " + esc(REP_LANGS.filter(function (x) { return x[0] === (next.lang || "zh"); })[0][1]) + "</div></div>"
       + '<button class="btn wa rp-btn-hot" onclick="repQSend(' + jsq(next.id) + ')">💬 打开 WhatsApp（' + (ndone + 1) + "/" + withPh.length + "）</button></div>";
-  } else if (withPh.length) h += '<div class="nextbar t-ok" style="margin-top:10px"><div class="sp"><b>🎉 全部打开过了</b><div class="muted">记得在 WhatsApp 里每个都按了送出</div></div><button class="btn sm" onclick="closeSheets()">完成</button></div>';
+  } else if (withPh.length) h += '<div class="nextbar t-ok" style="margin-top:10px"><div class="sp"><b>🎉 全部确认已发送</b><div class="muted">已记录你的发送确认</div></div><button class="btn sm" onclick="closeSheets()">完成</button></div>';
   h += withPh.map(function (r) { var s = findStudent(r.student_id), d = r.status === "sent"; return '<div class="rp-q' + (d ? " done" : "") + (next && r.id === next.id ? " cur" : "") + '"><span>' + (d ? "✅ " : "⏳ ") + esc(s.name) + "</span>" + (d ? '<button class="btn ghost sm" onclick="repQSend(' + jsq(r.id) + ')">再开一次</button>' : "") + "</div>"; }).join("");
   if (noPh.length) h += '<div class="sec" style="margin-top:12px">⚠ 没有家长电话（' + noPh.length + "）</div>" + noPh.map(function (r) {
     var s = findStudent(r.student_id);
@@ -469,7 +495,7 @@ function repQDraw() {
   el.innerHTML = h;
 }
 async function repQSend(id) { await repSendOne(id); repQDraw(); }
-async function repQMark(id) { await repMark([id], "sent"); repQDraw(); }
+async function repQMark(id) { await repConfirmSent(id); repQDraw(); }
 
 /* ---------- 📷 作品照片（硬件）：老师上课拍，存在 progress.hw_photos ---------- */
 async function repUploadPhoto(sid, w, file) {

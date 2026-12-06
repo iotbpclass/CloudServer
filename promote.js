@@ -22,12 +22,14 @@ function promoteDueBar(c) {
 }
 
 /* ---------- 升级面板（整班 或 单个学生） ---------- */
+var PROMOTE_BUSY = false;
 function promoteSheet(cid, onlySid) {
+  if (PROMOTE_BUSY) { toast("上一批升级仍在处理中，请稍等", true); return; }
   var c = cid ? findClass(cid) : null;
   var list = onlySid ? [findStudent(onlySid)].filter(Boolean) : (c ? studentsOf(c) : []);
   if (!list.length) { toast("这个班没有学生", true); return; }
   var pick = {};
-  list.forEach(function (s) { pick[s.id] = NEXT_LV[s.level] ? "up" : "leave"; });
+  list.forEach(function (s) { pick[s.id] = "skip"; });
   var ip = infoPair("<b>📈 升级</b>：旧进度存进「📜 历年纪录」，新 Level 从 W1 开始。账号、PIN、宠物、⚡、徽章、图鉴、我的 Code、带回家纪录、好友都留着。<br>"
     + "<b>🔁 重读</b>：一样存档，从 W1 重新开始同一个 Level。<br><b>🚪 已离开</b>：登入不了、名单藏起来，资料留着，追踪表「🚪 已离开」可以一键恢复。<br><b>先不处理</b>：什么都不改。");
   var title = onlySid ? "📈 " + esc(list[0].name) + "：升级 / 重读" : "📈 升级：" + esc(c.name);
@@ -37,7 +39,7 @@ function promoteSheet(cid, onlySid) {
     return cs.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === sel ? " selected" : "") + ">" + esc(x.name) + "（" + esc(x.week || "W1") + "，" + studentsOf(x).length + " 人）</option>"; }).join("")
       + '<option value="__new__"' + (!cs.length || sel === "__new__" ? " selected" : "") + ">＋ 开一个新班</option>";
   }
-  var grpSel = {};   // 目标 Level → 选的班
+  var grpSel = {}, grpNames = {};   // 目标 Level → 选的班
   function groups() {
     var g = {};
     list.forEach(function (s) {
@@ -58,7 +60,7 @@ function promoteSheet(cid, onlySid) {
       if (!grpSel[lv]) { var cs = T.classes.filter(function (x) { return !x.demo && !x.archived && x.level === lv; }); grpSel[lv] = cs.length ? cs[0].id : "__new__"; }
       h += '<div class="pm-grp"><h3>' + esc(lv) + " · " + g[lv].length + " 人放进哪一班？</h3>"
         + '<select data-g="' + esc(lv) + '">' + clsOptions(lv, grpSel[lv]) + "</select>"
-        + (grpSel[lv] === "__new__" ? '<label>新班的班名（不用写 Level）</label><input data-n="' + esc(lv) + '" placeholder="例如：星期六 10am" value="' + esc((c && c.name ? c.name.replace(/\s*(L[1-5]|快车道)\s*/g, " ").trim() : "")) + '">' : "")
+        + (grpSel[lv] === "__new__" ? '<label>新班的班名（不用写 Level）</label><input data-n="' + esc(lv) + '" placeholder="例如：星期六 10am" value="' + esc(Object.prototype.hasOwnProperty.call(grpNames, lv) ? grpNames[lv] : (c && c.name ? c.name.replace(/\s*(L[1-5]|快车道)\s*/g, " ").trim() : "")) + '">' : "")
         + "</div>";
     });
     var nLeave = list.filter(function (s) { return pick[s.id] === "leave"; }).length;
@@ -66,46 +68,82 @@ function promoteSheet(cid, onlySid) {
     var box = b.querySelector("#pmBody"); box.innerHTML = h;
     box.querySelectorAll("[data-s]").forEach(function (el) { el.onchange = function () { pick[el.getAttribute("data-s")] = el.value; paint(); }; });
     box.querySelectorAll("[data-g]").forEach(function (el) { el.onchange = function () { grpSel[el.getAttribute("data-g")] = el.value; paint(); }; });
+    box.querySelectorAll("[data-n]").forEach(function (el) { el.oninput = function () { grpNames[el.getAttribute("data-n")] = el.value; }; });
   }
   paint();
   b.querySelector("#pmGo").onclick = async function () {
-    var btn = this, msg = b.querySelector("#pmMsg"), g = groups();
-    var leave = list.filter(function (s) { return pick[s.id] === "leave"; }).map(function (s) { return s.id; });
+    if (PROMOTE_BUSY || this.disabled) return;
+    var btn = this, msg = b.querySelector("#pmMsg"), g = groups(), plan = [];
+    var leave = list.filter(function (s) { return pick[s.id] === "leave"; });
     if (!Object.keys(g).length && !leave.length) { msg.style.display = ""; msg.textContent = "全部都是「先不处理」，没有要改的。"; return; }
-    // 新班的名字
-    for (var lv in g) if (grpSel[lv] === "__new__") {
-      var inp = b.querySelector('[data-n="' + lv + '"]'), nm = cleanName(inp ? inp.value : "");
-      if (!nm) { msg.style.display = ""; msg.textContent = "填一下 " + lv + " 新班的班名"; return; }
-    }
-    var lines = [];
-    Object.keys(g).forEach(function (lv) { var cl = grpSel[lv] === "__new__" ? "新班「" + cleanName(b.querySelector('[data-n="' + lv + '"]').value) + "」" : (findClass(grpSel[lv]) || {}).name; lines.push("· " + g[lv].length + " 人 → " + lv + "（" + cl + "）：" + g[lv].map(function (s) { return s.name; }).join("、")); });
-    if (leave.length) lines.push("· 🚪 已离开：" + list.filter(function (s) { return pick[s.id] === "leave"; }).map(function (s) { return s.name; }).join("、"));
-    if (!(await ask({ title: "确定？", text: lines.join("\n") + "\n\n旧进度会存进历年纪录，新 Level 从 W1 开始。", yes: "✔ 确定" }))) return;
-    btn.disabled = true;
-    try {
-      for (var lv2 in g) {
-        var cid2 = grpSel[lv2];
-        if (cid2 === "__new__") {
-          var nm2 = cleanName(b.querySelector('[data-n="' + lv2 + '"]').value);
-          var r0 = await sb.from("classes").insert({ name: nm2, level: lv2 }).select().single();
-          if (r0.error) throw r0.error;
-          T.classes.push(r0.data); cid2 = r0.data.id;
-        }
-        var r1 = await sb.rpc("student_promote", { p_students: g[lv2].map(function (s) { return s.id; }), p_level: lv2, p_class: cid2 });
-        if (r1.error) throw r1.error; if (!r1.data.ok) throw new Error(r1.data.error);
+    for (var lv in g) {
+      var target = grpSel[lv], name = "";
+      if (target === "__new__") {
+        var inp = b.querySelector('[data-n="' + lv + '"]'); name = cleanName(inp ? inp.value : "");
+        if (!name) { msg.style.display = ""; msg.textContent = "填一下 " + lv + " 新班的班名"; return; }
+      } else {
+        var cls = findClass(target);
+        if (!cls || cls.archived || cls.demo || cls.level !== lv) { msg.style.display = ""; msg.textContent = "目标班级已改变，请重新选择。"; return; }
+        name = cls.name;
       }
-      if (leave.length) { var r2 = await sb.rpc("student_leave", { p_students: leave, p_left: true }); if (r2.error) throw r2.error; }
-    } catch (e) { btn.disabled = false; msg.style.display = ""; msg.textContent = friendlyDbError(e); return; }
+      plan.push({lv: lv, target: target, name: name, ids: g[lv].map(function(s){return s.id;}), names: g[lv].map(function(s){return s.name;})});
+    }
+    var lines = plan.map(function(p){return "· " + p.ids.length + " 人 → " + p.lv + "（" + (p.target === "__new__" ? "新班：" : "") + p.name + "）：" + p.names.join("、");});
+    if (leave.length) lines.push("· 🚪 已离开：" + leave.map(function (s) { return s.name; }).join("、"));
+    PROMOTE_BUSY = true; btn.disabled = true;
+    b.querySelectorAll("input,select,button").forEach(function(el){ if (!el.disabled) { el.disabled = true; el.dataset.pmLock = "1"; } });
+    var completed = [], current = "", created = [], confirmed = false;
+    try {
+      confirmed = await ask({title:"确认升级计划？", text:lines.join("\n") + "\n\n旧进度会存进历年纪录，新 Level 从 W1 开始。请核对名单和班级。",yes:"✔ 确认执行"});
+      if (!confirmed || !b.isConnected) return;
+      btn.textContent = "处理中…";
+      for (var i = 0; i < plan.length; i++) {
+        var p = plan[i], cid2 = p.target;
+        current = p.lv + " · " + p.names.join("、");
+        msg.style.display = ""; msg.textContent = "正在处理：" + current + "（" + (i+1) + "/" + (plan.length + (leave.length ? 1 : 0)) + "）";
+        if (cid2 === "__new__") {
+          var r0 = await sb.from("classes").insert({name:p.name, level:p.lv}).select().single();
+          if (r0.error || !r0.data || !r0.data.id) throw r0.error || new Error("新班建立结果未确认");
+          cid2 = r0.data.id; created.push(p.name + " · " + p.lv);
+          T.classes.push(r0.data);
+        }
+        var r1 = await sb.rpc("student_promote", {p_students:p.ids, p_level:p.lv, p_class:cid2});
+        if (r1.error || !r1.data || !r1.data.ok) throw r1.error || new Error((r1.data || {}).error || "升级结果未确认");
+        completed.push(current); current = "";
+      }
+      if (leave.length) {
+        current = "已离开 · " + leave.map(function(s){return s.name;}).join("、");
+        msg.textContent = "正在处理：" + current;
+        var r2 = await sb.rpc("student_leave", {p_students:leave.map(function(s){return s.id;}), p_left:true});
+        if (r2.error || r2.data === false || (r2.data && r2.data.ok === false)) throw r2.error || new Error("离班结果未确认");
+        completed.push(current); current = "";
+      }
+    } catch (e) {
+      // Cannot safely replay a partially executed plan, especially a same-Level repeat.
+      // Leave the old form disabled; refresh and ask the teacher to inspect history before a new plan.
+      var detail = "已停止批量操作。\n确认成功：" + (completed.length ? completed.join("；") : "无") + "\n结果未确认：" + (current || "无") + "\n已确认建立的新班：" + (created.length ? created.join("、") : "无") + "\n原因：" + friendlyDbError(e) + "\n后续批次未执行。请重新载入名单及历年纪录，核对结果后才开新的升级计划；不要直接重复升级或重读。";
+      try { await refreshTeacher(true); } catch (ignored) {}
+      if (b.isConnected) b.close();
+      await alertBox(detail, "批量操作未全部完成");
+      return;
+    } finally {
+      PROMOTE_BUSY = false;
+      if (!confirmed && b.isConnected) {
+        btn.disabled = false; btn.textContent = "✔ 确定";
+        b.querySelectorAll("[data-pm-lock]").forEach(function(el){el.disabled=false;delete el.dataset.pmLock;});
+      }
+    }
+    if (!confirmed || !b.isConnected) return;
     closeSheets();
     toast("✅ 处理好了");
-    if (c && !onlySid && !studentsOfAfter(c, list, pick)) toast("这个班已经没有学生了，可以在班卡 ⋯ 归档");
-    await refreshTeacher(true); route();
+    await refreshTeacher(true);
   };
 }
 function studentsOfAfter(c, list, pick) { return list.some(function (s) { return pick[s.id] === "skip"; }); }
 
 /* ---------- 单个学生：已离开 / 恢复 ---------- */
 async function leaveStudent(sid, left) {
+  if (PROMOTE_BUSY) { toast("批量升级处理中，请稍等", true); return; }
   var s = findStudent(sid) || (T.leftStudents || []).filter(function (x) { return x.id === sid; })[0]; if (!s) return;
   if (left && !(await ask({ title: "🚪 " + s.name + " 设为已离开？", text: "登入不了、名单上藏起来；进度、宠物、作品纪录都留着。之后在追踪表「🚪 已离开」可以恢复。", yes: "🚪 设为已离开" }))) return;
   var r = await sb.rpc("student_leave", { p_students: [sid], p_left: !!left });
