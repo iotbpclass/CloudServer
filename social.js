@@ -475,8 +475,8 @@ function visitDraw() {
     var hr = new Date().getHours(), keep = window.ROOM_STAGE;
     window.ROOM_STAGE = p.stage;
     var room;
-    try { room = roomSVG(p.hospital, hr, p.wear, p.name, p.room, false); } finally { window.ROOM_STAGE = keep; }
-    h += '<div class="room' + (p.hospital ? " hosp" : "") + ((p.bond_lv || 1) >= 5 ? " neon" : "") + '">' + room + '<div class="petlayer"><div class="petwalk' + (p.hospital || IOTPET.moodOf(p) === "weak" ? " still" : "") + '">' + IOTPET.svg(p, { size: 300 }) + "</div></div></div>";
+    try { room = roomSVG(p.hospital, hr, p.wear, p.name, p.room, false, IOTPET.isBot(p)); } finally { window.ROOM_STAGE = keep; }
+    h += '<div class="room' + (p.hospital ? " hosp" : " p4b-visit "+(IOTPET.isBot(p)?"p4b-tech":"p4b-cottage")+(hr<7||hr>=18?" p4b-night":"")) + ((p.bond_lv || 1) >= 5 ? " neon" : "") + '">' + room + '<div class="petlayer"><div class="petwalk' + (p.hospital || IOTPET.moodOf(p) === "weak" ? " still" : "") + '">' + IOTPET.svg(p, { size: 300 }) + "</div></div></div>";
     h += '<div class="pbar"><div><small>' + sT("宠物", "Pet") + '</small><div class="pname"><b>' + esc(p.name) + "</b>" + ((p.bond_lv || 1) >= 8 ? '<span class="bondico">💠</span>' : "") + '</div><small style="margin-top:4px">' + esc(IOTPET.SP[p.species].nm + " · " + IOTPET.stageName(p, p.stage)) + "</small></div>"
       + "<div><small>" + sT("健康", "Health") + '</small><div class="hp">' + hpHearts(p) + "</div>" + (p.hospital ? "<small>🏥 " + sT("住院中", "In hospital") + "</small>" : "") + "</div>"
       + "<div><small>❤️ " + sT("亲密度", "Bond") + "</small><b>Lv" + (p.bond_lv || 1) + "</b><small>" + esc(bondName(p.bond_lv || 1)) + "</small></div></div>";

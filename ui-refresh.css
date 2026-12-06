@@ -282,3 +282,57 @@ body.proj {padding-bottom:0}
 @keyframes g4-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 @media(max-width:620px){.g4-hero{grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;border-radius:16px}.g4-actions{gap:6px}.g4-pet .g4-actions .btn{flex:1 1 42%}}
 @media(prefers-reduced-motion:reduce){.g4-hero,.g4-reward,.g4-meter i,.petwalk,.petwalk svg,.hearts-fly,.pcard,.bdg{animation:none!important;transition:none!important}.g4-hero,.g4-reward{transform:none}}
+
+/* Stage 4B companion rooms — independent light/dark interface + room lighting */
+.petpg .p4b-room-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;margin:20px 0 8px;padding:3px 2px}
+.p4b-room-heading small{display:block;font-size:10px;letter-spacing:.14em;font-weight:800;color:var(--accent)}
+.p4b-room-heading b{font-size:clamp(17px,3.4vw,25px);font-weight:850;letter-spacing:.025em;color:var(--ink)}
+.petpg .p4b-tech{--room-back:#afc9db;--room-wall:#d9e8ed;--room-side:#a8c4d3;--room-floor:#b1ced4;--room-edge:#7196ab;--room-panel:#eaf5f6;--room-text:#294e66}
+.petpg .p4b-cottage{--room-back:#dfc8ac;--room-wall:#f7ecd9;--room-side:#e1c6a8;--room-floor:#d8b08c;--room-edge:#aa8b75;--room-panel:#fff4e2;--room-text:#775f4e}
+html.dark .petpg .p4b-tech{--room-back:#1e3147;--room-wall:#31495e;--room-side:#253b50;--room-floor:#36586b;--room-edge:#63879e;--room-panel:#22394c;--room-text:#c7e8f4}
+html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-side:#493f53;--room-floor:#785f67;--room-edge:#b69b9c;--room-panel:#5d4855;--room-text:#f8e6cf}
+.petpg .p4b-room,.petpg .p4b-visit{border:1px solid var(--line);border-radius:19px;background:var(--room-back);box-shadow:0 10px 20px #24334916;isolation:isolate}
+.petpg .p4b-room>svg.bg{transition:filter .3s;overflow:hidden;cursor:crosshair}
+.petpg .p4b-room.p4b-night>svg.bg{filter:brightness(.73) saturate(1.13)}
+.petpg .p4b-room.editing>svg.bg{cursor:default}
+.petpg .p4b-room .petlayer{position:absolute;inset:0;height:auto;display:block;pointer-events:none}
+.petpg .p4b-room .petwalk{position:absolute;width:28%;height:60%;left:50%;top:92.6%;transform:translate(-50%,-95%) scale(var(--actor-scale,1));transform-origin:bottom center;animation:none;pointer-events:auto;display:grid;place-items:center;touch-action:pan-y}
+.petpg .p4b-room .p4b-tech .petwalk{touch-action:none}
+.petpg .p4b-room.p4b-tech .p4b-actor{touch-action:none}
+.petpg .p4b-room .petwalk>svg{width:100%;height:100%;grid-area:1/1;filter:drop-shadow(0 6px 5px #1b304c27)}
+.petpg .p4b-room .petwalk.p4b-left>svg{transform:scaleX(-1)}
+.petpg .p4b-room .petwalk.p4b-moving>svg{animation:p4b-step .42s ease-in-out infinite alternate}
+.petpg .p4b-room .petwalk.p4b-moving.p4b-left>svg{animation-name:p4b-step-left}
+@keyframes p4b-step{to{translate:0 -3px}}@keyframes p4b-step-left{to{translate:0 -3px}}
+.petpg .p4b-room .p4b-rendered>svg{visibility:hidden}
+.petpg .p4b-room .p4b-canvas{width:100%;height:100%;display:block;grid-area:1/1;pointer-events:none;filter:drop-shadow(0 5px 4px #1a31444a)}
+.petpg .p4b-room.editing .petlayer{display:none}
+.petpg .p4b-room .p4b-actor::after{content:"";position:absolute;bottom:1.5%;left:28%;width:44%;height:6%;border-radius:50%;background:#152b4140;filter:blur(3px);z-index:-1;pointer-events:none}
+.petpg .p4b-controls{display:grid;gap:7px;background:var(--panel2);border:1px solid var(--line);padding:11px 12px;border-radius:14px;margin:10px 0 16px}
+.p4b-tools{display:flex;gap:7px;flex-wrap:wrap}
+.p4b-tools button{font:inherit;font-size:12px;line-height:1.3;font-weight:750;min-height:40px;padding:8px 11px;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:10px;cursor:pointer;transition:background .2s,transform .15s}
+.p4b-tools button:hover{border-color:var(--accent);background:var(--accent-soft)}
+.p4b-tools button:active{transform:scale(.97)}
+.p4b-tools button:disabled{opacity:.45;cursor:default}.p4b-controls small{color:var(--ink3);font-size:11px}
+.petpg .p4b-room .p4b-charge{position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:7px 12px;border-radius:999px;background:var(--panel);color:var(--accent);font-weight:800;box-shadow:0 4px 12px #0002;pointer-events:none;z-index:3;white-space:nowrap;animation:p4b-charge 1.45s ease both}
+@keyframes p4b-charge{0%{opacity:0;transform:translate(-50%,8px)}20%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-12px)}}
+@media (prefers-reduced-motion:reduce){.petpg .p4b-room *, .p4b-tools button{animation:none!important;transition:none!important}}
+@media(max-width:560px){.petpg .p4b-controls{padding:8px}.p4b-tools button{flex:1 1 auto}.p4b-room-heading small{letter-spacing:.08em}.petpg .p4b-room .petwalk{width:31%}}
+.p4b-sky-night{display:none}.p4b-night .p4b-sky-night{display:inline}.p4b-night .p4b-sky-day{display:none}
+.petpg .p4b-cottage .rmi .rmb{filter:drop-shadow(1px 2px 1px #594a3829)}
+.petpg .p4b-tech .rmi .rmb{filter:drop-shadow(2px 3px 2px #14243538)}
+.petpg .p4b-room.editing[data-night=true] .p4b-sky-night{display:inline}
+.petpg .p4b-room.editing[data-night=true] .p4b-sky-day{display:none}
+.petpg .p4b-visit.p4b-night>svg.bg{filter:brightness(.73) saturate(1.13)}
+/* Card packs and achievement display: preserve all existing state colors and semantics. */
+.pcard:not(.lock){border-radius:14px;box-shadow:0 4px 10px #14243c13;transition:transform .18s,box-shadow .18s}
+.pcard:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 6px 16px #14243c26}
+.pcard.made{background:linear-gradient(155deg,var(--panel),var(--panel2));border-color:var(--rc);box-shadow:inset 0 4px var(--rc),0 5px 12px #14243c12}
+.pcard .ic{filter:drop-shadow(0 3px 3px #0002)}
+.pbig{border-radius:18px;background:linear-gradient(150deg,var(--panel),var(--panel2))}
+.petpg .shop .item{background:linear-gradient(160deg,var(--panel),var(--panel2));border-color:var(--line);color:var(--ink);border-radius:15px;box-shadow:0 3px 8px #14243c0c;transition:border-color .18s,transform .18s}
+.petpg .shop .item.wearing{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-soft)}
+.petpg .shop .item b{color:var(--ink)}.petpg .shop .item small{color:var(--ink3)}
+@media(prefers-reduced-motion:reduce){.pcard,.petpg .shop .item{transition:none!important}.pcard:not(:disabled):hover{transform:none}}
+.petpg .p4b-room .petwalk{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-width:0;min-height:0}
+.petpg .p4b-room .petwalk>svg,.petpg .p4b-room .p4b-canvas{min-width:0;min-height:0}

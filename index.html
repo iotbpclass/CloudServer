@@ -968,6 +968,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="pet.js"></script>
+<script src="pet-room.js"></script>
 <script src="games.js"></script>
 <script src="quiz.js"></script>
 <script src="chal.js"></script>
@@ -1398,6 +1399,7 @@ window.addEventListener("hashchange", function () { closeSheets(); route(); });
 
 function route() {
   if (LOGGING_OUT) return;
+  if(window.PetRoom4B)PetRoom4B.stop(false);
   if (STU.busy && $("sSend")) {
     if (location.hash !== "#/s/submit") { location.hash = "#/s/submit"; toast(LANG === "en" ? "Please wait for submission to finish." : "请等提交完成再切换页面。"); }
     return;
@@ -1506,6 +1508,7 @@ async function teacherLogin() {
 }
 function clearSessionState() {
   SESSION_EPOCH++;
+  if(window.PetRoom4B)PetRoom4B.stop(true);
   stopRealtime(); clearTimeout(_rtTimer); clearTimeout(_chkTimer); clearTimeout(window._cq);
   clearTimeout(STU.helpTimer); clearInterval(STU.meTimer);
   if (STU.mb) STU.mb.photos.forEach(function (p) { URL.revokeObjectURL(p.url); });

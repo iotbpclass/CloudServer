@@ -295,6 +295,7 @@ async function petAction(fn, args, confirm, onSuccess){
     PD.pet=j.pet;
     if(onSuccess) onSuccess(j);
     petDraw();
+    try{if(fn==='pet_buy' && typeof itemOf==='function' && itemOf(args.p_item) && itemOf(args.p_item).slot==='food' && window.PetRoom4B)PetRoom4B.charge();}catch(_visualError){}
   } catch(e){if(petActionLive(a)){PD.actionUnconfirmed=true;toast("操作结果未确认，请刷新宠物页核对。",true);petDraw();}}
   finally{if(PET_ACTION===a)PET_ACTION=null;if(a.view&&a.view.removeAttribute)a.view.removeAttribute("aria-busy");}
 }
@@ -447,27 +448,29 @@ function rmRug(id){
   }
   return '<ellipse cx="400" cy="345" rx="250" ry="30" fill="#E57373" opacity=".45"/>';
 }
-function roomSVG(hosp, hr, w, pname, room, editing){
+function roomSVG(hosp, hr, w, pname, room, editing, bot){
   if(hosp) return '<svg class="bg" viewBox="0 0 800 380"><rect width="800" height="380" fill="#F1F8FB"/><rect y="290" width="800" height="90" fill="#CFE3EA"/><rect x="40" y="40" width="150" height="110" rx="8" fill="#BFE3F5" stroke="#fff" stroke-width="8"/><g transform="translate(640 70)"><rect x="-40" y="-30" width="80" height="60" rx="10" fill="#fff" stroke="#E53935" stroke-width="5"/><path d="M-12 0 h24 M0 -12 v24" stroke="#E53935" stroke-width="9"/></g><text x="640" y="130" text-anchor="middle" font-size="18" font-weight="900" fill="#C62828" font-family="sans-serif">宠物医院</text><rect x="230" y="250" width="340" height="40" rx="10" fill="#90A4AE"/><rect x="220" y="170" width="18" height="140" rx="6" fill="#78909C"/><rect x="250" y="226" width="320" height="34" rx="12" fill="#ECEFF1"/><rect x="342" y="198" width="116" height="50" rx="20" fill="#B3E5FC"/><g transform="translate(150 120)"><rect x="-4" y="0" width="8" height="170" fill="#B0BEC5"/><rect x="-16" y="-6" width="32" height="44" rx="8" fill="#E1F5FE" stroke="#81D4FA" stroke-width="3"/><path d="M0 38 Q20 80 90 120" stroke="#81D4FA" stroke-width="3" fill="none"/></g></svg>';
   w=w||{}; room=room||[];
   var day=hr>=7&&hr<18, sky=day?'#9FDBF7':'#2B3566', wallH='', fl=[], hasRug=false, hasBed=false;
   room.forEach(function(r,i){
     var s=slotOf(r.id); if(!ROOMFREE[s]) return;
-    var g='<g class="rmi'+(editing&&PEDIT&&PEDIT.sel===i?' sel':'')+'" data-i="'+i+'" transform="translate('+r.x+' '+r.y+')"><g class="rmb">'+rmItem(r.id,day,pname)+'</g></g>';
+    var g='<g class="rmi'+(editing&&PEDIT&&PEDIT.sel===i?' sel':'')+'" data-slot="'+s+'" data-i="'+i+'" transform="translate('+r.x+' '+r.y+')"><g class="rmb">'+PetRoom4B.decoration(rmItem(r.id,day,pname),r.id,s,bot)+'</g></g>';
     if(s==='wall') wallH+=g;
     else { if(s==='rug') hasRug=true; if(s==='bed') hasBed=true; fl.push({k:(s==='rug'?-1000:s==='bed'?338:306)+r.y, i:i, g:g}); }
   });
   fl.sort(function(a,b){ return a.k-b.k || a.i-b.i; });
-  return '<svg class="bg" viewBox="0 0 800 380"><defs>'+rmPaper(w.paper)+'<filter id="nglow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><rect width="800" height="380" fill="url(#wp)"/><rect y="292" width="800" height="88" fill="#D9A066"/>'+[0,1,2].map(function(i){return '<line x1="0" x2="800" y1="'+(316+i*24)+'" y2="'+(316+i*24)+'" stroke="#C4884F" stroke-width="2"/>';}).join('')+
-   '<g transform="translate(70 50)"><rect width="170" height="130" rx="10" fill="'+sky+'" stroke="#fff" stroke-width="9"/>'+(day?'<circle cx="130" cy="38" r="18" fill="#FFD54F"/><ellipse cx="50" cy="44" rx="24" ry="10" fill="#fff" opacity=".9"/>':'<circle cx="128" cy="36" r="15" fill="#F4F1DE"/><circle cx="134" cy="31" r="13" fill="'+sky+'"/><circle cx="40" cy="30" r="2" fill="#fff"/><circle cx="70" cy="70" r="2" fill="#fff"/>')+'<path d="M0 110 Q50 92 100 106 T170 100 V130 H0 Z" fill="#7CB342"/><line x1="85" y1="0" x2="85" y2="130" stroke="#fff" stroke-width="6"/></g>'+
-   '<g transform="translate(560 70)"><rect width="150" height="12" rx="4" fill="#B07A48"/>'+[0,1,2,3,4].map(function(i){var on=i<=(window.ROOM_STAGE!=null?ROOM_STAGE:PD.pet.stage);return '<text x="'+(14+i*30)+'" y="-6" font-size="24" opacity="'+(on?1:.2)+'">'+['🍼','🎒','🛹','🏅','🏆'][i]+'</text>';}).join('')+'<text x="75" y="34" text-anchor="middle" font-size="13" font-weight="900" fill="#9a7a50" font-family="sans-serif">长大纪念</text></g>'+wallH+
-   (hasRug?'':rmRug(''))+(hasBed?'':rmBed('',pname))+fl.map(function(x){ return x.g; }).join('')+'</svg>';
+  return '<svg class="bg" viewBox="0 0 800 380"><defs>'+rmPaper(w.paper)+'<filter id="nglow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'+
+   PetRoom4B.shell(!!bot,day,w.paper,window.ROOM_STAGE!=null?window.ROOM_STAGE:PD.pet.stage)+wallH+
+   (hasRug?'':PetRoom4B.decoration(rmRug(''),'','rug',bot))+
+   (hasBed?'':'<g class="p4b-default-bed">'+PetRoom4B.decoration(rmBed('',pname),'','bed',bot)+'</g>')+
+   fl.map(function(x){return x.g;}).join('')+'</svg>';
 }
 function hpStr(p){ return hpHearts(p); }
 function saleOn(it){ var s=PD&&PD.sale; return !!(s && s.pct>0 && (it.slot!=='food' || s.food)); }
 function salePrice(it){ return saleOn(it) ? Math.round(it.price*(100-PD.sale.pct)/100) : it.price; }
 function priceTxt(it){ return saleOn(it) ? '<s style="opacity:.6">'+it.price+'</s> '+salePrice(it) : String(it.price); }
 function petDraw(){
+  if(window.PetRoom4B)PetRoom4B.stop(false);
   var v=document.getElementById('petView');
   if(!v) return;
   if(!PD || !PD.ok){ v.innerHTML='<div class="empty">读不到宠物资料，请重试。</div><button class="btn wide" onclick="petLoad()">↻ 重试 / Retry</button>'; return; }
@@ -485,9 +488,11 @@ function petDraw(){
   if(PD.actionUnconfirmed) h+='<div class="g4-notice" role="status">操作结果未确认，请先刷新宠物资料。 / Refresh to verify the previous action. <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>';
   if(PD.sale){ var zhe=(10-PD.sale.pct/10).toFixed(PD.sale.pct%10?1:0).replace(/\.0$/,''), left=PD.sale.until?Math.floor((new Date(PD.sale.until+'T23:59:59+08:00')-new Date())/86400000):null;
     h+='<div class="salebn" onclick="PTAB=\'hat\';petDraw();setTimeout(function(){var e=document.querySelector(\'.shop\');if(e)e.scrollIntoView({behavior:\'smooth\'});},50)"><div class="sb-l">🎉</div><div class="sb-m"><b>全场 '+zhe+' 折！</b><span>所有装扮、家具便宜 '+PD.sale.pct+'%'+(PD.sale.food?'，连食物也打折':'')+(PD.sale.until?'　·　'+('有效期至 '+esc(PD.sale.until)):'')+'</span></div><div class="sb-r">去逛 ›</div></div>'; }
-  h+='<div class="room'+(p.hospital?' hosp':'')+(PEDIT?' editing':'')+((p.bond_lv||1)>=5?' neon':'')+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT)+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" onclick="petPoke()" id="petEl">'+IOTPET.svg(p,{size:300,mood:(PMOOD&&!p.hospital&&mood!=='weak')?PMOOD:undefined})+'</div></div>'+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
+  h+='<div class="p4b-room-heading"><div><small>COMPANION SPACE / 学习伙伴空间</small><b>'+(BOT?'TECH LAB · 科技实验室':'PET COTTAGE · 温馨小屋')+'</b></div><span class="pill">'+(BOT?'⚙ '+IOTPET.stageName(p,s):'🐾 '+IOTPET.stageName(p,s))+'</span></div>'+ '<div class="room'+(p.hospital?' hosp':' p4b-room '+(BOT?'p4b-tech':'p4b-cottage'))+(PEDIT?' editing':'')+((p.bond_lv||1)>=5?' neon':'')+'" data-night="'+(hr<7||hr>=18)+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT,BOT)+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" '+(p.hospital?'onclick="petPoke()"':'')+' id="petEl">'+IOTPET.svg(p,{size:300,mood:(PMOOD&&!p.hospital&&mood!=='weak')?PMOOD:undefined})+'</div></div>'+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
-  if(!p.hospital) h+='<div class="roombar"><button onclick="petEditRoom()">✏️ 布置房间</button><small>墙上的东西、家具、小窝、地毯都可以拖到你喜欢的位置</small></div>';
+  if(!p.hospital) h+='<div class="p4b-controls"><div class="p4b-tools"><button type="button" data-control="pause">Ⅱ Pause / 暂停</button>'+
+    (BOT?'<button type="button" data-control="left" aria-label="Turn left / 向左旋转">↶ 45°</button><button type="button" data-control="right" aria-label="Turn right / 向右旋转">↷ 45°</button><button type="button" data-control="mode">2D view / 2D 模式</button>':'')+
+    '<button type="button" data-control="light">☾ Night / 夜晚</button><button type="button" onclick="petEditRoom()">✏️ 布置 / Decorate</button></div><small data-status role="status">'+(mood==='weak'?'休息中 / Resting': '点击地面移动 · 点击伙伴互动 / Tap floor to move')+'</small></div>';
   if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 现在处于休息状态。<br>恢复方式（有空时再做即可）：<b>📝 每日 3 题答对 2 题</b>、<b>🕵️ 侦探 / 🔌 接线过关一题</b>（补做旧周也算）、或小游戏过一个 Boss 关。</div>';
   else if(mood==='weak') h+='<div class="weakban">😣 '+esc(p.name)+' 健康值较低。可以喂食或通过 Boss 关恢复。</div>';
   h+='<div class="pbar"><div><small>名字</small><div class="pname"><b>'+esc(p.name)+'</b>'+((p.bond_lv||1)>=8?'<span class="bondico" title="亲密度 Lv8+">💠</span>':'')+'<button onclick="petRename()" title="改名">✏️</button></div><small style="margin-top:4px">'+IOTPET.SP[p.species].nm+' · '+IOTPET.stageName(p,s)+'</small>'+
@@ -497,7 +502,7 @@ function petDraw(){
   if(typeof bondBar==='function') h+=bondBar(p);
   var tabs=BOT?[['food','🔋 能量'],['hat','📡 头部零件'],['neck','⚙️ 胸口'],['face','🥽 面罩'],['back','🚀 推进器'],['toy','🔧 工具']]
               :[['food','🍖 食物'],['hat','🎩 帽子'],['neck','🎀 脖子'],['face','👓 脸'],['back','🦸 背后'],['toy','⚽ 玩具']];
-  var rtabs=[['paper','🧱 墙纸'],['wall','🖼️ 墙上'],['furn','🪴 家具'],['bed','🛏️ 小窝'],['rug','🟫 地毯']];
+  var rtabs=BOT?[['paper','🧱 墙板'],['wall','🖥️ 墙上'],['furn','⚙️ 设备'],['bed','🔋 充电舱'],['rug','▧ 地板']]:[['paper','🧱 墙纸'],['wall','🖼️ 墙上'],['furn','🪴 家具'],['bed','🛏️ 小窝'],['rug','🟫 地毯']];
   function tabBtn(x){ return '<button class="'+(PTAB===x[0]?'on':'')+'" onclick="PTAB=\''+x[0]+'\';petDraw()">'+x[1]+'</button>'; }
   h+='<div class="tabs"><span class="tlab">🐾 装扮</span>'+tabs.map(tabBtn).join('')+'</div><div class="tabs roomtabs"><span class="tlab">🏠 布置房间</span>'+rtabs.map(tabBtn).join('')+'</div>';
   if(ROOMSLOT[PTAB] && p.hospital) h+='<div class="rules" style="margin:0 0 10px">🏥 '+esc(p.name)+' 在住院，房间先看不到。东西还是可以买、可以换，接它回家就看得到。</div>';
@@ -522,13 +527,19 @@ function petDraw(){
   h+='<div class="log"><b>📖 '+esc(p.name)+' 的日记</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(x.msg)+'</div>'; }).join('')+'</div>';
   h+='<div class="rules"><b>怎样照顾它？</b><br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！</div>';
   v.innerHTML=h;
+  if(!p.hospital)PetRoom4B.mount(v,p,ROOMFREE,petPoke);
 }
 function petPoke(){
   var p=PD && PD.pet; if(!p || location.hash!=="#/s/pet") return;
   var fx=(typeof socPoke==='function' && !p.hospital && IOTPET.moodOf(p)!=='weak') ? socPoke(p) : null;
-  PSAY=p.hospital?'Zzz……':IOTPET.moodOf(p)==='weak'?'好累……':(fx&&fx.say)||PSOUND[p.species]; PMOOD=fx&&fx.mood||null; clearTimeout(PSAYT); PSAYT=setTimeout(function(){ PSAY=null; PMOOD=null; petDraw(); }, 1600); petDraw();
-  var el=document.getElementById('petEl'); if(el && !p.hospital){ var sv=el.querySelector('svg'), anim=(fx&&fx.anim)||'jump'; sv.classList.remove('jump','spin'); void sv.getBoundingClientRect(); sv.classList.add(anim);
-    var room=document.querySelector('.room'); for(var i=0;i<3;i++){ var hh=document.createElement('div'); hh.className='hearts-fly'; hh.textContent='💛'; hh.style.setProperty('--dx',((i-1)*50)+'px'); hh.style.animationDelay=(i*0.12)+'s'; room.appendChild(hh); setTimeout(function(x){ return function(){ x.remove(); }; }(hh), 1500); } }
+  PSAY=p.hospital?'Zzz……':IOTPET.moodOf(p)==='weak'?'好累……':(fx&&fx.say)||PSOUND[p.species]; PMOOD=fx&&fx.mood||null;
+  var view=document.getElementById('petView'), el=document.getElementById('petEl'), room=view&&view.querySelector('.room'), epoch=SESSION_EPOCH;
+  if(!room||!el)return;
+  var say=room.querySelector('.say');if(!say){say=document.createElement('div');say.className='say';room.appendChild(say);}say.textContent=PSAY;
+  clearTimeout(PSAYT);PSAYT=setTimeout(function(){if(!sessionAlive(epoch)||location.hash!=="#/s/pet")return;PSAY=null;PMOOD=null;var current=document.getElementById('petView'),bubble=current&&current.querySelector('.room .say');if(bubble)bubble.remove();var actor=document.getElementById('petEl'),old=actor&&actor.querySelector('svg');if(old&&old.classList.contains('m-smug')&&PD&&PD.pet)old.outerHTML=IOTPET.svg(PD.pet,{size:300});},1600);
+  if(!p.hospital){if(PMOOD){var old=el.querySelector('svg');if(old)old.outerHTML=IOTPET.svg(p,{size:300,mood:PMOOD});}var sv=el.querySelector('svg'),anim=(fx&&fx.anim)||'jump';if(sv){sv.classList.remove('jump','spin');void sv.getBoundingClientRect();sv.classList.add(anim);}if(window.PetRoom4B)PetRoom4B.react(anim);
+    for(var i=0;i<3;i++){var hh=document.createElement('div');hh.className='hearts-fly';hh.textContent='💛';hh.style.setProperty('--dx',((i-1)*50)+'px');hh.style.animationDelay=(i*0.12)+'s';room.appendChild(hh);setTimeout(function(x){return function(){x.remove();};}(hh),1500);}
+  }
 }
 async function petAdopt(){var n=$("pname").value.trim();if(!n){toast("帮它取一个名字吧！");return;}return petAction("pet_adopt",{p_species:PPICK,p_name:n},null,function(){toast("欢迎 "+n+"！");});}
 async function petRename(){
