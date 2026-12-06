@@ -911,12 +911,14 @@ function bfxMob(fx, A, s0, ps, cs, hitPet, shake) {
 var DD = null, DANS = {}, DBUSY = false;
 function dT(zh, en) { return LANG === "en" ? en : zh; }
 function stuDaily() {
-  DANS = {}; DBUSY = false;
+  DD=null; DANS = {}; DBUSY = false;
   $("app").innerHTML = '<div class="card quizpg"><div id="dailyView"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   dailyLoad();
 }
 async function dailyLoad() {
-  var r = await sb.rpc("daily_get");
+  var epoch=SESSION_EPOCH, view=$("dailyView"), r;
+  try{r=await sb.rpc("daily_get");}catch(e){r={error:e};}
+  if(!sessionAlive(epoch)||$("dailyView")!==view)return;
   DD = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
   dailyDraw();
 }
@@ -941,27 +943,43 @@ function dailyDraw(keep) {
     h += '<div class="empty" style="margin-top:10px">' + dT("今天的做完了，明天再来！", "Done for today — see you tomorrow!") + '</div><button class="btn wide ghost" onclick="go(\'#/s/pet\')">🐾 ' + dT("去看宠物", "Go to my pet") + "</button>";
     v.innerHTML = h; return;
   }
+  var count=(DD.qs||[]).filter(function(_,i){return DANS[i]!=null && String(DANS[i]).trim();}).length;
+  h+='<div class="g4-wire-progress" id="g4DailyProgress" role="status">'+dT("已答 ","Answered ")+count+" / "+(DD.qs||[]).length+'<div class="g4-meter"><i style="width:'+((DD.qs||[]).length?count/DD.qs.length*100:0)+'%"></i></div></div>';
   (DD.qs || []).forEach(function (q, i) {
     var has = DANS[i] != null && String(DANS[i]).trim();
     h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.src === "复习" ? dT("复习", "Review") : dT("每日", "Daily")) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div><div class="qt">' + esc(q.q) + "</div>";
-    if (q.type === "mc") h += '<div class="ch">' + q.choices.map(function (c) { return '<button class="' + (DANS[i] === c ? "on" : "") + '" onclick="dailyPick(' + i + "," + esc(JSON.stringify(c)) + ')">' + esc(c) + "</button>"; }).join("") + "</div>";
-    else h += '<input value="' + esc(DANS[i] || "") + '" placeholder="' + dT("打你的答案", "Type your answer") + '" oninput="DANS[' + i + ']=this.value;var e=$(\'dq' + i + '\');if(e)e.classList.toggle(\'answered\',!!this.value.trim())">';
+    if (q.type === "mc") h += '<div class="ch">' + q.choices.map(function (c) { return '<button class="' + (DANS[i] === c ? "on" : "") + '"  '+(DBUSY?"disabled":"")+' onclick="dailyPick(' + i + "," + esc(JSON.stringify(c)) + ')">' + esc(c) + "</button>"; }).join("") + "</div>";
+    else h += '<input '+(DBUSY?"disabled":"")+' value="' + esc(DANS[i] || "") + '" placeholder="' + dT("打你的答案", "Type your answer") + '" oninput="DANS[' + i + ']=this.value;var e=$(\'dq' + i + '\');if(e)e.classList.toggle(\'answered\',!!this.value.trim());dailyProgress()">';
     h += "</div>";
   });
-  h += '<button class="btn wide" onclick="dailySubmit()" ' + (DBUSY ? "disabled" : "") + ">" + dT("交卷 ✔", "Submit ✔") + '</button><div id="dmsg"></div>';
+  if(DD.unconfirmed) h+='<div class="g4-notice">'+dT("结果未确认，请先刷新核对。","Result unconfirmed. Reload to verify.")+' <button class="btn ghost sm" onclick="dailyLoad()">↻ '+dT("刷新","Reload")+'</button></div>';
+  h += '<button class="btn wide" onclick="dailySubmit()" ' + (DBUSY || DD.unconfirmed ? "disabled" : "") + ">" + dT("交卷 ✔", "Submit ✔") + '</button><div id="dmsg"></div>';
   var y = window.scrollY; v.innerHTML = h; if (keep) window.scrollTo(0, y);
 }
-function dailyPick(i, c) { DANS[i] = c; dailyDraw(true); }
-async function dailySubmit() {
-  var blank = DD.qs.filter(function (_, i) { return !(DANS[i] != null && String(DANS[i]).trim()); }).length;
-  if (blank && !await ask({ title: dT("交卷？", "Submit?"), text: dT("还有 " + blank + " 题没答，确定要交吗？", blank + " unanswered. Submit anyway?"), yes: dT("交卷 ✔", "Submit ✔") })) return;
-  DBUSY = true; dailyDraw(true);
-  var r = await sb.rpc("daily_submit", { p_answers: DD.qs.map(function (_, i) { return DANS[i] == null ? "" : String(DANS[i]); }) });
-  DBUSY = false;
-  if (r.error) { dailyDraw(true); $("dmsg").innerHTML = '<div class="bad">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
-  DD = r.data; DANS = {}; window.scrollTo(0, 0); dailyDraw();
-  if (typeof partsCheck === "function") setTimeout(partsCheck, 2200);   // 全对有掉零件碎片 → 播扭蛋
-  if (DD.done && DD.score === DD.total) try { sentFx(dT("+" + DD.bones + " ⚡，宠物长大一点", "+" + DD.bones + " ⚡ and your pet grew"), dT("全对！", "All right!"), "🎉"); } catch (e) {}
+function dailyProgress(){
+  var el=$("g4DailyProgress");if(!el||!DD)return;
+  var total=DD.qs.length, n=DD.qs.filter(function(_,i){return DANS[i]!=null&&String(DANS[i]).trim();}).length;
+  el.innerHTML=dT("已答 ","Answered ")+n+" / "+total+'<div class="g4-meter"><i style="width:'+(total?n/total*100:0)+'%"></i></div>';
+}
+function dailyPick(i,c){if(DBUSY)return;DANS[i]=c;dailyDraw(true);}
+async function dailySubmit(){
+  if(DBUSY||!DD||!DD.ok||DD.done||DD.unconfirmed||!DD.qs)return;
+  var model=DD, epoch=SESSION_EPOCH, view=$("dailyView"), answers=DD.qs.map(function(_,i){return DANS[i]==null?"":String(DANS[i]);});
+  DBUSY=true;dailyDraw(true);
+  try{
+    var blank=answers.filter(function(a){return !a.trim();}).length;
+    if(blank&&!await ask({title:dT("交卷？","Submit?"),text:dT("还有 "+blank+" 题没答，确定要交吗？",blank+" unanswered. Submit anyway?"),yes:dT("交卷 ✔","Submit ✔")}))return;
+    if(!sessionAlive(epoch)||DD!==model||$("dailyView")!==view)return;
+    var r=await sb.rpc("daily_submit",{p_answers:answers});
+    if(!sessionAlive(epoch)||DD!==model||$("dailyView")!==view)return;
+    if(r.error||!r.data||!r.data.ok)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
+    DD=r.data;DANS={};window.scrollTo(0,0);
+    if(DD.done&&typeof partsCheck==="function")partsCheck();
+  }catch(e){
+    if(sessionAlive(epoch)&&DD===model&&$("dailyView")===view){toast(dT("交卷结果未确认。请先重新载入核对。","Submission unconfirmed. Reload to check."),true);model.unconfirmed=true;}
+  }finally{
+    if(sessionAlive(epoch)&&$("dailyView")===view){DBUSY=false;dailyDraw(true);}
+  }
 }
 async function refreshDailyBanner(onPet) {
   var el = $("dailyBanner");

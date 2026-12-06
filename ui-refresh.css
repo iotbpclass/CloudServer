@@ -259,3 +259,26 @@ body.proj {padding-bottom:0}
  .st-lib-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){.st-quick .btn,.st-task-body,.st-meter i,.st-week,.st-help-dot{animation:none;transition:none}.st-quick .btn:active,.st-week:active{transform:none}}
+
+/* Phase 4 · learning achievements and voluntary reward review */
+.g4-hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:center;margin:12px 0 16px;padding:20px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(145deg,var(--panel),var(--panel2));box-shadow:0 4px 18px rgba(0,0,0,.04);overflow-wrap:anywhere;animation:g4-enter .28s ease-out both}
+.g4-hero h2{font-size:clamp(23px,4vw,32px);letter-spacing:-.035em;margin:5px 0 8px}
+.g4-hero small,.g4-reward small{display:block;color:var(--ink3);font-size:12px;line-height:1.55}
+.g4-hero p{font-size:13px;line-height:1.55;margin:8px 0 0;color:var(--ink2)}
+.g4-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 12px}
+.g4-actions .btn{min-height:40px;white-space:normal;text-align:center;max-width:100%}
+.g4-meter{height:8px;border-radius:10px;background:var(--line2);overflow:hidden;margin:9px 0}
+.g4-meter i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width .25s ease}
+.g4-rewards{display:grid;gap:8px;margin:12px 0 18px}
+.g4-reward{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);overflow-wrap:anywhere;animation:g4-enter .24s ease-out both}
+.g4-reward-icon{display:grid;place-items:center;flex:none;width:50px;height:50px;border-radius:12px;background:var(--panel);font-size:30px}
+.g4-wire-progress,.g4-notice{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--ink2);font-size:13px}
+.g4-notice{border-color:var(--warn)}
+.pcard.ready,.pcard.made:after{animation:none!important}
+.pcard.made:after{display:none}
+.bdg[disabled]{cursor:default}
+.bdg[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:2px}
+.g4-actions button:focus-visible,.pcard:focus-visible,.bdg:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@keyframes g4-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(max-width:620px){.g4-hero{grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;border-radius:16px}.g4-actions{gap:6px}.g4-pet .g4-actions .btn{flex:1 1 42%}}
+@media(prefers-reduced-motion:reduce){.g4-hero,.g4-reward,.g4-meter i,.petwalk,.petwalk svg,.hearts-fly,.pcard,.bdg{animation:none!important;transition:none!important}.g4-hero,.g4-reward{transform:none}}

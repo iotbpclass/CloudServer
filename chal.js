@@ -47,17 +47,15 @@ async function stuChal() {
     + tipI(esc(cT("每天 3 题 + 每周一个代码侦探、一个接线挑战。每题第一次过关有奖励：一次就过 +20 ⚡ +1 经验，其他 +10 ⚡。", "Daily 3 + one code case and one wiring puzzle a week. First clear only: first try +20 ⚡ +1 XP, otherwise +10 ⚡.")))
     + '</div><div id="saleBanner"></div><div id="dailyBanner"></div><div id="chalMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div></div>';
   if (ME.role === "student") refreshDailyBanner(true);
-  sb.rpc("pet_sale_info").then(function (rs) {
-    var sl = rs && !rs.error && rs.data, el2 = $("saleBanner"); if (!sl || !el2) return;
-    var zhe = (10 - sl.pct / 10).toFixed(sl.pct % 10 ? 1 : 0).replace(/\.0$/, "");
-    el2.innerHTML = '<div class="salebn" onclick="go(\'#/s/pet\')"><div class="sb-l">🎉</div><div class="sb-m"><b>' + cT("全场 " + zhe + " 折！", sl.pct + "% off!") + "</b><span>" + cT("🐾 宠物商店：装扮、家具便宜 " + sl.pct + "%" + (sl.until ? "，到 " + sl.until.slice(5).replace("-", "/") : ""), "🐾 Pet shop: everything " + sl.pct + "% off" + (sl.until ? " until " + sl.until : "")) + '</span></div><div class="sb-r">' + cT("去逛 ›", "Shop ›") + "</div></div>";
-  });
-  var r = await sb.rpc("chal_list");
-  var el = $("chalMain"); if (!el) return;
+  var epoch=SESSION_EPOCH, el=$("chalMain"), r;
+  try{r=await sb.rpc("chal_list");}catch(e){r={error:e};}
+  if(!sessionAlive(epoch) || $("chalMain")!==el) return;
   if (r.error || !r.data || !r.data.ok) { el.innerHTML = '<div class="card"><div class="bad">' + esc(r.error ? friendlyDbError(r.error) : ((r.data && r.data.error) || cT("读不到", "Couldn't load"))) + "</div></div>" + chalGamesBtn(); return; }
   CHAL = r.data;
   var ws = CHAL.weeks || [], cur = "W" + CHAL.maxw, now = ws.filter(function (w) { return w.week === cur; })[0];
-  var h = "";
+  var tasks=ws.flatMap(function(w){return [w.det,w.wire].filter(Boolean);}), done=tasks.filter(function(x){return x.done;}).length;
+  var current=now?[now.det,now.wire].filter(Boolean):[], currentDone=current.filter(function(x){return x.done;}).length;
+  var h='<div class="g4-hero"><div><small>'+cT("本周学习挑战","This week’s challenges")+'</small><h2>'+currentDone+' / '+current.length+'</h2><div class="g4-meter"><i style="width:'+(current.length?currentDone/current.length*100:0)+'%"></i></div><small>'+cT("按自己的节奏完成","Learn at your own pace")+'</small></div><div><b>'+cT("历周完成","All weeks completed")+' · '+done+' / '+tasks.length+'</b><small>'+cT("每项挑战第一次通过才有奖励。","Rewards are granted on the first clear only.")+'</small></div></div>';
   if (now && now.det) h += chalCard("det", now.week, now.det, true);
   if (now && now.wire) h += chalCard("wire", now.week, now.wire, true);
   if (!now) h += '<div class="card"><div class="empty">' + cT("这一周没有侦探和接线题。下面可以补做之前的周。", "No new puzzles this week. Catch up on earlier weeks below.") + "</div></div>";
@@ -100,7 +98,9 @@ async function stuDet() {
   var w = chalWeekParam(); if (!w) { go("#/s/chal"); return; }
   DET = null; DETUI = {};
   $("app").innerHTML = '<div class="card detpg" id="detView"><div class="loading"><i></i><i></i><i></i></div></div>';
-  var r = await sb.rpc("det_get", { p_week: w });
+  var epoch=SESSION_EPOCH, view=$("detView"), r;
+  try {r=await sb.rpc("det_get",{p_week:w});}catch(e){r={error:e};}
+  if(!sessionAlive(epoch)||$("detView")!==view)return;
   DET = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data; detDraw();
 }
 function detDraw() {
@@ -116,12 +116,12 @@ function detDraw() {
     return '<div class="ln ' + cls + '" onclick="detLine(' + n + ')"><span class="n">' + n + "</span><pre>" + (detHL(l) || " ") + "</pre></div>";
   }).join("") + "</div>";
   if (st === 1) {
-    h += '<div class="row" style="margin-top:10px;gap:8px"><button class="btn ghost sm" onclick="detHint()" ' + (d.hint ? "disabled" : "") + ">🔎 " + cT("线索", "Clue") + "</button>" + (d.hint ? "" : '<span class="muted">' + cT("看线索奖励会减半", "Using the clue halves the reward") + "</span>") + '<span class="sp"></span>' + (d.misses ? '<span class="muted">' + cT("点错 " + d.misses + " 次", d.misses + " wrong") + "</span>" : "") + "</div>";
+    h += '<div class="row" style="margin-top:10px;gap:8px"><button class="btn ghost sm" onclick="detHint()" ' + (d.hint || DETUI.busy || DETUI.unconfirmed ? "disabled" : "") + ">🔎 " + cT("线索", "Clue") + "</button>" + (d.hint ? "" : '<span class="muted">' + cT("看线索奖励会减半", "Using the clue halves the reward") + "</span>") + '<span class="sp"></span>' + (d.misses ? '<span class="muted">' + cT("点错 " + d.misses + " 次", d.misses + " wrong") + "</span>" : "") + "</div>";
     if (DETUI.wrongLine) h += '<div class="msg bad">' + cT("这一行看起来没问题，再找找。", "This line looks fine. Keep looking.") + "</div>";
   } else if (d.opts) {
     h += '<div class="opts" style="margin-top:4px">' + d.opts.map(function (o, k) {
       var cls = d.done ? (o === d.answer ? "right" : (DETUI.pick === o ? "wrong" : "")) : (DETUI.pick === o ? "wrong" : "");
-      return '<button class="' + cls + '" onclick="detFix(' + k + ')" ' + (d.done || DETUI.busy ? "disabled" : "") + ">" + esc(o) + "</button>";
+      return '<button class="' + cls + '" onclick="detFix(' + k + ')" ' + (d.done || DETUI.busy || DETUI.unconfirmed ? "disabled" : "") + ">" + esc(o) + "</button>";
     }).join("") + "</div>";
     if (!d.done && DETUI.pick) h += '<div class="msg bad">' + cT("这样改还是不对，再想想。", "That fix doesn't work. Think again.") + "</div>";
   }
@@ -130,30 +130,31 @@ function detDraw() {
     h += '<div class="msg ok">💡 ' + esc(d.why) + "</div>";
     h += '<div class="win"><span class="stamp">' + cT("破案", "SOLVED") + "</span><b>" + (d.bones ? "+" + d.bones + " ⚡" + (d.xp ? "　+" + d.xp + " " + cT("经验", "XP") : "") : cT("（已经领过奖励）", "(reward already claimed)")) + '</b><div style="margin-top:10px"><button class="btn" onclick="go(\'#/s/chal\')">' + cT("回挑战页", "Back to challenges") + "</button></div></div>";
   }
+  if(DETUI.unconfirmed)h+='<div class="g4-notice">'+cT("结果未确认","Result unconfirmed")+' <button class="btn ghost sm" onclick="stuDet()">↻ '+cT("重新载入","Reload")+'</button></div>';
   v.innerHTML = h;
 }
-async function detLine(n) {
-  if (!DET || DET.step !== 1 || DETUI.busy) return;
-  DETUI.busy = true;
-  var r = await sb.rpc("det_line", { p_week: DET.week, p_line: n });
-  DETUI.busy = false;
-  if (r.error) { toast(friendlyDbError(r.error), true); return; }
-  DET = r.data; DETUI.wrongLine = r.data.right ? 0 : n; detDraw();
+async function detAction(fn,args,after){
+  if(!DET || !DET.ok || DET.done || DETUI.busy || DETUI.unconfirmed)return;
+  var ui=DETUI, epoch=SESSION_EPOCH, view=$("detView");
+  ui.busy=true; detDraw();
+  try{
+    var r=await sb.rpc(fn,Object.assign({p_week:DET.week},args));
+    if(!sessionAlive(epoch)||DETUI!==ui||$("detView")!==view)return;
+    if(r.error || !r.data || r.data.ok===false)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
+    DET=r.data; after(r.data);
+  }catch(e){if(sessionAlive(epoch)&&DETUI===ui&&$("detView")===view){ui.unconfirmed=true;toast(cT("结果未确认，请刷新题目核对。","Result unconfirmed. Reload the challenge to check."),true);}}
+  finally{if(sessionAlive(epoch)&&DETUI===ui&&$("detView")===view){ui.busy=false;detDraw();}}
 }
-async function detHint() {
-  var r = await sb.rpc("det_hint", { p_week: DET.week });
-  if (r.error) { toast(friendlyDbError(r.error), true); return; }
-  DET = r.data; detDraw();
-}
-async function detFix(k) {
-  if (!DET || DET.done || DETUI.busy) return;
-  var o = DET.opts[k]; DETUI.busy = true; detDraw();
-  var r = await sb.rpc("det_fix", { p_week: DET.week, p_answer: o });
-  if (typeof partsCheck === "function") setTimeout(partsCheck, 2200);   // 过关有掉零件碎片 → 播扭蛋
-  DETUI.busy = false;
-  if (r.error) { toast(friendlyDbError(r.error), true); detDraw(); return; }
-  DET = r.data; DETUI.pick = r.data.right ? null : o; detDraw();
-  if (r.data.paid) try { sentFx("+" + r.data.paid.bones + " ⚡" + (r.data.paid.xp ? cT("　+1 经验", "　+1 XP") : ""), cT("破案！", "Solved!"), "🕵️"); } catch (e) {}
+async function detLine(n){if(!DET||DET.step!==1)return;return detAction("det_line",{p_line:n},function(d){DETUI.wrongLine=d.right?0:n;});}
+async function detHint(){if(!DET||DET.step!==1||DET.hint)return;return detAction("det_hint",{},function(){});}
+async function detFix(k){
+  if(!DET||DET.step!==2||!DET.opts||DET.opts[k]===undefined)return;
+  var o=DET.opts[k];
+  return detAction("det_fix",{p_answer:o},function(d){
+    DETUI.pick=d.right?null:o;
+    if(d.done && typeof partsCheck==="function") partsCheck();
+    if(d.paid) toast(cT("破案成功！奖励已确认。","Solved! Reward confirmed."));
+  });
 }
 
 /* ---------------- 🔌 接线挑战 ---------------- */
@@ -209,7 +210,9 @@ async function stuWire() {
   WIRE = null; WG = { sel: null, w: [], res: null, busy: false, L: null };
   if (!$("wtip")) { var t = document.createElement("div"); t.id = "wtip"; t.className = "wtip"; document.body.appendChild(t); }
   $("app").innerHTML = '<div class="card wirepg" id="wireView"><div class="loading"><i></i><i></i><i></i></div></div>';
-  var r = await sb.rpc("wire_get", { p_week: w });
+  var epoch=SESSION_EPOCH, view=$("wireView"), r;
+  try {r=await sb.rpc("wire_get",{p_week:w});}catch(e){r={error:e};}
+  if(!sessionAlive(epoch)||$("wireView")!==view)return;
   WIRE = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
   if (WIRE && WIRE.ok && WIRE.last) wRestore(WIRE.last);
   wireDraw();
@@ -339,34 +342,41 @@ function wireDraw() {
   if (sp[1]) h += '<div class="msg hint" style="margin-top:8px;background:var(--panel2);border:1px solid var(--line)"><b>📋 ' + cT("任务单", "Task") + '</b><ul class="res" style="margin-top:4px">' + sp[1].replace(/。$/, "").split("；").map(function (t) { return "<li>" + esc(t.trim()) + "</li>"; }).join("") + "</ul></div>";
   h += '<div class="legend"><span><i style="background:#ef4444"></i>VCC</span><span><i style="background:#1f2937;outline:1px solid #64748b"></i>GND</span><span><i style="background:#facc15"></i>' + cT("讯号", "Signal") + '</span><span><i style="background:#22c55e"></i>SDA</span><span><i style="background:#3b82f6"></i>SCL</span></div>';
   h += '<div class="bwrap"><svg class="board" viewBox="0 0 ' + Math.round(L.W) + " " + Math.round(L.H) + '">' + wireSVG() + "</svg></div>" + '<div class="muted" style="font-size:12px;margin-top:4px">' + cT("手机可以左右滑动看整块板子", "On phones, swipe sideways to see the whole board") + "</div>";
-  if (!WIRE.done) h += '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn" onclick="wCheck()" ' + (WG.busy ? "disabled" : "") + ">✔ " + cT("检查接线", "Check") + '</button><button class="btn ghost" onclick="wUndo()">↶ ' + cT("拿掉最后一条", "Undo") + '</button><button class="btn ghost" onclick="wReset()">' + cT("重来", "Reset") + '</button><span class="sp"></span><span class="muted">' + (WG.sel === null ? cT("① 点零件的脚（下面）", "① Tap a part pin (below)") : cT("② 点板子或电源轨上要接的地方", "② Tap a board pin or rail hole")) + "</span></div>";
+  if (!WIRE.done) h += '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn" onclick="wCheck()" ' + (WG.busy || WG.unconfirmed ? "disabled" : "") + ">✔ " + cT("检查接线", "Check") + '</button><button class="btn ghost" onclick="wUndo()">↶ ' + cT("拿掉最后一条", "Undo") + '</button><button class="btn ghost" onclick="wReset()">' + cT("重来", "Reset") + '</button><span class="sp"></span><span class="muted">' + (WG.sel === null ? cT("① 点零件的脚（下面）", "① Tap a part pin (below)") : cT("② 点板子或电源轨上要接的地方", "② Tap a board pin or rail hole")) + "</span></div>";
+  h+='<div class="g4-wire-progress" role="status">'+cT("已连接 ","Connected ")+WG.w.length+" / "+L.src.length+'<div class="g4-meter"><i style="width:'+(L.src.length?Math.min(100,WG.w.length/L.src.length*100):0)+'%"></i></div></div>';
   if (WG.res) {
     var all = WG.res.every(function (x) { return x.ok; });
     h += '<div class="msg ' + (all ? "ok" : "bad") + '"><ul class="res">' + WG.res.map(function (x) { return '<li class="' + (x.ok ? "ok" : "bad") + '">' + (x.ok ? "✅ " : "❌ ") + esc(x.pin) + " → " + esc(wShow(x.to)) + "：" + esc(x.msg) + "</li>"; }).join("") + "</ul></div>";
   }
   if (WIRE.done) h += '<div class="win">🎉 ' + cT("接对了", "All correct") + "<b>" + (WIRE.bones ? "+" + WIRE.bones + " ⚡" + (WIRE.xp ? "　+" + WIRE.xp + " " + cT("经验", "XP") : "") : cT("（已经领过奖励）", "(reward already claimed)")) + '</b><div style="margin-top:10px"><button class="btn" onclick="go(\'#/s/chal\')">' + cT("回挑战页", "Back to challenges") + "</button></div></div>";
+  if(WG.unconfirmed)h+='<div class="g4-notice">'+cT("结果未确认","Result unconfirmed")+' <button class="btn ghost sm" onclick="stuWire()">↻ '+cT("重新载入","Reload")+'</button></div>';
   v.innerHTML = h;
   wBindTip();
 }
 function wShow(n) { return n === "RAIL+" ? cT("电源轨 +", "Rail +") : n === "RAIL-" ? cT("电源轨 −", "Rail −") : (/^\d+$/.test(n) ? "D" + n : n); }
-function wPickP(k) { if (WIRE.done) return; WG.sel = (WG.sel === k ? null : k); wireDraw(); }
+function wPickP(k) { if (!WIRE || WIRE.done || WG.busy) return; WG.sel = (WG.sel === k ? null : k); wireDraw(); }
 function wPickB(id) {
-  if (WIRE.done || WG.sel === null) return;
+  if (!WIRE || WIRE.done || WG.busy || WG.sel === null) return;
   WG.w = WG.w.filter(function (w) { return w.k !== WG.sel && w.to !== id; }); WG.w.push({ k: WG.sel, to: id }); WG.sel = null; WG.res = null; wireDraw();
 }
-function wUndo() { if (WIRE.done) return; WG.w.pop(); WG.res = null; wireDraw(); }
-function wReset() { if (WIRE.done) return; WG.w = []; WG.sel = null; WG.res = null; wireDraw(); }
+function wUndo() { if (!WIRE || WIRE.done || WG.busy) return; WG.w.pop(); WG.res = null; wireDraw(); }
+function wReset() { if (!WIRE || WIRE.done || WG.busy) return; WG.w = []; WG.sel = null; WG.res = null; wireDraw(); }
 async function wCheck() {
-  var L = wLayout(), need = L.src.length;
-  if (WG.w.length < need) { toast(cT("还有 " + (need - WG.w.length) + " 支脚没接", (need - WG.w.length) + " pins not connected"), true); return; }
-  var m = {}; WG.w.forEach(function (w) { m[L.src[w.k].key] = wTarget(w.to).norm; });
-  WG.busy = true; wireDraw();
-  var r = await sb.rpc("wire_check", { p_week: WIRE.week, p_wires: m });
-  if (typeof partsCheck === "function") setTimeout(partsCheck, 2200);   // 过关有掉零件碎片 → 播扭蛋
-  WG.busy = false;
-  if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); wireDraw(); return; }
-  var keepL = WG.L; WIRE = Object.assign(WIRE, r.data); WG.L = keepL; WG.res = r.data.result || null; wireDraw();
-  if (r.data.paid) try { sentFx("+" + r.data.paid.bones + " ⚡" + (r.data.paid.xp ? cT("　+1 经验", "　+1 XP") : ""), cT("接对了！", "All correct!"), "🔌"); } catch (e) {}
+  if(!WIRE || !WIRE.ok || WIRE.done || WG.busy || WG.unconfirmed)return;
+  var L=wLayout(),need=L.src.length;
+  if(WG.w.length<need){toast(cT("还有 "+(need-WG.w.length)+" 支脚没接",(need-WG.w.length)+" pins not connected"),true);return;}
+  var m={}, model=WG, epoch=SESSION_EPOCH, view=$("wireView");
+  WG.w.forEach(function(w){m[L.src[w.k].key]=wTarget(w.to).norm;});
+  model.busy=true;wireDraw();
+  try{
+    var r=await sb.rpc("wire_check",{p_week:WIRE.week,p_wires:m});
+    if(!sessionAlive(epoch)||WG!==model||$("wireView")!==view)return;
+    if(r.error||!r.data||!r.data.ok)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
+    WIRE=Object.assign(WIRE,r.data);model.res=r.data.result||null;
+    if(WIRE.done && typeof partsCheck==="function")partsCheck();
+    if(r.data.paid)toast(cT("接线成功！奖励已确认。","Wiring passed! Reward confirmed."));
+  }catch(e){if(sessionAlive(epoch)&&WG===model&&$("wireView")===view){model.unconfirmed=true;toast(cT("结果未确认，请刷新题目核对。","Result unconfirmed. Reload the challenge to check."),true);}}
+  finally{if(sessionAlive(epoch)&&WG===model&&$("wireView")===view){model.busy=false;wireDraw();}}
 }
 function wBindTip() {
   var tip = $("wtip"); if (!tip) return;

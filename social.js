@@ -136,13 +136,13 @@ function socSetDot(n) { var d = document.getElementById("socDot"); if (!d) retur
 
 function bondBar(p) {
   var lv = p.bond_lv || 1, b = p.bond || 0, today = (PD && PD.bond_today) || 0;
-  var tip = sT("<b>❤️ 亲密度</b>：你跟自己宠物的感情，一天最多 +6：<br>· 当天第一次打开宠物页 +1<br>· 喂它（每天前 2 次）+1<br>· 每日 3 题做完 +1<br>· 交 Code、侦探 / 接线过关 +1（每天最多 +2）<br>3 天没来，之后每天 −1，但不会掉级。每升一级解锁新东西。",
+  var tip = sT("<b>❤️ 亲密度</b>：你跟自己宠物的感情，一天最多 +6：<br>· 当天第一次打开宠物页 +1<br>· 喂它（每天前 2 次）+1<br>· 每日 3 题做完 +1<br>· 交 Code、侦探 / 接线过关 +1（每天最多 +2）<br>3 天没来，之后每天 −1，但不会掉级。每升一级解锁新东西；可以按自己的节奏学习。",
     "<b>❤️ Bond</b>: up to +6 a day — open the pet page, feed it (2×), finish Daily 3, submit code or pass a challenge (2×). After 3 days away it drops 1 a day, but never below your current level.");
   var h = '<div class="bondbar"><div class="bb-top"><b>❤️ ' + sT("亲密度", "Bond") + " Lv" + lv + "「" + esc(bondName(lv)) + "」</b>" + tipI(tip) + '<span class="bb-today">' + sT("今天", "Today") + " +" + today + "/6</span></div>";
   if (lv >= 10) h += '<div class="xpbar"><i style="width:100%"></i></div><small>' + sT("满级了！你们是灵魂伙伴 ✨", "Max level! You're soulmates ✨") + "</small>";
   else {
     var cur = BOND_NEED[lv - 1], nxt = BOND_NEED[lv], u = BOND_UNLOCK[lv];
-    h += '<div class="xpbar"><i style="width:' + Math.round((b - cur) / (nxt - cur) * 100) + '%"></i></div><small>' + sT("再 ", "") + (nxt - b) + sT(" 点升到 Lv", " more to Lv") + (lv + 1) + "「" + esc(bondName(lv + 1)) + "」 · " + sT("解锁：", "Unlocks: ") + esc(sT(u[0], u[1])) + "</small>";
+    h += '<div class="xpbar"><i style="width:' + Math.max(0, Math.min(100, Math.round((b - cur) / (nxt - cur) * 100))) + '%"></i></div><small>' + sT("再 ", "") + Math.max(0,nxt - b) + sT(" 点升到 Lv", " more to Lv") + (lv + 1) + "「" + esc(bondName(lv + 1)) + "」 · " + sT("解锁：", "Unlocks: ") + esc(sT(u[0], u[1])) + "</small>";
   }
   if (lv >= 10) h += '<span class="bondtitle">✨ ' + esc(sT("灵魂伙伴", "Soulmates")) + "</span>";
   return h + "</div>";
@@ -168,8 +168,8 @@ function socAfterPetLoad() {
     clearTimeout(PSAYT); PSAYT = setTimeout(function () { PSAY = null; petDraw(); }, 2200);
   }
   if (PD.new_badges && PD.new_badges.length) socCelebrate(PD.new_badges);
-  else if (typeof partsCheck === "function") setTimeout(partsCheck, 900);   // 有新碎片 → 扭蛋
-  socDanceTimer();
+  if (typeof partsCheck === "function") partsCheck();
+  // Pet interaction animations remain user-triggered.
 }
 var SOC_DANCE = null;
 function socDanceTimer() {
@@ -197,9 +197,12 @@ function socCelebrate(list) {
 var SB = null;
 async function stuBadges() {
   $("app").innerHTML = socialSeg("badges") + '<div class="card" id="bdgView"><div class="loading"><i></i><i></i><i></i></div></div>';
-  if (typeof loadPetItems === "function") await loadPetItems();
-  var r = await sb.rpc("my_badges");
-  if (r.error || !r.data || !r.data.ok) { $("bdgView").innerHTML = '<div class="err">' + esc(r.error ? friendlyDbError(r.error) : (r.data && r.data.error) || "读不到") + "</div>"; return; }
+  var epoch=SESSION_EPOCH, view=$("bdgView"), r;
+  try {if (typeof loadPetItems === "function") await loadPetItems();}catch(e){}
+  if(!sessionAlive(epoch) || $("bdgView")!==view) return;
+  try {r=await sb.rpc("my_badges");} catch(e){r={error:e};}
+  if(!sessionAlive(epoch) || $("bdgView")!==view) return;
+  if (r.error || !r.data || !r.data.ok) { $("bdgView").innerHTML = '<div class="err">' + esc(r.error ? friendlyDbError(r.error) : (r.data && r.data.error) || "读不到") + '</div><button class="btn wide" onclick="stuBadges()">↻ Retry / 重试</button>'; return; }
   SB = r.data; SB.pick = (SB.show || []).slice();
   bdgDraw();
   if (SB.new && SB.new.length) socCelebrate(SB.new);
@@ -208,14 +211,15 @@ function bdgDraw() {
   var el = $("bdgView"); if (!el || !SB) return;
   var defs = SB.defs, have = SB.have || {}, n = Object.keys(have).length, changed = JSON.stringify(SB.pick) !== JSON.stringify(SB.show || []);
   var h = '<div class="row" style="justify-content:space-between"><h1 style="margin:0">🏅 ' + sT("我的徽章", "My badges") + " " + tipI(sT("拿到的徽章会亮起来；金徽章有 🎁 专属装扮。<br>点一下拿到的徽章可以选 <b>⭐ 展示</b>（最多 3 个），好友来参观时会先看到。好友进你房间也看得到你全部的徽章。", "Earned badges light up; gold ones come with a 🎁 exclusive item. Tap earned badges to pick up to 3 to ⭐ show off — friends see them first when they visit.")) + '</h1><span class="pill acc">' + n + " / " + defs.length + "</span></div>";
-  h += '<div class="bdg-show">' + (SB.pick.length ? SB.pick.map(function (id) { var d = defs.filter(function (x) { return x.id === id; })[0]; return d ? '<span class="bdg-chip">⭐ ' + d.ic + " " + esc(sT(d.nm, d.en)) + "</span>" : ""; }).join("") : '<span class="muted">' + sT("⭐ 还没选展示的徽章", "⭐ No badges picked to show yet") + "</span>")
-    + (changed ? '<button class="btn sm" onclick="bdgSave()">💾 ' + sT("存展示", "Save") + "</button>" : "") + "</div>";
+  h += '<div class="g4-hero"><div><small>'+sT("成就档案","Achievement collection")+'</small><h2>'+n+' / '+defs.length+'</h2><div class="g4-meter"><i style="width:'+(defs.length?Math.min(100,n/defs.length*100):0)+'%"></i></div></div><div><b>'+sT("展示徽章","Featured badges")+' · '+SB.pick.length+'/3</b><small>'+sT("点击已获得的徽章选择或取消展示，记得保存。","Tap earned badges to feature or remove them, then save.")+'</small></div></div>';
+  h += '<div class="bdg-show">'  + (SB.pick.length ? SB.pick.map(function (id) { var d = defs.filter(function (x) { return x.id === id; })[0]; return d ? '<span class="bdg-chip">⭐ ' + d.ic + " " + esc(sT(d.nm, d.en)) + "</span>" : ""; }).join("") : '<span class="muted">' + sT("⭐ 还没选展示的徽章", "⭐ No badges picked to show yet") + "</span>")
+    + (changed ? '<button class="btn sm" onclick="bdgSave()" ' + (SB.saving?"disabled":"") + '>💾 ' + sT("存展示", "Save") + "</button>" : "") + "</div>";
   BADGE_GROUPS.forEach(function (g) {
     var list = defs.filter(function (d) { return d.g === g[0]; }); if (!list.length) return;
     var got = list.filter(function (d) { return have[d.id]; }).length;
     h += '<h3 style="margin:16px 2px 0">' + esc(sT(g[1], g[2])) + ' <span class="muted">' + got + "/" + list.length + '</span></h3><div class="bdg-grid">' + list.map(function (d) {
       var on = !!have[d.id], it = d.item && typeof itemOf === "function" ? itemOf(d.item) : null, pk = SB.pick.indexOf(d.id) >= 0;
-      return '<button type="button" class="bdg t' + d.t + (on ? " on" : " off") + '"' + (on ? ' onclick="bdgPick(' + jsq(d.id) + ')"' : "") + '><span class="tier">' + esc(sT(TIER_NM[d.t][0], TIER_NM[d.t][1])) + "</span>" + (pk ? '<span class="pick">⭐</span>' : "")
+      return '<button type="button" class="bdg t' + d.t + (on ? " on" : " off") + '" aria-pressed="'+pk+'"' + (on?"":" disabled") + (on ? ' onclick="bdgPick(' + jsq(d.id) + ')"' : "") + '><span class="tier">' + esc(sT(TIER_NM[d.t][0], TIER_NM[d.t][1])) + "</span>" + (pk ? '<span class="pick">⭐</span>' : "")
         + '<span class="ic">' + (on ? d.ic : "🔒") + "</span><b>" + esc(sT(d.nm, d.en)) + "</b><small>" + esc(sT(d.d, d.den)) + "</small>"
         + (on ? '<small style="color:var(--ok)">✓ ' + esc(String(have[d.id]).slice(0, 10)) + "</small>" : "")
         + (it ? '<span class="gift">🎁 ' + esc(it.ic + " " + it.nm) + "</span>" : "") + "</button>";
@@ -224,15 +228,24 @@ function bdgDraw() {
   el.innerHTML = h;
 }
 function bdgPick(id) {
+  if(!SB || SB.saving || !(SB.have||{})[id]) return;
   var i = SB.pick.indexOf(id);
   if (i >= 0) SB.pick.splice(i, 1);
   else { if (SB.pick.length >= 3) { toast(sT("最多展示 3 个，先点掉一个", "Max 3 — remove one first"), true); return; } SB.pick.push(id); }
   bdgDraw();
 }
 async function bdgSave() {
-  var r = await sb.rpc("badge_pick", { p_ids: SB.pick });
-  if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); return; }
-  SB.show = r.data.show; SB.pick = SB.show.slice(); toast("⭐ " + sT("存好了！好友来参观会先看到", "Saved! Friends will see these first")); bdgDraw();
+  if(!SB || SB.saving) return;
+  var model=SB, epoch=SESSION_EPOCH, ids=model.pick.slice();
+  model.saving=true; bdgDraw();
+  try {
+    var r=await sb.rpc("badge_pick",{p_ids:ids});
+    if(!sessionAlive(epoch) || SB!==model) return;
+    if(r.error || !r.data || !r.data.ok) throw Error(r.error?friendlyDbError(r.error):r.data && r.data.error || "Failed");
+    model.show=r.data.show; model.pick=model.show.slice();
+    toast(sT("展示已保存","Featured badges saved"));
+  } catch(e) {if(sessionAlive(epoch) && SB===model) toast(sT("保存未确认，可重新载入徽章核对。","Save unconfirmed. Reload badges to check."),true);}
+  finally {if(sessionAlive(epoch) && SB===model){model.saving=false;bdgDraw();}}
 }
 
 /* =====================================================================
