@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=59">
+<link rel="stylesheet" href="ui-refresh.css?v=60">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1151,6 +1151,18 @@ body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);
  .p52-tabs button{flex:1 1 40%;white-space:normal}
 }
 @media(prefers-reduced-motion:reduce){.p52-class-grid *,.p52-roster .lrow{scroll-behavior:auto}}
+/* V5.2.1: explain every classroom notification */
+.p521-pending{border:1px solid var(--line2);border-left:3px solid var(--warn);background:var(--panel);border-radius:14px;padding:14px;margin:0 0 16px}
+.p521-dot{display:inline-block;vertical-align:middle;width:9px;height:9px;border-radius:50%;background:#ef4444;margin-right:5px}
+.p521-pending>.muted{font-size:12px;margin:0 0 8px}
+.p521-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.p521-item .sp{min-width:0;overflow-wrap:anywhere}
+.p521-item b{font-size:14px}
+.p521-item small{display:block;color:var(--ink3);font-size:12px;margin-top:3px}
+.p521-item .btn{flex-shrink:0;white-space:normal;min-height:36px}
+.p521-clear{color:var(--ink3);font-size:12px;display:flex;gap:6px;align-items:center;margin:0 0 12px}
+#teacherHelpQueue [data-help-class]{scroll-margin-top:90px}
+@media(max-width:420px){.p521-item{align-items:flex-start}.p521-item .btn{max-width:110px}}
 </style>
 </head>
 <body>
@@ -1563,18 +1575,57 @@ function navActive() {
   if (p === "inv") return "takehome";
   return p;
 }
+// One shared source for the classroom red dot, sub-navigation and actionable list.
+function teacherClassPending() {
+  if (!T) return [];
+  var out = [], cs = T.classes || [], pendingHelp = new Map(), live = new Map();
+  cs.forEach(function (c) {
+    if (inClassToday(c)) live.set(c.id, { kind:"code", cid:c.id, name:c.name, week:c.week, date:c.date, count:0 });
+  });
+  (T.subs || []).forEach(function (s) {
+    var x = live.get(s.class_id);
+    if (x && !s.checked && s.week === x.week && s.date === x.date) x.count++;
+  });
+  live.forEach(function (x) { if (x.count) out.push(x); });
+  waitingHelp().forEach(function (h) {
+    var key = h.class_id || "";
+    pendingHelp.set(key, (pendingHelp.get(key) || 0) + 1);
+  });
+  pendingHelp.forEach(function (n, id) {
+    var c = cs.find(function (x) { return x.id === id; });
+    out.push({ kind:"help", cid:id, name:c ? c.name : "未找到班级", count:n });
+  });
+  cs.forEach(function (c) {
+    if (needWeek(c)) out.push({ kind:"week", cid:c.id, name:c.name, week:c.week, date:(c.sessions || {})[c.week] });
+    if (typeof promoteDue === "function" && promoteDue(c)) out.push({ kind:"promote", cid:c.id, name:c.name, week:c.week, count:studentsOf(c).length });
+  });
+  return out;
+}
 function navDots() {
   if (!T) return {};
-  var live = {}; T.classes.forEach(function (c) { if (inClassToday(c)) live[c.id + "|" + c.week + "|" + c.date] = 1; });
-  var todo = (T.subs || []).some(function (s) { return !s.checked && live[s.class_id + "|" + s.week + "|" + s.date]; });
-  return { classes: todo || T.classes.some(needWeek) || waitingHelp().length > 0 || (typeof promoteDue === "function" && T.classes.some(promoteDue)), code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()), tracker: typeof repDueAny === "function" && repDueAny() };
+  var p = teacherClassPending();
+  return { classes: p.length > 0, code: p.some(function (x) { return x.kind === "code"; }), quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()), tracker: typeof repDueAny === "function" && repDueAny() };
+}
+function teacherPendingHTML(codeOnly) {
+  var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code"; });
+  if (!p.length) return codeOnly ? "" : '<div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无红点待办") + '</div>';
+  return '<section class="p521-pending" aria-label="课堂红点待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "课堂红点待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前红点的原因，点击对应项目即可处理。") + '</p>'
+    + p.map(function (x) {
+      var title, desc, action, label, id=jsq(x.cid);
+      if (x.kind === "code") { title="待检查 Code"; desc=x.week+" · "+x.date+" · "+x.count+" 条记录"; action="teacherCodeFor("+id+",true,true)"; label="去检查"; }
+      else if (x.kind === "help") { title="学生举手"; desc=x.count+" 位等待协助"; action="teacherHelpFocus("+id+")"; label="看举手"; }
+      else if (x.kind === "week") { title="下次课需换周"; desc="上次 "+x.week+" · "+x.date+"。下次上课时确认周次即可，不必提前开课。"; action="openClass("+id+")"; label="查看周次"; }
+      else { title="学生升级提醒"; desc=x.week+" · "+x.count+" 位学生待处理"; action="promoteSheet("+id+")"; label="查看升级"; }
+      return '<div class="p521-item"><div class="sp"><b>'+esc(title)+' · '+esc(x.name)+'</b><small>'+esc(desc)+'</small></div><button class="btn ghost sm" onclick="'+action+'">'+label+'</button></div>';
+    }).join("") + '</section>';
 }
 // 教师二级导航：课堂、互动、设定、运营。保留原页面路由。
 function moreSeg(active) {
   var groups = [[["classes", "🏫 控制中心"], ["code", "📥 Code 检查"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["inv", "🧰 零件库存"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
-  var dot = { code: !!(T && (T.subs || []).some(function (s) { var c = findClass(s.class_id); return c && inClassToday(c) && s.week === c.week && s.date === c.date && !s.checked; })), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0), takehome: typeof repDueAny === "function" && repDueAny() };
+  var pending = teacherClassPending();
+  var dot = { classes: pending.some(function (x) { return x.kind !== "code"; }), code: pending.some(function (x) { return x.kind === "code"; }), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0), takehome: typeof repDueAny === "function" && repDueAny() };
   return '<div class="seg p51-seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + ({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]] ? uiIcon({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]]) + " " + y[1].slice(y[1].indexOf(" ")+1) : y[1]) + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
@@ -1901,6 +1952,7 @@ function pageClasses() {
     + '<button class="btn ghost sm" onclick="openProjector()" title="大字给学生看：班名、QR、交了几个人（不会露出 PIN）"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button>'
     + '<button class="btn ghost sm" onclick="refreshTeacher()" title="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button>'
     + '<button class="btn sm" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></div></div>' + ip.box;
+  h += teacherPendingHTML(false);
   h += teacherCenterHTML(active);
   h += '<div class="p52-class-grid"><aside class="p52-assist"><div class="p52-sectionhead"><h2>待办与协助</h2></div>' + nextStepHTML();
   var help = helpCardHTML();
@@ -1951,8 +2003,13 @@ function teacherReportFor() {
   UI.trackerTab = "report"; go("#/t/tracker");
 }
 function teacherTrackerFor(id) { UI.trackerTab = "progress"; UI.picks = {}; UI.pickMode = false; trackerFor(id); }
-function teacherHelpFocus() {
-  var e = $("teacherHelpQueue"); if (e) e.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+function teacherHelpFocus(cid) {
+  var e = $("teacherHelpQueue"); if (!e) return;
+  if (cid != null) {
+    var row = Array.from(e.querySelectorAll("[data-help-class]")).find(function (el) { return el.dataset.helpClass === cid; });
+    if (row) e = row;
+  }
+  e.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 function teacherSessionMetrics(c) {
   var subs = c.date ? sessionSubs(c) : [], inClass = subs.filter(function (s) { return !s.home; });
@@ -2937,7 +2994,7 @@ function helpCardHTML() {
   var h = '<div id="teacherHelpQueue" class="card glow" style="border-color:var(--warn);box-shadow:0 0 26px rgba(251,191,36,.25)"><h2>🙋 举手排队 <span class="pill warn">' + list.length + " 位在等</span></h2>";
   list.forEach(function (x, i) {
     var c = findClass(x.class_id), mins = Math.floor((Date.now() - new Date(x.created_at).getTime()) / 60000);
-    h += '<div class="file"><span class="fi mono" style="color:var(--warn);font-weight:900">' + (i + 1) + '</span><div class="sp"><div class="fn">' + esc(x.name) + ' <span class="muted">· ' + esc(c ? c.name : "") + " " + esc(x.week) + (x.task ? " · " + esc(subTaskName(x)) : "") + "</span></div>"
+    h += '<div class="file" data-help-class="' + esc(x.class_id || "") + '"><span class="fi mono" style="color:var(--warn);font-weight:900">' + (i + 1) + '</span><div class="sp"><div class="fn">' + esc(x.name) + ' <span class="muted">· ' + esc(c ? c.name : "") + " " + esc(x.week) + (x.task ? " · " + esc(subTaskName(x)) : "") + "</span></div>"
       + '<div class="muted">' + (x.problem ? "卡在：" + esc(x.problem) + " · " : "") + (mins < 1 ? "刚刚" : "等了 " + mins + " 分钟") + "</div></div>"
       + '<button class="btn ghost sm" onclick="viewStudentCode(' + jsq(x.student_id) + "," + jsq(x.week) + ')"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> Code</button><button class="btn sm" onclick="helpDone(' + jsq(x.id) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 好了</button></div>';
   });
@@ -3263,6 +3320,7 @@ function pageCode() {
     + "按任务方块 = 检查过，这个任务算完成（同组一起交的会一起算）。<br><b>🏠 在家交</b>的不算出席，一样要你检查。<br>"
     + "<b>💾</b> = 写进你电脑的资料夹（第一次会问你选哪个资料夹，要用电脑的 Chrome / Edge）；打勾几位再按 <b>⬇ zip</b> = 下载成 zip，里面也是一样的 ByName / ByClass 资料夹。");
   var h = moreSeg("code") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">CODE REVIEW / 作品检查</div><h1>Code 检查</h1><p>按班级与课堂筛选、连续检查学生作品</p></div><div class="p52-head-actions">' + ip.btn + '<button class="btn ghost sm" onclick="liveRefresh()" aria-label="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button></div></div>' + ip.box;
+  h += teacherPendingHTML(true);
   h += helpCardHTML();
   h += '<div class="card p52-filter"><div class="p52-sectionhead"><h2>筛选提交记录</h2><span class="muted">' + groups.length + ' 个课堂记录</span></div><div class="p52-filtergrid"><div><label for="codeSearch">学生</label><input id="codeSearch" aria-label="找学生" placeholder="🔍 找学生" value="' + esc(F.q) + '" oncompositionstart="this.dataset.composing=1;clearTimeout(window._cq)" oncompositionend="delete this.dataset.composing;scheduleCodeSearch(this)" oninput="scheduleCodeSearch(this)"></div>'
     + '<div><label for="p52Codecls">班级</label><select id="p52Codecls" onchange="codeSetFilter(\'cls\',this.value)"><option value="">全部班</option>' + T.classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cls === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select></div>"
