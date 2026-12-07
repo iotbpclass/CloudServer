@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=61">
+<link rel="stylesheet" href="ui-refresh.css?v=62">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1166,12 +1166,22 @@ body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);
 
 /* Phase 5.3: student learning workspace and explicit teacher task order */
 .p53-teacher-tasks{margin:22px 0 26px;min-width:0}
-.p53-teacher-taskgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+/* V5.3.1: matching task/assistance panels, not two differently sized columns. */
+.p53-teacher-taskgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:stretch}
 .p53-teacher-taskgrid>*{min-width:0;grid-area:auto}
-.p53-teacher-taskgrid .p521-pending{margin:0}
-.p53-teacher-taskgrid .p521-clear{margin:0}
+.p53-teacher-taskgrid>.p53-task-panel{border:1px solid var(--line2);border-radius:16px;padding:16px;background:var(--panel);display:flex;flex-direction:column;align-items:stretch;min-width:0}
+.p53-teacher-taskgrid .p521-pending{margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.p53-teacher-taskgrid .p521-clear{margin:0;align-items:center;padding:12px 0;line-height:1.5;font-size:13px}
+.p53-teacher-taskgrid .p52-sectionhead{min-height:36px;margin:0 0 12px;align-items:center}
+.p53-teacher-taskgrid .p52-sectionhead h2{min-width:0;overflow-wrap:anywhere}
+.p53-teacher-taskgrid .p521-item .sp{flex:1;min-width:0}
+.p53-teacher-taskgrid .p52-assist .nextbar{margin:0 0 10px;border-radius:12px;padding:12px;background:var(--panel2)}
+.p53-teacher-taskgrid .p52-assist .nextbar>.sp{min-width:0;overflow-wrap:anywhere}
+.p53-teacher-taskgrid .p52-assist .nextbar>.btn:first-of-type{margin-left:auto}
+.p53-teacher-taskgrid .p52-assist .p52-help-empty,.p53-teacher-taskgrid .p52-assist #teacherHelpQueue{border-radius:12px;background:var(--panel2);padding:12px}
+.p53-teacher-taskgrid .p52-assist .p52-help-empty>div{min-width:0;overflow-wrap:anywhere}
 .p52-class-list{margin-top:20px}
-@media(min-width:1200px){.p53-teacher-taskgrid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+@media(min-width:1200px){.p53-teacher-taskgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 body[data-p51-role=s] .p53-who{border:1px solid var(--line);box-shadow:none;border-radius:16px;gap:12px;min-width:0}
 .p53-avatar,.p53-next-icon{display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);border-radius:14px;flex:none;width:42px;height:42px;font-size:22px}
 .p53-who-main{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -1657,7 +1667,7 @@ function navDots() {
 }
 function teacherPendingHTML(codeOnly) {
   var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code"; });
-  if (!p.length) return codeOnly ? "" : '<div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无红点待办") + '</div>';
+  if (!p.length) return codeOnly ? "" : '<div class="p52-sectionhead"><h2>课堂红点待办 · 全部班级</h2>' + (T.teacherDataStale ? "" : '<span class="pill">0 项</span>') + '</div><div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无红点待办") + '</div>';
   return '<section class="p521-pending" aria-label="课堂红点待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "课堂红点待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前红点的原因，点击对应项目即可处理。") + '</p>'
     + p.map(function (x) {
       var title, desc, action, label, id=jsq(x.cid);
@@ -2002,7 +2012,7 @@ function pageClasses() {
     + '<button class="btn ghost sm" onclick="refreshTeacher()" title="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button>'
     + '<button class="btn sm" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></div></div>' + ip.box;
   h += teacherCenterHTML(active);
-  h += '<section class="p53-teacher-tasks" aria-label="待办事项"><div class="p52-sectionhead"><h2>待办事项</h2></div><div class="p53-teacher-taskgrid"><div>' + teacherPendingHTML(false) + '</div><aside class="p52-assist"><div class="p52-sectionhead"><h2>下一步与协助</h2></div>' + nextStepHTML();
+  h += '<section class="p53-teacher-tasks" aria-label="待办事项"><div class="p52-sectionhead"><h2>待办事项</h2></div><div class="p53-teacher-taskgrid"><div class="p53-task-panel p53-pending-panel">' + teacherPendingHTML(false) + '</div><aside class="p52-assist p53-task-panel"><div class="p52-sectionhead"><h2>下一步与协助</h2></div>' + nextStepHTML();
   var help = helpCardHTML();
   h += help || '<section class="p52-help-empty' + (T.teacherDataStale ? ' p52-help-stale' : '') + '"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? 'refresh' : 'check') + ' aria-hidden=true></span><div><b>' + (T.teacherDataStale ? '等待更新' : '暂无举手等待') + '</b><p>' + (T.teacherDataStale ? '资料可能不是最新，请刷新确认。' : '所有班级的举手请求会显示在这里。') + '</p></div></section>';
   h += '</aside></div></section><section class="p52-class-list"><div class="p52-sectionhead"><h2 class="tc-list-title">班级管理</h2><span class="pill">' + active.length + ' 个班</span></div>';
