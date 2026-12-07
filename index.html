@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=64">
+<link rel="stylesheet" href="ui-refresh.css?v=65">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1300,6 +1300,17 @@ function weekdayOf(dateText) {   // 0 = 星期一（跟 Server.py 一样）
 var WD = ["一", "二", "三", "四", "五", "六", "日"];
 
 // 开课日期：2027-01-05 以前加入 → 2027-01-02；之后 → 加入那天之后（含当天）最近的星期六
+// 6.1 修：开课日期照「那个班上课的星期几」算（例如星期日班就算下一个星期日），
+//       班还没有上课日期才用原本的规则（第一个星期六、最早 2027-01-02）。
+function firstClassDay(d, classId) {
+  var c = classId && typeof findClass === "function" ? findClass(classId) : null;
+  var wd = c && c.date ? weekdayOf(c.date) : null;
+  if (!d || wd === null) return firstSat(d);
+  var t = new Date(d + "T00:00:00Z"); if (isNaN(t)) return firstSat(d);
+  var cur = (t.getUTCDay() + 6) % 7;
+  t.setUTCDate(t.getUTCDate() + ((wd - cur + 7) % 7));
+  return t.toISOString().slice(0, 10);
+}
 function firstSat(d) {
   if (!d) return "";
   if (d < "2027-01-05") return "2027-01-02";
@@ -1711,6 +1722,13 @@ function teacherClassPending() {
     if (x && !s.checked && s.week === x.week && s.date === x.date) x.count++;
   });
   live.forEach(function (x) { if (x.count) out.push(x); });
+  // 6.1 修：在家交的 Code 也要出现在待办（以前只算今天上课的那一堂）
+  var homeN = new Map();
+  (T.subs || []).forEach(function (s) { if (s.home && !s.checked && s.class_id) homeN.set(s.class_id, (homeN.get(s.class_id) || 0) + 1); });
+  homeN.forEach(function (n, id) {
+    var c = cs.find(function (x) { return x.id === id; });
+    if (c && !c.archived) out.push({ kind:"home", cid:id, name:c.name, count:n });
+  });
   waitingHelp().forEach(function (h) {
     var key = h.class_id || "";
     pendingHelp.set(key, (pendingHelp.get(key) || 0) + 1);
@@ -1728,15 +1746,16 @@ function teacherClassPending() {
 function navDots() {
   if (!T) return {};
   var p = teacherClassPending();
-  return { classes: p.length > 0, code: p.some(function (x) { return x.kind === "code"; }), quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()), tracker: typeof repDueAny === "function" && repDueAny() };
+  return { classes: p.length > 0, code: p.some(function (x) { return x.kind === "code" || x.kind === "home"; }), quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()), tracker: typeof repDueAny === "function" && repDueAny() };
 }
 function teacherPendingHTML(codeOnly) {
-  var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code"; });
+  var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code" || x.kind === "home"; });
   if (!p.length) return codeOnly ? "" : '<div class="p52-sectionhead"><h2>课堂红点待办 · 全部班级</h2>' + (T.teacherDataStale ? "" : '<span class="pill">0 项</span>') + '</div><div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无红点待办") + '</div>';
   return '<section class="p521-pending" aria-label="课堂红点待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "课堂红点待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前红点的原因，点击对应项目即可处理。") + '</p>'
     + p.map(function (x) {
       var title, desc, action, label, id=jsq(x.cid);
       if (x.kind === "code") { title="待检查 Code"; desc=x.week+" · "+x.date+" · "+x.count+" 条记录"; action="teacherCodeFor("+id+",true,true)"; label="去检查"; }
+      else if (x.kind === "home") { title="在家交的 Code 待检查"; desc=x.count+" 条记录（不算出席）"; action="teacherCodeFor("+id+",false,true)"; label="去检查"; }
       else if (x.kind === "help") { title="学生举手"; desc=x.count+" 位等待协助"; action="teacherHelpFocus("+id+")"; label="看举手"; }
       else if (x.kind === "week") { title="下次课需换周"; desc="上次 "+x.week+" · "+x.date+"。下次上课时确认周次即可，不必提前开课。"; action="openClass("+id+")"; label="查看周次"; }
       else { title="学生升级提醒"; desc=x.week+" · "+x.count+" 位学生待处理"; action="promoteSheet("+id+")"; label="查看升级"; }
@@ -1749,7 +1768,7 @@ function moreSeg(active) {
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
   var pending = teacherClassPending();
-  var dot = { classes: pending.some(function (x) { return x.kind !== "code"; }), code: pending.some(function (x) { return x.kind === "code"; }), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0), takehome: typeof repDueAny === "function" && repDueAny() };
+  var dot = { classes: pending.some(function (x) { return x.kind !== "code" && x.kind !== "home"; }), code: pending.some(function (x) { return x.kind === "code" || x.kind === "home"; }), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0), takehome: typeof repDueAny === "function" && repDueAny() };
   return '<div class="seg p51-seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + ({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]] ? uiIcon({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]]) + " " + y[1].slice(y[1].indexOf(" ")+1) : y[1]) + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
@@ -2474,8 +2493,11 @@ function addStudentSheet(cid) {
     + '<label>备注</label><input id="nNote">'
     + ''
     + '<div class="acts"><button class="btn" onclick="addStudent(' + jsq(c.level) + ')">加进去</button></div>');
-  function paint() { var d = $("nDate").value; $("nStart").textContent = d ? "→ 开课日期：" + firstSat(d) + (d < "2027-01-05" ? "（1 月 5 日以前加入，都从第一期开课）" : "（最近的星期六）") : ""; }
-  b.querySelector("#nDate").addEventListener("change", paint); paint();
+  function paint() {
+    var d = $("nDate").value, cid = ($("nClass") || {}).value || null, cc = cid ? findClass(cid) : null, byClass = !!(cc && cc.date && weekdayOf(cc.date) !== null);
+    $("nStart").textContent = d ? "→ 开课日期：" + firstClassDay(d, cid) + (byClass ? "（这个班下一次上课：星期" + WD[weekdayOf(cc.date)] + "）" : d < "2027-01-05" ? "（1 月 5 日以前加入，都从第一期开课）" : "（最近的星期六）") : "";
+  }
+  b.querySelector("#nDate").addEventListener("change", paint); if ($("nClass")) $("nClass").addEventListener("change", paint); paint();
   setTimeout(function () { $("nName").focus(); }, 60);
 }
 async function addStudent(level) {
@@ -2483,7 +2505,7 @@ async function addStudent(level) {
   if (!name) { alertBox("先填学生姓名"); return; }
   var jd = $("nDate").value || todayMYT();
   var row = { level: level, name: name, class_id: $("nClass").value || null, grade: $("nGrade").value.trim(), school: $("nSchool").value.trim(),
-    parent: $("nParent").value.trim(), phone: $("nPhone").value.trim(), join_date: jd, start_date: firstSat(jd) || null, note: $("nNote").value.trim() };
+    parent: $("nParent").value.trim(), phone: $("nPhone").value.trim(), join_date: jd, start_date: firstClassDay(jd, $("nClass").value || null) || null, note: $("nNote").value.trim() };
   var r = await sb.from("students").insert(row).select().single();
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   T.students.push(r.data); closeSheets(); pageTracker();
@@ -2508,7 +2530,7 @@ async function saveStudentField(sid, field, value) {
   value = field === "name" ? cleanName(value) : String(value || "").trim();
   if (field === "name" && !value) { alertBox("名字不能空白"); return; }
   if (field === "class_id" || field === "join_date" || field === "start_date") patch[field] = value || null; else patch[field] = value;
-  if (field === "join_date") { patch.start_date = firstSat(value) || null; var sd = $("e_start_date"); if (sd) sd.value = patch.start_date || ""; }
+  if (field === "join_date") { patch.start_date = firstClassDay(value, s && s.class_id) || null; var sd = $("e_start_date"); if (sd) sd.value = patch.start_date || ""; }
   setSaving("● 保存中…");
   var r = await sb.from("students").update(patch).eq("id", sid);
   if (r.error) { setSaving("❌ 没存到"); alertBox(friendlyDbError(r.error)); return; }
@@ -3715,7 +3737,9 @@ function draftKey() { return ME && ME.id ? "iot_draft_" + ME.id : null; }
 function saveDraft() {
   if (!ME || !ME.id || !$("sSend")) return;
   try {
-    var d = { code: $("sCode") ? $("sCode").value : (loadDraft().code || ""), kind: STU.kind || loadDraft().kind || "", keep: $("sKeep") ? $("sKeep").checked : !!loadDraft().keep, log: ($("sLog") || {}).value || "", problem: ($("sProb") || {}).value || "",
+    var prevD = loadDraft(), codes = prevD.codes || {}, curT = (document.querySelector('input[name="task"]:checked') || {}).value || "";
+    if ($("sCode") && curT) codes[curT] = $("sCode").value;   // 6.1 修：每个任务（基础 / 挑战1 / 挑战2）各存各的 Code
+    var d = { codes: codes, code: $("sCode") ? $("sCode").value : (loadDraft().code || ""), kind: STU.kind || loadDraft().kind || "", keep: $("sKeep") ? $("sKeep").checked : !!loadDraft().keep, log: ($("sLog") || {}).value || "", problem: ($("sProb") || {}).value || "",
       board: ($("sBoard") || {}).value || "", task: (document.querySelector('input[name="task"]:checked') || {}).value || "" };
     localStorage.setItem(draftKey(), JSON.stringify(d));
   } catch (e) {}
@@ -3854,7 +3878,22 @@ function studentTodayTaskHTML(tasks, states, selected) {
   }).join("") + '</div><div id="stTaskHint" class="st-task-hint" role="status"></div>';
 }
 function studentTaskSummaryHTML(total,checked,pending) { return '<div><b>' + checked + ' / ' + total + '</b> ' + studentText("任务已验收","tasks checked") + ' · ' + pending + ' ' + studentText("待检查","pending") + '</div><div class="st-meter"><i style="width:' + (total?checked/total*100:0) + '%"></i></div>'; }
-function studentTaskPicked() { STU.taskChanged=true; if (ME.role === "student") pickTask(); else saveDraft(); studentUpdateTaskHint(true); }
+// 6.1 修：换任务时，先把框里的 Code 存回原本那个任务，再换成新任务自己的 Code（没有就空白）
+function studentTaskSwapCode() {
+  var input = document.querySelector('input[name="task"]:checked'), box = $("sCode");
+  var newT = input ? input.value : "", oldT = STU.draftTask;
+  if (box && oldT && newT && newT !== oldT) {
+    try {
+      var d = loadDraft(); d.codes = d.codes || {};
+      d.codes[oldT] = box.value;
+      box.value = d.codes[newT] || "";
+      d.code = box.value; d.task = newT;
+      localStorage.setItem(draftKey(), JSON.stringify(d));
+    } catch (e) {}
+  }
+  STU.draftTask = newT;
+}
+function studentTaskPicked() { studentTaskSwapCode(); STU.taskChanged=true; if (ME.role === "student") pickTask(); else saveDraft(); studentUpdateTaskHint(true); }
 function studentUpdateTaskHint(changed) {
   var el=$("stTaskHint"), input=document.querySelector('input[name="task"]:checked'); if (!el || !input) return;
   var states=studentTaskStates(studentTasks(ME.role==="demo"),STU.week), st=states[input.value] || 0;
@@ -3935,6 +3974,7 @@ async function stuSubmit(force) {
   STU.renderContext=submissionContext();
   app.innerHTML = h;
   if(d.task && d.task!==curTask)STU.taskChanged=true;
+  STU.draftTask = (document.querySelector('input[name="task"]:checked') || {}).value || "";
   pickTask(true); studentUpdateTaskHint(false);
   refreshQuizBanner(); refreshDailyBanner(false);
   paintHelp();
@@ -4562,7 +4602,7 @@ async function commitImport() {
     var r = add[i], name = cleanName(r.name);
     if (T.students.some(function (s) { return s.level === r.action && nameKey(s.name) === nameKey(name); })) { skipped.push(name + "（" + r.action + " 已经有同名学生）"); continue; }
     var ins = await sb.from("students").insert({ level: r.action, name: name, class_id: r.class_id || null, grade: r.grade, school: r.school, parent: r.parent, phone: r.phone,
-      join_date: today, start_date: firstSat(today) || null, note: "网站报名" + (r.created ? " " + String(r.created).slice(0, 10) : "") }).select().single();
+      join_date: today, start_date: firstClassDay(today, r.class_id || null) || null, note: "网站报名" + (r.created ? " " + String(r.created).slice(0, 10) : "") }).select().single();
     if (ins.error) { skipped.push(name + "（" + friendlyDbError(ins.error) + "）"); continue; }
     T.students.push(ins.data); added.push(name + "（" + r.action + " · PIN " + ins.data.pin + "）");
     if (r.key && keys.imported.indexOf(r.key) < 0) keys.imported.push(r.key);
@@ -5200,7 +5240,7 @@ function subKindHTML(d) {
   return h + '<button type="button" class="dropz' + (f ? " got" : "") + '" onclick="clPickFile(\'.mblock\',subMbFile)"><span class="fi">🧩</span><span class="sp"><b>' + esc(f ? t4("picked_mb") + f.name : t4("pick_mb")) + "</b>"
     + (f ? '<small class="muted">' + esc(fmtSize(f.size)) + "</small>" : "") + "</span></button>"
     + '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap" id="sPhotos">' + STU.mb.photos.map(function (p, i) { return '<span class="thumb"><img src="' + p.url + '" alt=""><button type="button" onclick="subPhotoDel(' + i + ')" aria-label="✕">✕</button></span>'; }).join("")
-    + (STU.mb.photos.length < 3 ? '<button type="button" class="btn ghost sm" onclick="clPickFile(\'image/*\',subPhotoAdd)">' + esc(t4("add_photo")) + "</button>" + tipI(esc(t4("photo_tip"))) : "") + "</div>";
+    + (STU.mb.photos.length < 3 ? '<button type="button" class="btn ghost sm" onclick="clPickFile(\'image/*\',subPhotosAdd,true)">' + esc(t4("add_photo")) + "</button>" + tipI(esc(t4("photo_tip"))) : "") + "</div>";
 }
 function setSubKind(k) { if (STU.busy) return; saveDraft(); STU.kind = k; saveDraft(); var b = $("sKindBox"); if (b) b.innerHTML = subKindHTML(loadDraft()); }
 async function subInoFile(file) {
@@ -5221,6 +5261,12 @@ async function subPhotoAdd(file) {
   var epoch = SESSION_EPOCH;
   if (STU.mb.photos.length >= 3) { alertBox(t4("max3")); return; }
   try { var b = await clCompress(file); if (!sessionAlive(epoch) || STU.busy || location.hash !== "#/s/submit" || STU.mb.photos.length >= 3) return; STU.mb.photos.push({ blob: b, url: URL.createObjectURL(b) }); setSubKind("mblock"); } catch (e) { alertBox(errText(e)); }
+}
+// 6.1 修：一次可以选好几张（最多凑到 3 张，多的不收）
+async function subPhotosAdd(files) {
+  var room = 3 - STU.mb.photos.length;
+  if (files.length > room) toast(t4("max3"), true);
+  for (var i = 0; i < files.length && i < room; i++) await subPhotoAdd(files[i]);
 }
 function subPhotoDel(i) { if (STU.busy || !STU.mb.photos[i]) return; URL.revokeObjectURL(STU.mb.photos[i].url); STU.mb.photos.splice(i, 1); setSubKind("mblock"); }
 
