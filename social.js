@@ -202,7 +202,7 @@ async function stuBadges() {
   if(!sessionAlive(epoch) || $("bdgView")!==view) return;
   try {r=await sb.rpc("my_badges");} catch(e){r={error:e};}
   if(!sessionAlive(epoch) || $("bdgView")!==view) return;
-  if (r.error || !r.data || !r.data.ok) { $("bdgView").innerHTML = '<div class="err">' + esc(r.error ? friendlyDbError(r.error) : (r.data && r.data.error) || "读不到") + '</div><button class="btn wide" onclick="stuBadges()">↻ Retry / 重试</button>'; return; }
+  if (r.error || !r.data || !r.data.ok) { $("bdgView").innerHTML = '<div class="err">' + esc(r.error ? friendlyDbError(r.error) : (r.data && r.data.error) || "读不到") + '</div><button class="btn wide" onclick="stuBadges()">↻ ' + cT("重试", "Retry") + '</button>'; return; }
   SB = r.data; SB.pick = (SB.show || []).slice();
   bdgDraw();
   if (SB.new && SB.new.length) socCelebrate(SB.new);

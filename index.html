@@ -108,7 +108,7 @@ html:not(.dark) .btn.green{color:#fff}
 .seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:3px;gap:3px;flex-wrap:wrap}
 .seg button{border:0;background:transparent;color:var(--ink2);font-weight:800;font-size:13.5px;padding:8px 12px;border-radius:11px;cursor:pointer}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
-.seg button{position:relative}.seg .segdot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--panel2)}
+.seg button{position:relative}.seg .segdot,.tc-shortcuts .segdot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--panel2)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
 .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:7px 13px;font-weight:800;font-size:13.5px;cursor:pointer}
 .chip small{font-weight:600;color:var(--ink3);margin-left:4px}
@@ -1372,7 +1372,7 @@ function navDots() {
   if (!T) return {};
   var live = {}; T.classes.forEach(function (c) { if (inClassToday(c)) live[c.id + "|" + c.week + "|" + c.date] = 1; });
   var todo = (T.subs || []).some(function (s) { return !s.checked && live[s.class_id + "|" + s.week + "|" + s.date]; });
-  return { classes: todo || T.classes.some(needWeek) || waitingHelp().length > 0 || (typeof promoteDue === "function" && T.classes.some(promoteDue)), code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0), tracker: typeof repDueAny === "function" && repDueAny() };
+  return { classes: todo || T.classes.some(needWeek) || waitingHelp().length > 0 || (typeof promoteDue === "function" && T.classes.some(promoteDue)), code: todo, quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()), tracker: typeof repDueAny === "function" && repDueAny() };
 }
 // 教师二级导航：课堂、互动、设定、运营。保留原页面路由。
 function moreSeg(active) {
@@ -1704,7 +1704,7 @@ function pageClasses() {
   h += teacherCenterHTML(active);
   h += nextStepHTML();
   h += helpCardHTML();
-  if (active.length) h += '<h2 class="tc-list-title">班级管理 <span class="muted">· 所有班级及原有操作</span></h2>';
+  if (active.length) h += '<h2 class="tc-list-title">班级管理 ' + tipI("所有班级，以及原本的班级操作（设定、成品化、升级等）。") + '</h2>';
   if (!active.length) h += '<div class="card"><div class="empty">还没有班 → 按右上角「➕ 开新班」。</div></div>';
   h += '<div class="flist eq">';
   active.forEach(function (c, i) { h += classCardHTML(c, i === 0 && firstRank <= 2); });
@@ -1748,10 +1748,10 @@ function teacherSessionMetrics(c) {
 }
 function teacherCenterHTML(list) {
   var c = teacherCenterClass(list);
-  if (!c) return '<section class="tc-center"><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>准备好开始第一堂课了吗？</h2><p class="muted">先建立班级，即可在这里集中处理课堂事务。</p><button class="btn" onclick="newClassSheet()">➕ 开新班</button></section>';
+  if (!c) return '<section class="tc-center"><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>准备好开始第一堂课了吗？ ' + tipI("先建立班级，之后课堂上的事情都在这里处理。") + '</h2><button class="btn" onclick="newClassSheet()">➕ 开新班</button></section>';
   var m = teacherSessionMetrics(c), live = inClassToday(c), id = jsq(c.id), demo = isDemoCls(c);
   var status = live ? "上课中" : c.open ? "已开放 · 日期不是今天" : "未上课";
-  var h = '<section class="tc-center"><div class="tc-head"><div><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>' + esc(c.name) + '</h2><div class="tc-context">' + esc(demo ? "体验班" : c.level + " · " + c.week) + ' · ' + esc(c.date || "未设日期") + '</div></div><div class="tc-select"><label for="tcClass">当前操作班级</label><select id="tcClass" onchange="teacherCenterPick(this.value)">' + list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.id ? " selected" : "") + '>' + esc(x.name) + (inClassToday(x) ? " · 上课中" : "") + '</option>'; }).join("") + '</select><span class="tc-status ' + (live ? "tc-live" : "") + '"><span></span>' + status + '</span></div></div>';
+  var h = '<section class="tc-center"><div class="tc-head"><div><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>' + esc(c.name) + '</h2><div class="tc-context">' + esc(demo ? "体验班" : c.level + " · " + c.week) + ' · ' + esc(c.date || "未设日期") + '</div></div><div class="tc-select"><label for="tcClass">当前操作班级</label><select id="tcClass" onchange="teacherCenterPick(this.value)">' + list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.id ? " selected" : "") + '>' + esc(x.name) + (inClassToday(x) ? " · 上课中" : "") + '</option>'; }).join("") + '</select><span style="display:inline-flex;align-items:center;gap:6px"><span class="tc-status ' + (live ? "tc-live" : "") + '"><span></span>' + status + '</span>' + tipI("统计按所选班的当前周次及日期；未上课时显示最近设置的课堂记录，不等于今天出席人数。原有班级操作在下方「班级管理」。") + '</span>' + '</div></div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">数据更新失败，以下可能是旧资料，请刷新后确认。</div>';
   h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><div><small>现场提交人数</small><b>' + m.people + '</b><span>不含在家交</span></div><div><small>提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录</span></div><div><small>待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理</span></div><div><small>举手等待</small><b>' + m.help + '</b><span>当前所选班</span></div></div>';
   h += '<div class="tc-actions"><button class="btn" onclick="openClass(' + id + ')">' + (c.open ? "⚙ 课堂设置 / 换周" : "▶ 开始上课") + '</button>';
@@ -1761,7 +1761,7 @@ function teacherCenterHTML(list) {
   if (waitingHelp().length) h += '<button class="btn ghost" onclick="teacherHelpFocus()">🙋 查看举手队列（全班级 ' + waitingHelp().length + '）</button>';
   h += '</div>';
   if (!demo && live && typeof quizRowHTML === "function") h += '<div class="tc-quiz">' + quizRowHTML(c) + '</div>';
-  return h + '<p class="tc-note">统计按所选班的当前周次及日期；未上课时展示最近设置的课堂记录，不等于今天出席人数。原有班级操作仍在下方。</p></section>';
+  return h + '</section>';
 }
 function classCardHTML(c, isNow) {
   var live = inClassToday(c), demo = isDemoCls(c), hw = waitingHelp(c.id).length, id = jsq(c.id);
@@ -1976,7 +1976,7 @@ function pageTracker() {
   var app = $("app");
   var c = trackerClass();
   var unb = UI.trackerCls === "__unbound__";
-  var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长；每个月底在「📨 月报」审核、一键发月报。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「学生名单」点进学生就看得到。");
+  var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长；每个月底在「📨 月报」审核、一键发月报。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「👥 名单」点进学生就看得到。");
   var h = '<div class="row" style="margin-top:6px"><h1>📊 追踪表</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="exportExcel()">📥 导出 Excel</button></div>' + ip.box;
   var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
   var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
@@ -2130,7 +2130,7 @@ function progressHTML(c) {
     + '<div class="statline"><span class="pill ' + (st.present === list.length && list.length ? "ok" : "") + '">✓ 出席 ' + st.present + "/" + list.length + '</span><span class="pill ' + (st.done === list.length && list.length ? "ok" : "acc") + '">完成 ' + st.done + "/" + list.length + "</span>"
     + (st.pend ? '<span class="pill warn">🟡 ' + st.pend + " 个待检查（点热力图黄色格子确认）</span>" : "") + '<span class="sp" style="flex:1"></span></div>'
     + '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(st.done * 100 / n) + '%"></i></div></div>';
-  if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生，先去「学生名单」加。</div></div>';
+  if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生，先去「👥 名单」加。</div></div>';
   h += '<div style="margin-top:10px">' + foldHTML("trk:heat", true, "<b>🗺 全年热力图</b><span class=\"muted\">点格子改出席、完成度、写总结</span><span class=\"sp\"></span>", heatHTML(c, list, wk), "", false) + "</div>";
   h += '<div class="flist one">';
   list.forEach(function (s) {
@@ -3044,7 +3044,7 @@ function pageCode() {
     + '<select onchange="codeSetFilter(\'task\',this.value)"><option value="">全部任务</option>' + TASKS.map(function (t) { return '<option value="' + t + '"' + (F.task === t ? " selected" : "") + ">" + taskName(t) + "</option>"; }).join("") + "</select>"
     + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (F.todo ? " checked" : "") + ' onchange="codeSetFilter(\'todo\',this.checked)"> 只看待检查</label></div></div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">资料可能未更新，请刷新后再开始检查。</div>';
-  h += '<section class="tc-review-launch"><div><div class="tc-kicker">CODE REVIEW · 连续检查</div><h2>待检查 ' + queueCount + ' 组 / 单人作品</h2><p class="muted">按当前筛选逐份检查；同组作品只排一次。跳过不改变任何状态。</p></div><div class="tc-actions"><button class="btn" onclick="startReviewQueue()"' + (queueCount && !T.teacherDataStale ? "" : " disabled") + '>▶ 开始连续检查</button><button class="btn ghost" onclick="codeResetFilters()">清除筛选</button></div></section>';
+  h += '<section class="tc-review-launch"><div><div class="tc-kicker">CODE REVIEW · 连续检查</div><h2>待检查 ' + queueCount + ' 组 / 单人作品 ' + tipI("按当前筛选逐份检查；同组作品只排一次。跳过不改变任何状态。") + '</h2></div><div class="tc-actions"><button class="btn" onclick="startReviewQueue()"' + (queueCount && !T.teacherDataStale ? "" : " disabled") + '>▶ 开始连续检查</button><button class="btn ghost" onclick="codeResetFilters()">清除筛选</button></div></section>';
   if (!groups.length) h += '<div class="card"><div class="empty">' + (F.q.trim() ? "没有找到符合的学生提交，请试试其他名字。" : "当前筛选没有符合的提交，可清除筛选查看全部。") + '</div></div>';
   groups.forEach(function (g, gi) {
     var live = groupIsLive(g), todo = g.items.filter(function (s) { return !s.checked; }).length;
@@ -3161,7 +3161,7 @@ function thRecords(c, sid, year, sem) {
 function pageTakehome() {
   var app = $("app"), c = thClass();
   var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费。平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>今年之前所有周</b>的作品里挑。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：今年最早挑的 3 件免费，之后的自费。");
-  var h = moreSeg("takehome") + '<div class="tc-shortcuts"><span class="tc-kicker">运营</span><button class="btn ghost sm" onclick="teacherReportFor()">📨 家长月报</button></div>' + '<div class="row" style="margin-top:6px"><h1>📦 作品带回家</h1>' + ip.btn + "</div>" + ip.box;
+  var h = moreSeg("takehome") + '<div class="tc-shortcuts"><span class="tc-kicker">运营</span><button class="btn ghost sm" onclick="teacherReportFor()" style="position:relative">📨 家长月报' + (typeof repDueAny === "function" && repDueAny() ? '<span class="segdot"></span>' : '') + '</button></div>' + '<div class="row" style="margin-top:6px"><h1>📦 作品带回家</h1>' + ip.btn + "</div>" + ip.box;
   var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
   h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
   if (!c) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班。先去「🏫 上课」开班。</div></div>'; return; }
@@ -3279,7 +3279,7 @@ function pageInvoice(sid) {
 }
 function invoiceWA(sid) {
   var d = invoiceData(sid), num = waNumber(d.s.phone);
-  if (!num) { alertBox("这个学生没有家长电话，先去「追踪表 › 学生名单」填。"); return; }
+  if (!num) { alertBox("这个学生没有家长电话，先去「👥 学生 → 👥 名单」填。"); return; }
   var total = 0, paid = 0, lines = ["您好，这是自动工程实作课的单据（编号 " + d.no + "）。", d.s.name + " 作品带回家（自费）："];
   d.list.forEach(function (r, i) { var a = Number(r.amount) || 0; total += a; if (r.paid) paid += a; lines.push((i + 1) + ". " + r.week + " " + r.project + " — " + (r.amount == null ? "金额待定" : rm(a)) + "（" + (r.paid ? "已付" : "未付") + "）"); });
   lines.push("合计 " + rm(total) + "，已付 " + rm(paid) + "，还要付 " + rm(total - paid) + "。", "PDF 单据我另外传给您。谢谢！");
@@ -3404,10 +3404,10 @@ function studentTodayHTML(demo) {
   var desc = !available ? (ME.archived ? t2("st_arch") : t2("st_noclass")) : ME.in_class ? studentText("普通学生现场提交计入出席；体验班不计正式出席。","Regular in-class submissions count for attendance; trial classes do not.") : demo ? t3("d_not_open") : t2("st_home");
   if (demo && ME.in_class) desc = studentText("现在可以提交体验班任务、下载资料及举手。","You can submit trial tasks, download files and ask for help.");
   else if (ME.in_class && available) desc = studentText("交作品算出席；有问题可举手请老师协助。","In-class submissions count for attendance. Raise your hand if you need help.");
-  var h = '<section class="st-today"><div class="st-today-top"><div><div class="st-kicker">TODAY · ' + studentText("学习工作台","LEARNING SPACE") + '</div><h1>' + studentText("今天学什么？","What are we learning?") + '</h1><p>' + esc(available && !demo ? topicOf(ME.level,ME.class_week) || ME.class_week || "" : ME.class_name || "") + '</p></div><span class="st-mode ' + (available && ME.in_class ? "live" : "") + '">' + (available && ME.in_class ? "● " : "○ ") + esc(mode) + '</span></div><div class="st-mode-desc">' + esc(desc) + '</div>';
+  var h = '<section class="st-today"><div class="st-today-top"><div><div class="st-kicker">TODAY · ' + studentText("学习工作台","LEARNING SPACE") + '</div><h1>' + studentText("今天学什么？","What are we learning?") + '</h1><p>' + esc(available && !demo ? topicOf(ME.level,ME.class_week) || ME.class_week || "" : ME.class_name || "") + '</p></div><span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0"><span class="st-mode ' + (available && ME.in_class ? "live" : "") + '">' + (available && ME.in_class ? "● " : "○ ") + esc(mode) + '</span>' + tipI(esc(desc)) + '</span></div>';
   if (available) h += '<div class="st-quick"><button class="btn" onclick="studentJump(\'stTasks\')">' + studentText("📤 做任务 / 提交","📤 Tasks / submit") + '</button><button class="btn ghost" onclick="go(\'#/s/files\')">' + studentText("📚 课程资料","📚 Resources") + '</button><button class="btn ghost" onclick="studentJump(\'stHelp\')">' + studentText("🙋 需要帮助","🙋 Get help") + '</button>' + (!demo ? '<button class="btn ghost" onclick="go(\'#/s/code\')">' + studentText("💾 我的 Code","💾 My Code") + '</button>' : "") + '</div>';
   if (!demo) h += '<div class="st-quick secondary"><button class="btn ghost sm" onclick="go(\'#/s/progress\')">' + studentText("📊 成长地图","📊 Growth map") + '</button><button class="btn ghost sm" onclick="go(\'#/s/take\')">' + studentText("📦 带回家","📦 Take home") + '</button><button class="btn ghost sm" onclick="go(\'#/s/daily\')">' + studentText("📝 每日练习","📝 Daily practice") + '</button></div>';
-  return h + '<div class="row st-refresh-row"><span id="stFresh" role="status">' + (STU.dataStale ? studentText("资料可能不是最新","Data may be out of date") : studentText("课堂资料已载入","Classroom data loaded")) + '</span><span class="sp"></span><button class="btn ghost sm" id="stRefresh" onclick="studentRefreshToday()">' + studentText("↻ 刷新课堂","↻ Refresh class") + '</button></div></section>';
+  return h + '<div class="row st-refresh-row"><span id="stFresh" role="status">' + (STU.dataStale ? studentText("资料可能不是最新","Data may be out of date") : "") + '</span><span class="sp"></span><button class="btn ghost sm" id="stRefresh" onclick="studentRefreshToday()">' + studentText("↻ 刷新课堂","↻ Refresh class") + '</button></div></section>';
 }
 function studentJump(id) { var el = $(id); if (el) el.scrollIntoView({behavior:reduceMotion()?"auto":"smooth",block:"start"}); }
 function studentTodayTaskHTML(tasks, states, selected) {
@@ -4154,8 +4154,8 @@ async function pagePrecheck() {
     add("ok", "班级：共 " + real.length + " 个" + (demos.length ? "（另外体验班 " + demos.length + " 个）" : ""), open.length ? "现在上课中：" + open.join("、") : "现在没有班在上课。上课时记得按「▶ 开始上课」，学生交的才算出席。");
   }
   var stuN = T.students.length, unb = unbound();
-  if (!stuN) add("warn", "学生名单：0 位", "先去「📊 追踪表 → 学生名单」加学生，或「📥 导入名单」（Excel、网站报名都可以），不要上课时才加。");
-  else add("ok", "学生名单：" + stuN + " 位", "PIN 在「追踪表 → 学生名单」点进学生就看得到。");
+  if (!stuN) add("warn", "学生名单：0 位", "先去「👥 学生 → 👥 名单」加学生，或「📥 导入名单」（Excel、网站报名都可以），不要上课时才加。");
+  else add("ok", "学生名单：" + stuN + " 位", "PIN 在「👥 学生 → 👥 名单」点进学生就看得到。");
   if (unb.length) add("warn", "有 " + unb.length + " 位学生还没绑班", unb.map(function (s) { return s.level + " " + s.name; }).join("、") + "。没绑班的学生交不了 Code。去「追踪表 → ⚠ 未绑班」选班。");
   var noPhone = T.students.filter(function (s) { return !waNumber(s.phone); });
   if (noPhone.length) add("warn", noPhone.length + " 位学生没有家长电话", noPhone.slice(0, 12).map(function (s) { return s.name; }).join("、") + (noPhone.length > 12 ? "…" : "") + "。WhatsApp 家长要用。");
@@ -4293,7 +4293,7 @@ function growthDetailHTML(w,p) {
 }
 function growthMapHTML(P,cur) {
   var selected=WEEKS.indexOf(STU.growthWeek)>=0?STU.growthWeek:WEEKS.indexOf(cur)>=0?cur:"W1";
-  var h='<section class="card st-growth"><div class="st-kicker">36 WEEKS · ' + studentText("成长地图","GROWTH MAP") + '</div><h2>'+studentText("我的学习旅程","My learning journey")+'</h2><p class="muted">'+studentText("点选任意一周查看学习主题、出席状态和老师总结。","Select any week to see its topic, attendance and teacher notes.")+'</p><div class="st-week-grid">';
+  var h='<section class="card st-growth"><div class="st-kicker">36 WEEKS · ' + studentText("成长地图","GROWTH MAP") + '</div><h2>'+studentText("我的学习旅程","My learning journey")+' '+tipI(studentText("点选任意一周查看学习主题、出席状态和老师总结。","Select any week to see its topic, attendance and teacher notes."))+'</h2><div class="st-week-grid">';
   WEEKS.forEach(function(w){var st=growthState(P[w]); h+='<button type="button" class="st-week st-'+st.key+(w===cur?" current":"")+'" data-growth-week="'+esc(w)+'" aria-pressed="'+(w===selected)+'" aria-label="'+esc(w+" · "+st.label+(w===cur?studentText(" · 当前周"," · Current week"):""))+'" onclick="growthSelect('+jsq(w)+')"><small>'+esc(w)+'</small><b>'+esc(st.icon)+'</b></button>';});
   h+='</div><div class="st-growth-legend">'+["basic","challenge","pending","present","absent","empty"].map(function(k){var labels={basic:"✓ "+studentText("基础","Basic"),challenge:"★ "+studentText("挑战","Challenge"),pending:"○ "+studentText("待检查","Pending"),present:"• "+studentText("出席","Attended"),absent:"– "+studentText("缺席","Absent"),empty:"· "+studentText("无记录","No record")};return '<span class="st-week-state st-'+k+'">'+esc(labels[k])+'</span>';}).join("")+'</div><div id="stGrowthDetail">'+growthDetailHTML(selected,P[selected])+'</div></section>';
   return h;

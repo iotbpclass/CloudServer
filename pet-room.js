@@ -1,6 +1,8 @@
 /* Phase 4B V6.2.1 — independent room layers and local illustrated frame animation. */
 (function(){
   'use strict';
+  // 中 / EN：跟着 app 的语言切换（index.html 的 LANG）
+  const L=(zh,en)=>((typeof LANG!=='undefined'&&LANG)==='en'?en:zh);
   const W=800,H=380, TOP=-153.333333, HEIGHT=H-TOP, bounds={x0:72,x1:728,y0:185,y1:350};
   const base=typeof document!=="undefined"&&document.currentScript?new URL("assets/isometric/",document.currentScript.src).href:"assets/isometric/";
   const asset=name=>base+name+".webp";
@@ -457,10 +459,10 @@
       if(prop&&propFront){const front=toyPos.y>pos.y;prop.style.visibility=front?'hidden':'';propFront.style.visibility=front?'visible':'hidden';}
       layers.forEach(l=>{const front=l.d>pos.y&&!(seated&&bed&&l===bed.layer);if(front!==l.front){l.front=front;l.g.style.visibility=front?'hidden':'';l.clone.style.visibility=front?'visible':'hidden';}});
     };
-    const light=()=>{room.classList.toggle('p4b-night',night);if(btn('light'))btn('light').textContent=night?'☀ Day / 白昼':'☾ Night / 夜晚';};
-    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode'))btn('mode').textContent=classic?'🎨 Illustrated / 手绘':'👕 Classic / 原装扮';};
-    const pauseLabel=()=>{if(btn('pause')){btn('pause').textContent=paused?'▶ Walk / 走动':'Ⅱ Pause / 暂停';btn('pause').setAttribute('aria-pressed',String(paused));}};
-    const restLabel=()=>{if(btn('rest')){btn('rest').textContent=pending==='rest'||(transition&&transition.kind==='rest')?'× Cancel / 取消':resting?'☀ Wake / 起床':'☾ Rest / 休息';btn('rest').setAttribute('aria-pressed',String(resting));}};
+    const light=()=>{room.classList.toggle('p4b-night',night);if(btn('light'))btn('light').textContent=night?L('☀ 白昼','☀ Day'):L('☾ 夜晚','☾ Night');};
+    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode'))btn('mode').textContent=classic?L('🎨 手绘','🎨 Illustrated'):L('👕 原装扮','👕 Classic');};
+    const pauseLabel=()=>{if(btn('pause')){btn('pause').textContent=paused?L('▶ 走动','▶ Walk'):L('Ⅱ 暂停','Ⅱ Pause');btn('pause').setAttribute('aria-pressed',String(paused));}};
+    const restLabel=()=>{if(btn('rest')){btn('rest').textContent=pending==='rest'||(transition&&transition.kind==='rest')?L('× 取消','× Cancel'):resting?L('☀ 起床','☀ Wake'):L('☾ 休息','☾ Rest');btn('rest').setAttribute('aria-pressed',String(resting));}};
     function later(f,ms){let id=setTimeout(()=>{timers.delete(id);if(!disposed)f();},ms);timers.add(id);return id;}
     function cancelTrip(){path=[];arrival=null;pending='';restLabel();}
     function leaveBed(){if(seated&&returnPoint)pos={...returnPoint};seated=false;returnPoint=null;transition=null;}
@@ -482,29 +484,29 @@
     }
     function move(q,done){
       if(weak)return false;const next=route(pos,q,blocks);
-      if(!next.length){say('没有可通行路线 / No clear path');return false;}
+      if(!next.length){say(L('没有可通行路线','No clear path'));return false;}
       arrival=done||null;path=smoothPath(pos,next,blocks);distance=0;return true;
     }
     function arriveRest(){
       const near=Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34;
-      if(bed&&!near){pending='';restLabel();activity='idle';say('休息区被挡住 / Rest area blocked');return;}
+      if(bed&&!near){pending='';restLabel();activity='idle';say(L('休息区被挡住','Rest area blocked'));return;}
       pending='';away=false;
       if(bed&&bed.open&&((!classic&&anim.ready())||(bot&&bed.geo))){
         returnPoint={...pos};seated=true;if(bot)actor.classList.remove('p4b-left');
         if(!reduced){transition={kind:'rest',from:{...pos},to:bed.seat,t:0};activity=bot?'walk':'react';restLabel();return;}
         pos={...bed.seat};
       }
-      rest(true);say(bot?'待机休息中 / Standby':'睡觉中 / Sleeping');
+      rest(true);say(bot?L('待机休息中','Standby'):L('睡觉中','Sleeping'));
     }
     function startRest(){
-      if(reduced){const r=route(pos,restPoint,blocks);if(r.length)pos=r.at(-1);else if(bed){say('休息区被挡住 / Rest area blocked');return;}arriveRest();return;}
-      if(move(restPoint,arriveRest)){pending='rest';paused=false;reaction=0;pauseLabel();restLabel();say('走向休息区 / Going to rest');}
+      if(reduced){const r=route(pos,restPoint,blocks);if(r.length)pos=r.at(-1);else if(bed){say(L('休息区被挡住','Rest area blocked'));return;}arriveRest();return;}
+      if(move(restPoint,arriveRest)){pending='rest';paused=false;reaction=0;pauseLabel();restLabel();say(L('走向休息区','Going to rest'));}
     }
     function wake(){
       cancelTrip();away=false;paused=preferences.paused||reduced;wait=2200;reaction=0;
       if(seated&&returnPoint&&!reduced){resting=false;actor.classList.remove('p5-resting');transition={kind:'wake',from:{...pos},to:{...returnPoint},t:0,startDock:transition?transition.t:1};activity='wake';}
       else {rest(false);activity='wake';reaction=reduced?300:420;}
-      restLabel();pauseLabel();say('醒来了 / Awake');paint();
+      restLabel();pauseLabel();say(L('醒来了','Awake'));paint();
     }
     function tick(now){
       if(disposed||!room.isConnected){destroy();return;}
@@ -520,7 +522,7 @@
         if(t===1){const kind=transition.kind;transition=null;
           if(kind==='wake'){leaveBed();activity=bot?'wake':'idle';reaction=bot?420:0;restLabel();}
           else if(kind==='charge'){activity='charge';reaction=1100;restLabel();}
-          else {away=false;rest(true);say(bot?'待机休息中 / Standby':'睡觉中 / Sleeping');}
+          else {away=false;rest(true);say(bot?L('待机休息中','Standby'):L('睡觉中','Sleeping'));}
         }
       }else if(reaction>0){
         reaction=Math.max(0,reaction-dt);if(!reaction){if(activity==='charge'&&seated)wake();else activity='idle';actor.classList.remove('p5-react');}
@@ -535,7 +537,7 @@
     }
     function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);timers.forEach(clearTimeout);timers.clear();anim.destroy();if(prop)prop.remove();if(propFront)propFront.remove();if(bed&&bed.rim)bed.rim.remove();layers.forEach(l=>{l.g.style.visibility="";l.clone.remove();});if(active&&active.destroy===destroy)active=null;}
     function charge(){
-      const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?'🔋 Charging complete / 充电完成':'✓ Feed complete / 喂食完成';room.appendChild(msg);later(()=>msg.remove(),1500);
+      const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?L('🔋 充电完成','🔋 Charging complete'):L('✓ 喂食完成','✓ Feed complete');room.appendChild(msg);later(()=>msg.remove(),1500);
       react('jump');
       if(!weak&&!paused&&!reduced){reaction=0;
         if(move(bot?restPoint:point(305,346),()=>{
@@ -543,12 +545,12 @@
           if(bot&&bed&&bed.open&&((!classic&&anim.ready())||bed.geo)&&Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34){
             returnPoint={...pos};seated=true;actor.classList.remove('p4b-left');transition={kind:'charge',from:{...pos},to:bed.seat,t:0};activity='react';
           }else{activity=bot?'charge':'react';reaction=900;}
-          say(bot?'充电站 / Charging station':'食物区 / Food bowl');paint();
+          say(bot?L('充电站','Charging station'):L('食物区','Food bowl'));paint();
         }))pending='feed';
       }
     }
     active={destroy,react,charge};
-    actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label','Interact / 与伙伴互动');
+    actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label',L('与伙伴互动','Interact'));
     actor.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!weak&&(resting||transition))wake();onPoke();}});
     actor.addEventListener('click',e=>{e.stopPropagation();if(!weak&&(resting||transition))wake();onPoke();});
     scene.addEventListener('click',e=>{if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const r=scene.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*HEIGHT+TOP;if(y<bounds.y0||y>bounds.y1||!valid({x,y}))return;cancelTrip();rest(false);reaction=0;actor.classList.remove('p5-react');if(reduced){const q=route(pos,{x,y},blocks);if(q.length){pos=q.at(-1);paint();}return;}if(move({x,y})){paused=false;preferences.paused=false;pauseLabel();}});
@@ -557,12 +559,12 @@
       if(n==='pause'&&!weak){const next=resting||transition||seated?false:!paused;if(resting||transition||seated)wake();paused=next;preferences.paused=paused;if(paused){activity='idle';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');if(pending)cancelTrip();}pauseLabel();paint();}
       if(n==='light'){night=!night;preferences.night=night;light();}
       if(n==='mode'){classic=!classic;preferences.classic=classic;if(classic&&seated&&!bot){leaveBed();if(!resting)rest(true);}classicLabel();paint();}
-      if(n==='rest'&&!weak){if(transition&&transition.kind==='wake')return;if(resting||transition||seated)wake();else if(pending==='rest'){cancelTrip();activity='idle';wait=3000;say('已取消 / Cancelled');paint();}else startRest();}
+      if(n==='rest'&&!weak){if(transition&&transition.kind==='wake')return;if(resting||transition||seated)wake();else if(pending==='rest'){cancelTrip();activity='idle';wait=3000;say(L('已取消','Cancelled'));paint();}else startRest();}
       if(n==='play'&&!weak){if(resting||transition)wake();onPoke();}
 
     });
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
-    paint();light();classicLabel();pauseLabel();restLabel();say(weak?'休息中 / Resting':'点击地面移动 · 点击伙伴互动 / Tap floor to move');frame=requestAnimationFrame(tick);
+    paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):L('点击地面移动 · 点击伙伴互动','Tap the floor to move · tap your companion to interact'));frame=requestAnimationFrame(tick);
   }
   window.PetRoom4B={faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();
