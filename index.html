@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=58">
+<link rel="stylesheet" href="ui-refresh.css?v=59">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1063,6 +1063,94 @@ body[data-p51-role=s] .st-today,body[data-p51-role=s] .st-growth{border-radius:2
 }
 @media(prefers-reduced-motion:reduce){.nav a,.ibtn,.p51-seg button{transition:none!important;animation:none!important}}
 @media print{body.p51-nav{padding:0!important}.top,.nav{display:none!important}.wrap{max-width:none!important;padding:0!important}}
+
+/* Phase 5.2: teacher workspace. Kept inline with markup to avoid V5.1 stale-style mismatch. */
+.p52-pagehead{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:14px;margin:12px 0 18px;padding:5px 0 14px;border-bottom:1px solid var(--line)}
+.p52-pagehead>div{min-width:0}
+.p52-pagehead h1{font-size:clamp(24px,3.2vw,34px);letter-spacing:-.025em;line-height:1.22;margin:5px 0}
+.p52-pagehead p{margin:4px 0 0;color:var(--ink3);font-size:13px}
+.p52-eyebrow{color:var(--accent);font-size:11px;letter-spacing:1.15px;font-weight:800}
+.p52-head-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.p52-head-actions .btn{min-height:40px}
+.p52-sectionhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.p52-sectionhead h2{font-size:17px;margin:0;letter-spacing:-.01em}
+.p52-sectionhead .muted{font-size:12px}
+body[data-p51-role=t] .tc-center{padding:clamp(16px,2.5vw,24px);margin:12px 0 22px;border-radius:18px}
+.tc-head h2{font-size:clamp(23px,3vw,32px)}
+.tc-select{flex:0 1 280px}
+.tc-metrics{margin:18px 0 16px}
+body[data-p51-role=t] .tc-metrics>div{padding:13px 14px;border:1px solid var(--line2);border-radius:12px;gap:5px}
+.tc-metrics .ui-glyph{vertical-align:-.16em;color:var(--ink3)}
+body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 42%,var(--line2))}
+.tc-metrics .p52-attention b,.tc-metrics .p52-attention .ui-glyph{color:var(--warn)}
+.p52-action-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;border-top:1px solid var(--line);padding-top:13px}
+.p52-action-group{padding:10px 11px 11px;background:var(--panel2);border-radius:12px;min-width:0}
+.p52-action-label{font-size:11px;color:var(--ink3);font-weight:800;margin:0 0 8px;letter-spacing:.04em}
+.p52-action-group .tc-actions{gap:6px}
+.p52-action-group .btn{min-height:38px;font-size:13px;padding:8px 10px}
+.p52-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;padding:1px 6px;border-radius:999px;background:var(--panel);color:var(--accent);font-size:11px;font-weight:800}
+.p52-class-grid,.p52-files-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.p52-class-grid>* ,.p52-files-grid>*{min-width:0}
+.p52-class-grid .flist{grid-template-columns:minmax(0,1fr);gap:10px}
+.p52-assist .nextbar{margin:0 0 12px;box-shadow:none;padding:13px;align-items:flex-start}
+.p52-assist .nextbar>.sp{flex-basis:100%}
+.p52-assist #teacherHelpQueue{box-shadow:none!important;scroll-margin-top:90px;margin:0;padding:14px;border-radius:15px}
+.p52-assist #teacherHelpQueue .file{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr);gap:8px;padding:10px}
+.p52-assist #teacherHelpQueue .file .fi{grid-column:1;grid-row:1}
+.p52-assist #teacherHelpQueue .file .btn{grid-row:2;min-height:34px;min-width:0;white-space:normal}
+.p52-assist #teacherHelpQueue .file .btn:first-of-type{grid-column:2}
+.p52-assist #teacherHelpQueue .file .btn:last-of-type{grid-column:3}
+.p52-assist #teacherHelpQueue .file .sp{grid-column:2/4;grid-row:1;min-width:0;overflow-wrap:anywhere}
+.p52-help-empty{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid var(--line);background:var(--panel);border-radius:14px}
+.p52-help-empty>.ui-glyph{width:28px;height:28px;color:var(--ok)}
+.p52-help-empty.p52-help-stale>.ui-glyph{color:var(--warn)}
+.p52-help-empty p{margin:4px 0;color:var(--ink3);font-size:12px}
+.p52-context{background:var(--panel);border:1px solid var(--line);padding:15px;border-radius:16px;margin-bottom:12px}
+.p52-context .chips{margin:0;gap:7px}
+.p52-context .chip{border-radius:10px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.p52-context-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0}
+.p52-context-title>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.p52-context-title>div:first-child b{font-size:19px}
+.p52-tabs{max-width:100%;flex-wrap:wrap}
+.p52-tabs button{min-height:38px}
+.p52-roster-toolbar{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0 10px}
+.p52-roster-search{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin:12px 0}
+.p52-roster-search label{margin:0;font-size:13px}
+.p52-roster .lrow{border-radius:10px;box-shadow:none;margin:0;min-height:60px}
+.p52-roster .lrow[hidden],#p52RosterEmpty[hidden]{display:none!important}
+.p52-name{border:0;background:transparent;color:var(--ink);padding:1px 0;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.p52-publish.card{margin:0;padding:18px;border-radius:16px}
+.p52-library .card{margin:0 0 10px}
+.p52-library .file{background:var(--panel);border-radius:12px;box-shadow:none}
+.p52-library .file .sp{min-width:0}
+.p52-library .file .fn{white-space:normal;overflow-wrap:anywhere}
+.p52-library .file .muted{overflow-wrap:anywhere}
+.p52-library .file .btn{flex-shrink:0;min-width:38px}
+.p52-filter.card{padding:16px;border-radius:16px}
+.p52-filtergrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.p52-filtergrid>div{min-width:0}
+.p52-filtergrid label{margin:0 0 4px;font-size:12px}
+.p52-filtergrid .p52-filter-check{display:flex;gap:8px;align-items:center;min-height:40px;margin:0;font-weight:700}
+.p52-review{border-left:4px solid var(--accent)}
+.p52-danger{color:var(--bad)!important}
+@media screen and (min-width:1200px){
+ .p52-class-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,.9fr);grid-template-areas:"classes help"}
+ .p52-class-list{grid-area:classes}.p52-assist{grid-area:help}
+ .p52-files-grid{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)}
+ .p52-filtergrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media screen and (max-width:620px){
+ .p52-pagehead{align-items:flex-start;margin-top:6px}
+ .p52-head-actions{width:100%}
+ .p52-action-groups{grid-template-columns:minmax(0,1fr)}
+ .p52-filtergrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .p52-roster-search{grid-template-columns:minmax(0,1fr) auto}
+ .p52-roster-search label{grid-column:1/-1}
+ .p52-publish.card{padding:14px}
+ .p52-tabs{width:100%;justify-content:flex-start}
+ .p52-tabs button{flex:1 1 40%;white-space:normal}
+}
+@media(prefers-reduced-motion:reduce){.p52-class-grid *,.p52-roster .lrow{scroll-behavior:auto}}
 </style>
 </head>
 <body>
@@ -1808,15 +1896,16 @@ function pageClasses() {
   var active = list.filter(function (c) { return !c.archived; });
   var archived = list.filter(function (c) { return c.archived; });
   var first = active[0]; var firstRank = first ? classRank(first)[0] : 9;
-  var ip = infoPair("一个班就是一个固定时段的一群学生。<br>最上面那条「下一步」会猜你现在要按什么：上课时间到了就一键开始（周次自动 +1、日期用今天）。<br>每张班卡点一下标题就展开 / 收起，会记住你的选择；有人举手的班会自动打开。<br>普通班的学生用「名字 + PIN」登入，<b>不用打班级 Code</b>。");
-  var h = moreSeg("classes") + '<div class="row" style="margin-top:6px"><h1>🏫 课堂控制中心</h1>' + ip.btn + '<span class="sp"></span>'
+  var ip = infoPair("一个班就是一个固定时段的一群学生。<br>「待办与协助」的下一步会猜你现在要按什么：上课时间到了就一键开始（周次自动 +1、日期用今天）。<br>每张班卡点一下标题就展开 / 收起，会记住你的选择；有人举手的班会自动打开。<br>普通班的学生用「名字 + PIN」登入，<b>不用打班级 Code</b>。");
+  var h = moreSeg("classes") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">TEACHER WORKSPACE / 教学工作台</div><h1>课堂控制中心</h1><p>掌握所选课堂的进度及待处理事项</p></div><div class="p52-head-actions">' + ip.btn
     + '<button class="btn ghost sm" onclick="openProjector()" title="大字给学生看：班名、QR、交了几个人（不会露出 PIN）"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button>'
     + '<button class="btn ghost sm" onclick="refreshTeacher()" title="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button>'
-    + '<button class="btn sm" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></div>' + ip.box;
+    + '<button class="btn sm" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></div></div>' + ip.box;
   h += teacherCenterHTML(active);
-  h += nextStepHTML();
-  h += helpCardHTML();
-  if (active.length) h += '<h2 class="tc-list-title">班级管理 ' + tipI("所有班级，以及原本的班级操作（设定、成品化、升级等）。") + '</h2>';
+  h += '<div class="p52-class-grid"><aside class="p52-assist"><div class="p52-sectionhead"><h2>待办与协助</h2></div>' + nextStepHTML();
+  var help = helpCardHTML();
+  h += help || '<section class="p52-help-empty' + (T.teacherDataStale ? ' p52-help-stale' : '') + '"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? 'refresh' : 'check') + ' aria-hidden=true></span><div><b>' + (T.teacherDataStale ? '等待更新' : '暂无举手等待') + '</b><p>' + (T.teacherDataStale ? '资料可能不是最新，请刷新确认。' : '所有班级的举手请求会显示在这里。') + '</p></div></section>';
+  h += '</aside><section class="p52-class-list"><div class="p52-sectionhead"><h2 class="tc-list-title">班级管理</h2><span class="pill">' + active.length + ' 个班</span></div>';
   if (!active.length) h += '<div class="card"><div class="empty">还没有班 → 按右上角「➕ 开新班」。</div></div>';
   h += '<div class="flist eq">';
   active.forEach(function (c, i) { h += classCardHTML(c, i === 0 && firstRank <= 2); });
@@ -1826,7 +1915,7 @@ function pageClasses() {
       + archived.map(function (c) { return '<div class="file" style="cursor:pointer" onclick="openClass(' + jsq(c.id) + ')"><span class="fi">📦</span><div class="sp"><div class="fn">' + esc(c.name) + ' <span class="lvl">' + esc(c.level) + '</span></div><span class="pill">已归档</span></div></div>'; }).join("")
       + "</div></details>";
   }
-  app.innerHTML = h;
+  app.innerHTML = h + '</section></div>';
   clearInterval(_classTimer);
   _classTimer = setInterval(function () { if (location.hash === "#/t/classes" && document.visibilityState === "visible" && !document.querySelector("#modals .back")) refreshTeacher(true); }, 60000);
 }
@@ -1877,13 +1966,15 @@ function teacherCenterHTML(list) {
   var status = live ? "上课中" : c.open ? "已开放 · 日期不是今天" : "未上课";
   var h = '<section class="tc-center"><div class="tc-head"><div><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>' + esc(c.name) + '</h2><div class="tc-context">' + esc(demo ? "体验班" : c.level + " · " + c.week) + ' · ' + esc(c.date || "未设日期") + '</div></div><div class="tc-select"><label for="tcClass">当前操作班级</label><select id="tcClass" onchange="teacherCenterPick(this.value)">' + list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.id ? " selected" : "") + '>' + esc(x.name) + (inClassToday(x) ? " · 上课中" : "") + '</option>'; }).join("") + '</select><span style="display:inline-flex;align-items:center;gap:6px"><span class="tc-status ' + (live ? "tc-live" : "") + '"><span></span>' + status + '</span>' + tipI("统计按所选班的当前周次及日期；未上课时显示最近设置的课堂记录，不等于今天出席人数。原有班级操作在下方「班级管理」。") + '</span>' + '</div></div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">数据更新失败，以下可能是旧资料，请刷新后确认。</div>';
-  h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><div><small>现场提交人数</small><b>' + m.people + '</b><span>不含在家交</span></div><div><small>提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录</span></div><div><small>待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理</span></div><div><small>举手等待</small><b>' + m.help + '</b><span>当前所选班</span></div></div>';
-  h += '<div class="tc-actions"><button class="btn" onclick="openClass(' + id + ')">' + (c.open ? "<span class=ui-glyph data-ui-icon=settings aria-hidden=true></span> 课堂设置 / 换周" : "<span class=ui-glyph data-ui-icon=play aria-hidden=true></span> 开始上课") + '</button>';
+  h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><div><small><span class=ui-glyph data-ui-icon=users aria-hidden=true></span> 现场提交人数</small><b>' + m.people + '</b><span>不含在家交</span></div><div><small><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录</span></div><div class="' + (m.pending ? 'p52-attention' : '') + '"><small><span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> 待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理</span></div><div class="' + (m.help ? 'p52-attention' : '') + '"><small><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 举手等待</small><b>' + m.help + '</b><span>当前所选班</span></div></div>';
+  h += '<div class="p52-action-groups"><div class="p52-action-group"><div class="p52-action-label">课堂操作</div><div class="tc-actions"><button class="btn" onclick="openClass(' + id + ')">' + (c.open ? "<span class=ui-glyph data-ui-icon=settings aria-hidden=true></span> 课堂设置 / 换周" : "<span class=ui-glyph data-ui-icon=play aria-hidden=true></span> 开始上课") + '</button>';
   if (c.open) h += '<button class="btn red" onclick="stopClass(' + id + ')"><span class=ui-glyph data-ui-icon=stop aria-hidden=true></span> 下课</button>';
-  h += '<button class="btn ghost" onclick="teacherCodeFor(' + id + ',true,true)"' + (c.date ? "" : " disabled") + '><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 待检查 Code</button><button class="btn ghost" onclick="teacherCodeFor(' + id + ',false,false)"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 全部 Code</button><button class="btn ghost" onclick="openProjector(' + id + ')"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button><button class="btn ghost" onclick="teacherFilesFor(' + id + ')"><span class=ui-glyph data-ui-icon=book aria-hidden=true></span> 课程资料</button>';
-  if (!demo) h += '<button class="btn ghost" onclick="teacherTrackerFor(' + id + ')"><span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> 学生进度</button>';
+  h += '</div></div><div class="p52-action-group"><div class="p52-action-label">检查与协助</div><div class="tc-actions"><button class="btn' + (m.pending && !T.teacherDataStale ? '' : ' ghost') + '" onclick="teacherCodeFor(' + id + ',true,true)"' + (c.date ? "" : " disabled") + '><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 待检查 Code' + (m.pending ? ' <span class="p52-count">' + m.pending + '</span>' : '') + '</button><button class="btn ghost" onclick="teacherCodeFor(' + id + ',false,false)"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 全部 Code</button>';
   if (waitingHelp().length) h += '<button class="btn ghost" onclick="teacherHelpFocus()"><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 查看举手队列（全班级 ' + waitingHelp().length + '）</button>';
-  h += '</div>';
+  h += '</div></div><div class="p52-action-group"><div class="p52-action-label">教学工具</div><div class="tc-actions"><button class="btn ghost" onclick="openProjector(' + id + ')"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button><button class="btn ghost" onclick="teacherFilesFor(' + id + ')"><span class=ui-glyph data-ui-icon=book aria-hidden=true></span> 课程资料</button>';
+  if (!demo) h += '<button class="btn ghost" onclick="teacherTrackerFor(' + id + ')"><span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> 学生进度</button>';
+
+  h += '</div></div></div>';
   if (!demo && live && typeof quizRowHTML === "function") h += '<div class="tc-quiz">' + quizRowHTML(c) + '</div>';
   return h + '</section>';
 }
@@ -1957,7 +2048,7 @@ function nextStepHTML() {
   if (live.length) {
     var c = live[0], ss = sessionStats(c), hw = waitingHelp().length, left = ss.total - ss.submitted;
     s = { tone: hw ? "bad" : "ok", t: "● " + c.name + " 上课中 · " + c.week + (live.length > 1 ? "（另外 " + (live.length - 1) + " 班也在上）" : ""),
-      d: (ss.total ? (left > 0 ? "还有 " + left + " 人没交 Code" : "全部交了 ✅") : "还没有人交") + (hw ? " · 🙋 " + hw + " 人举手（看下面）" : ""),
+      d: (ss.total ? (left > 0 ? "还有 " + left + " 人没交 Code" : "全部交了 ✅") : "还没有人交") + (hw ? " · 🙋 " + hw + " 人举手（看协助区）" : ""),
       b: "📥 看 Code", f: "teacherCodeFor(" + jsq(c.id) + ",true,true)" };
   }
   if (!s) {
@@ -2101,18 +2192,18 @@ function pageTracker() {
   var c = trackerClass();
   var unb = UI.trackerCls === "__unbound__";
   var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长；每个月底在「📨 月报」审核、一键发月报。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「👥 名单」点进学生就看得到。");
-  var h = '<div class="row" style="margin-top:6px"><h1>📊 追踪表</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="exportExcel()"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 导出 Excel</button></div>' + ip.box;
+  var h = '<div class="p52-pagehead"><div><div class="p52-eyebrow">STUDENT MANAGEMENT / 学生管理</div><h1>学生管理</h1><p>班级名单、出席、学习进度与月报</p></div><div class="p52-head-actions">' + ip.btn + '<button class="btn ghost sm" onclick="exportExcel()"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 导出 Excel</button></div></div>' + ip.box;
   var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
   var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
-  h += '<div class="chips">' + act.concat(arc).map(function (x) {
+  h += '<section class="p52-context"><div class="p52-sectionhead"><h2>选择班级</h2><span class="muted">' + act.length + ' 个活动班</span></div><div class="chips">' + act.concat(arc).map(function (x) {
     return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="setTrackerCls(' + jsq(x.id) + ')">' + esc(x.name) + "<small>" + esc(x.level) + " · " + studentsOf(x).length + " 人</small>" + (typeof repDueMonths === "function" && repDueMonths(x).length ? '<span class="cdot"></span>' : "") + "</button>";
-  }).join("") + '<button class="chip warn' + (unb ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\')">⚠ 未绑班<small>' + unbound().length + " 人</small></button>" + (typeof leftChipHTML === "function" ? leftChipHTML(UI.trackerCls === "__left__") : "") + "</div>";
+  }).join("") + '<button class="chip warn' + (unb ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\')">⚠ 未绑班<small>' + unbound().length + " 人</small></button>" + (typeof leftChipHTML === "function" ? leftChipHTML(UI.trackerCls === "__left__") : "") + "</div></section>";
   if (unb) { app.innerHTML = h + unboundHTML(); return; }
   if (UI.trackerCls === "__left__" && typeof leftStudentsHTML === "function") { app.innerHTML = h + leftStudentsHTML(); return; }
   if (!c) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班 → 先去「🏫 上课」开班。</div></div>'; return; }
   if (!UI.week) UI.week = c.week || "W1";
-  h += '<div class="row" style="margin:10px 0 4px"><div class="seg">'
-    + [["students", "👥 名单"], ["progress", "📊 完成度 + 出席"], ["today", "📝 今天"], ["report", "📨 月报"]].map(function (t) { return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="setTrackerTab(\'' + t[0] + '\')">' + t[1] + (t[0] === "report" && typeof repDueMonths === "function" && repDueMonths(c).length ? '<span class="segdot"></span>' : "") + "</button>"; }).join("")
+  h += '<div class="p52-context-title"><div><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">' + studentsOf(c).length + ' 位学生</span></div><div class="seg p51-seg p52-tabs">'
+    + [["students", "users", "名单"], ["progress", "chart", "完成度 + 出席"], ["today", "clipboard", "今天"], ["report", "file", "月报"]].map(function (t) { return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="setTrackerTab(\'' + t[0] + '\')">'  + '<span class=ui-glyph data-ui-icon=' + t[1] + ' aria-hidden=true></span> ' + t[2] + (t[0] === "report" && typeof repDueMonths === "function" && repDueMonths(c).length ? '<span class="segdot"></span>' : "") + "</button>"; }).join("")
     + "</div></div>";
   if (UI.trackerTab === "students") h += studentsHTML(c);
   else if (UI.trackerTab === "today") h += todayHTML(c);
@@ -2142,7 +2233,7 @@ async function bindStudent(sid, cid) {
 /* ---------- 学生名单 ---------- */
 function studentsHTML(c) {
   var list = studentsOf(c);
-  var h = '<div class="row" style="margin-top:10px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">共 ' + list.length + ' 位</span><span class="sp"></span>'
+  var h = '<div class="row p52-roster-toolbar"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">共 ' + list.length + ' 位</span><span class="sp"></span>'
     + '<button class="btn ghost sm" onclick="togglePick()">' + (UI.pickMode ? "完成选择" : "☑ 选择") + "</button>"
     + '<button class="btn ghost sm" onclick="openImport()" title="Excel / 复制贴上 / 报名表 CSV"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 导入名单</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 加学生</button></div>';
   if (UI.pickMode) {
@@ -2150,14 +2241,26 @@ function studentsHTML(c) {
     h += '<div class="card flat" style="padding:10px 14px"><div class="row"><span>已选 <b>' + n + '</b> 位</span><span class="sp"></span><button class="btn red sm" onclick="deletePicked()"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除打勾的学生</button></div></div>';
   }
   if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生 → 按「➕ 加学生」或「📥 导入名单」。</div></div>';
-  h += '<div class="llist">';
+  if (!UI.pickMode) h += '<div class="p52-roster-search"><label for="p52RosterSearch">查找本班学生</label><input id="p52RosterSearch" placeholder="姓名 / 年级 / 学校" oninput="filterTeacherRoster(this.value)"><span id="p52RosterCount" class="muted" role="status">显示 ' + list.length + ' 位</span></div>';
+  h += '<div class="llist p52-roster" id="p52Roster">';
   list.forEach(function (s, i) {
-    h += '<div class="lrow" style="animation-delay:' + Math.min(i * 20, 300) + 'ms">'
+    h += '<div class="lrow" data-roster-search="' + esc([s.name,s.grade,s.school].filter(Boolean).join(" ")) + '" style="animation-delay:' + Math.min(i * 20, 300) + 'ms">'
       + (UI.pickMode ? '<input type="checkbox" class="pickbox"' + (UI.picks[s.id] ? " checked" : "") + ' onchange="UI.picks[' + jsq(s.id) + ']=this.checked;pageTracker()">' : '<span class="muted mono">' + (i + 1) + "</span>")
-      + '<div class="sp"><span class="nm" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + '</span><div class="muted" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([s.grade, s.school, s.start_date ? "开课 " + s.start_date : ""].filter(Boolean).join(" · ") || "—") + "</div></div>"
+      + '<div class="sp"><button type="button" class="nm p52-name" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + '</button><div class="muted" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([s.grade, s.school, s.start_date ? "开课 " + s.start_date : ""].filter(Boolean).join(" · ") || "—") + "</div></div>"
       + '<span class="pill acc mono">PIN ' + esc(s.pin) + "</span></div>";
   });
-  return h + "</div>";
+  return h + '</div><div id="p52RosterEmpty" class="empty" hidden>没有符合的学生。</div>';
+}
+function filterTeacherRoster(q) {
+  var list = $("p52Roster"), count = $("p52RosterCount"), empty = $("p52RosterEmpty");
+  if (!list || !count || UI.pickMode) return;
+  var query = String(q || "").trim().toLowerCase(), shown = 0;
+  list.querySelectorAll("[data-roster-search]").forEach(function (row) {
+    row.hidden = !String(row.dataset.rosterSearch || "").toLowerCase().includes(query);
+    if (!row.hidden) shown++;
+  });
+  count.textContent = "显示 " + shown + " 位";
+  if (empty) empty.hidden = shown > 0;
 }
 function togglePick() { UI.pickMode = !UI.pickMode; UI.picks = {}; pageTracker(); }
 async function deletePicked() {
@@ -2503,15 +2606,15 @@ function pageFiles() {
   levels.forEach(function (l) { opts += '<option value="level:' + esc(l) + '">📢 全部 ' + esc(l) + " 班</option>"; });
   if (!opts) opts = '<option value="">（先开一个班）</option>';
   var ip = infoPair("选发给哪个班（或某个 Level 的全部班）、第几周。学生登入后在「文件」看得到他们班<b>整年</b>所有周的文件。<br>同一个班、同一周、同一个文件名再发一次，会换成新的。单个文件最多 30 MB。");
-  var h = '<div class="tc-shortcuts"><span class="tc-kicker">教学资源</span><button class="btn ghost sm" onclick="go(\'#/t/quiz\')">📝 问答 / 题库</button><button class="btn ghost sm" onclick="go(\'#/t/chal\')">🧩 挑战</button></div>' + '<div class="row" style="margin-top:6px"><h1>📤 发文件</h1>' + ip.btn + "</div>" + ip.box
-    + '<div class="card"><div class="grid2"><div><label>发给哪个班</label><select id="fTarget" onchange="UI.filesTarget=this.value;fillFileWeeks()">' + opts + "</select></div>"
-    + '<div><label>第几周</label><select id="fWeek" onchange="UI.filesWeek=this.value"></select></div>'
-    + '<div><label>文件名（例如 W05_FL.ino）</label><input id="fName"></div><div><label>说明（可选）</label><input id="fDesc" placeholder="例如：今天的范例程序"></div></div>'
+  var h = '<div class="tc-shortcuts"><span class="tc-kicker">教学资源</span><button class="btn ghost sm" onclick="go(\'#/t/quiz\')">📝 问答 / 题库</button><button class="btn ghost sm" onclick="go(\'#/t/chal\')">🧩 挑战</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">TEACHING RESOURCES / 教学资源</div><h1>教学资源</h1><p>发放本周资料，管理已发布文件</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box
+    + '<div class="p52-files-grid"><section class="p52-publish card"><div class="p52-sectionhead"><h2>发布资料</h2><span class="pill">最多 30 MB / 文件</span></div><div class="grid2"><div><label for="fTarget">发给哪个班</label><select id="fTarget" onchange="UI.filesTarget=this.value;fillFileWeeks()">' + opts + "</select></div>"
+    + '<div><label for="fWeek">第几周</label><select id="fWeek" onchange="UI.filesWeek=this.value"></select></div>'
+    + '<div><label for="fName">文件名（例如 W05_FL.ino）</label><input id="fName"></div><div><label for="fDesc">说明（可选）</label><input id="fDesc" placeholder="例如：今天的范例程序"></div></div>'
     + '<div class="seg" style="margin-top:12px"><button class="' + (UI.filesMode === "code" ? "on" : "") + '" onclick="UI.filesMode=\'code\';pageFiles()">📋 贴 Code</button><button class="' + (UI.filesMode === "file" ? "on" : "") + '" onclick="UI.filesMode=\'file\';pageFiles()">📎 上传文件</button></div>'
-    + (UI.filesMode === "code" ? '<label>Code（会存成 .ino）</label><textarea class="code" id="fCode" placeholder="把要给学生的 code 贴在这里"></textarea><button class="btn" style="margin-top:10px" onclick="publishCode()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 发这份 Code</button>'
-      : '<label>选文件（PDF / ZIP / 图片 / .ino / PPT…）</label><input type="file" id="fFile"><button class="btn" style="margin-top:10px" onclick="uploadFile()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传</button>')
-    + '<div id="fMsg"></div></div>'
-    + '<div class="card"><div class="row"><b>空间</b><span class="sp"></span><span class="mono muted">' + sizeText(used) + " / 1 GB</span></div><div class=\"bar\" style=\"margin-top:8px\"><i style=\"width:" + pct.toFixed(1) + '%"></i></div></div>';
+    + (UI.filesMode === "code" ? '<label for="fCode">Code（会存成 .ino）</label><textarea class="code" id="fCode" placeholder="把要给学生的 code 贴在这里"></textarea><button class="btn" style="margin-top:10px" onclick="publishCode()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 发这份 Code</button>'
+      : '<label for="fFile">选文件（PDF / ZIP / 图片 / .ino / PPT…）</label><input type="file" id="fFile"><button class="btn" style="margin-top:10px" onclick="uploadFile()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传</button>')
+    + '<div id="fMsg"></div></section>'
+    + '<section class="p52-library"><div class="p52-sectionhead"><h2>已发布文件</h2><span class="pill">' + T.files.length + ' 份</span></div><div class="card"><div class="row"><b>储存空间</b><span class="sp"></span><span class="mono muted">' + sizeText(used) + " / 1 GB</span></div><div class=\"bar\" style=\"margin-top:8px\"><i style=\"width:" + pct.toFixed(1) + '%"></i></div></div>';
   var groups = {}, order = [];
   T.files.slice().sort(function (a, b) { var wa = a.week ? weekNum(a.week) : 0, wb = b.week ? weekNum(b.week) : 0; return wb - wa || String(b.created_at).localeCompare(String(a.created_at)); })
     .forEach(function (f) { var k = fileTargetName(f); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(f); });
@@ -2520,10 +2623,10 @@ function pageFiles() {
     h += '<div class="sec">' + esc(k) + "</div>";
     groups[k].forEach(function (f) {
       h += '<div class="file"><span class="fi">' + fileIcon(f.filename) + '</span><div class="sp"><div class="fn">' + esc(f.filename) + '</div><div class="muted">' + esc(f.week || "通用") + (f.description ? " · " + esc(f.description) : "") + " · " + esc(fmtTime(f.updated_at || f.created_at)) + " · " + sizeText(f.size) + "</div></div>"
-        + '<button class="btn ghost sm" onclick="downloadFile(' + jsq(f.id) + ')">⬇</button><button class="btn red sm" onclick="deleteFile(' + jsq(f.id) + ')" aria-label="删除"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span></button></div>';
+        + '<button class="btn ghost sm" onclick="downloadFile(' + jsq(f.id) + ')" aria-label="下载"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span></button><button class="btn red sm" onclick="deleteFile(' + jsq(f.id) + ')" aria-label="删除"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span></button></div>';
     });
   });
-  app.innerHTML = h;
+  app.innerHTML = h + "</section></div>";
   var sel = $("fTarget");
   if (UI.filesTarget && Array.prototype.some.call(sel.options, function (o) { return o.value === UI.filesTarget; })) sel.value = UI.filesTarget;
   UI.filesTarget = sel.value;
@@ -2603,7 +2706,7 @@ async function deleteFile(id) {
    ================================================================= */
 async function pageSettings() {
   var app = $("app");
-  app.innerHTML = moreSeg("settings") + '<div class="row" style="margin-top:6px"><h1>⚙️ 设定</h1></div><div class="loading"><i></i><i></i><i></i></div>';
+  app.innerHTML = moreSeg("settings") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">SETTINGS / 系统设定</div><h1>系统设定</h1><p>备份、课程资料与设备提醒</p></div></div><div class="loading"><i></i><i></i><i></i></div>';
   if (CFG.GOOGLE_CLIENT_ID) loadScript("https://accounts.google.com/gsi/client").catch(function () {});
   var st = (await sb.rpc("backup_status")).data || {};
   var sess = (await sb.auth.getSession()).data.session;
@@ -2614,7 +2717,7 @@ async function pageSettings() {
   var ipC = infoPair("课程表（每周主题、挑战、小游戏第几周开）来自 <b>course.json</b>，跟 Server.py 的 Course/course.json 是同一份。<br>放在 Supabase 的私人空间，只有登入的人拿得到。要更新就在这里再上传一次（覆盖）。");
   var repoCourse = await repoCourseStillThere();
   var weeksListed = COURSE ? LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · ") : "";
-  var h = moreSeg("settings") + '<div class="row" style="margin-top:6px"><h1>⚙️ 设定</h1></div>'
+  var h = moreSeg("settings") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">SETTINGS / 系统设定</div><h1>系统设定</h1><p>备份、课程资料与设备提醒</p></div></div>'
     + '<div class="card' + (st.connected ? "" : " glow") + '"><h2>💾 Google Drive 备份 ' + ipB.btn + "</h2>" + ipB.box
     + (st.connected ? '<div class="okbox">✅ 已连接' + (st.email ? "：" + esc(st.email) : "") + "</div>" : '<div class="err">还没连接 · 现在没有自动备份</div>')
     + '<div class="tiles"><div class="tile"><small>最后备份</small><b style="font-size:16px">' + esc(st.last_at ? fmtTime(st.last_at) : "—") + "</b></div><div class=\"tile\"><small>最后检查</small><b style=\"font-size:16px\">" + esc(st.last_try ? fmtTime(st.last_try) : "—") + "</b></div></div>"
@@ -3159,17 +3262,18 @@ function pageCode() {
   var ip = infoPair("按「班 + 第几周 + 日期」分开。同一个学生同一堂交不同任务（基础 / 挑战 1 / 挑战 2）分开存；同一个任务重交才覆盖，而且要重新检查。<br>"
     + "按任务方块 = 检查过，这个任务算完成（同组一起交的会一起算）。<br><b>🏠 在家交</b>的不算出席，一样要你检查。<br>"
     + "<b>💾</b> = 写进你电脑的资料夹（第一次会问你选哪个资料夹，要用电脑的 Chrome / Edge）；打勾几位再按 <b>⬇ zip</b> = 下载成 zip，里面也是一样的 ByName / ByClass 资料夹。");
-  var h = moreSeg("code") + '<div class="row" style="margin-top:6px"><h1>📥 交的 Code</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="liveRefresh()" aria-label="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button></div>' + ip.box;
+  var h = moreSeg("code") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">CODE REVIEW / 作品检查</div><h1>Code 检查</h1><p>按班级与课堂筛选、连续检查学生作品</p></div><div class="p52-head-actions">' + ip.btn + '<button class="btn ghost sm" onclick="liveRefresh()" aria-label="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button></div></div>' + ip.box;
   h += helpCardHTML();
-  h += '<div class="card flat" style="padding:12px"><div class="grid2"><input id="codeSearch" aria-label="找学生" placeholder="🔍 找学生" value="' + esc(F.q) + '" oncompositionstart="this.dataset.composing=1;clearTimeout(window._cq)" oncompositionend="delete this.dataset.composing;scheduleCodeSearch(this)" oninput="scheduleCodeSearch(this)">'
-    + '<select onchange="codeSetFilter(\'cls\',this.value)"><option value="">全部班</option>' + T.classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cls === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select>"
-    + '<select onchange="codeSetFilter(\'wk\',this.value)"><option value="">全部周</option>' + WEEKS.filter(function (w) { return wks[w]; }).map(function (w) { return '<option' + (F.wk === w ? " selected" : "") + ">" + w + "</option>"; }).join("") + "</select>"
-    + '<select aria-label="日期" onchange="codeSetFilter(\'date\',this.value)"><option value="">全部日期</option>' + dates.map(function (d) { return '<option value="' + esc(d) + '"' + (F.date === d ? " selected" : "") + '>' + esc(d) + '</option>'; }).join("") + '</select>'
-    + '<select onchange="codeSetFilter(\'task\',this.value)"><option value="">全部任务</option>' + TASKS.map(function (t) { return '<option value="' + t + '"' + (F.task === t ? " selected" : "") + ">" + taskName(t) + "</option>"; }).join("") + "</select>"
-    + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (F.todo ? " checked" : "") + ' onchange="codeSetFilter(\'todo\',this.checked)"> 只看待检查</label></div></div>';
+  h += '<div class="card p52-filter"><div class="p52-sectionhead"><h2>筛选提交记录</h2><span class="muted">' + groups.length + ' 个课堂记录</span></div><div class="p52-filtergrid"><div><label for="codeSearch">学生</label><input id="codeSearch" aria-label="找学生" placeholder="🔍 找学生" value="' + esc(F.q) + '" oncompositionstart="this.dataset.composing=1;clearTimeout(window._cq)" oncompositionend="delete this.dataset.composing;scheduleCodeSearch(this)" oninput="scheduleCodeSearch(this)"></div>'
+    + '<div><label for="p52Codecls">班级</label><select id="p52Codecls" onchange="codeSetFilter(\'cls\',this.value)"><option value="">全部班</option>' + T.classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cls === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select></div>"
+    + '<div><label for="p52Codewk">周次</label><select id="p52Codewk" onchange="codeSetFilter(\'wk\',this.value)"><option value="">全部周</option>' + WEEKS.filter(function (w) { return wks[w]; }).map(function (w) { return '<option' + (F.wk === w ? " selected" : "") + ">" + w + "</option>"; }).join("") + "</select></div>"
+    + '<div><label for="p52Codedate">日期</label><select id="p52Codedate" aria-label="日期" onchange="codeSetFilter(\'date\',this.value)"><option value="">全部日期</option>' + dates.map(function (d) { return '<option value="' + esc(d) + '"' + (F.date === d ? " selected" : "") + '>' + esc(d) + '</option>'; }).join("") + '</select></div>'
+    + '<div><label for="p52Codetask">任务</label><select id="p52Codetask" onchange="codeSetFilter(\'task\',this.value)"><option value="">全部任务</option>' + TASKS.map(function (t) { return '<option value="' + t + '"' + (F.task === t ? " selected" : "") + ">" + taskName(t) + "</option>"; }).join("") + "</select></div>"
+    + '<label class="p52-filter-check"><input type="checkbox"' + (F.todo ? " checked" : "") + ' onchange="codeSetFilter(\'todo\',this.checked)"> 只看待检查</label></div></div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">资料可能未更新，请刷新后再开始检查。</div>';
-  h += '<section class="tc-review-launch"><div><div class="tc-kicker">CODE REVIEW · 连续检查</div><h2>待检查 ' + queueCount + ' 组 / 单人作品 ' + tipI("按当前筛选逐份检查；同组作品只排一次。跳过不改变任何状态。") + '</h2></div><div class="tc-actions"><button class="btn" onclick="startReviewQueue()"' + (queueCount && !T.teacherDataStale ? "" : " disabled") + '>▶ 开始连续检查</button><button class="btn ghost" onclick="codeResetFilters()">清除筛选</button></div></section>';
+  h += '<section class="tc-review-launch p52-review"><div><div class="tc-kicker">CODE REVIEW · 连续检查</div><h2>待检查 ' + queueCount + ' 组 / 单人作品 ' + tipI("按当前筛选逐份检查；同组作品只排一次。跳过不改变任何状态。") + '</h2></div><div class="tc-actions"><button class="btn" onclick="startReviewQueue()"' + (queueCount && !T.teacherDataStale ? "" : " disabled") + '>▶ 开始连续检查</button><button class="btn ghost" onclick="codeResetFilters()">清除筛选</button></div></section>';
   if (!groups.length) h += '<div class="card"><div class="empty">' + (F.q.trim() ? "没有找到符合的学生提交，请试试其他名字。" : "当前筛选没有符合的提交，可清除筛选查看全部。") + '</div></div>';
+  if (groups.length) h += '<div class="p52-sectionhead"><h2>提交记录</h2><span class="muted">按课堂展开 / 收起</span></div>';
   groups.forEach(function (g, gi) {
     var live = groupIsLive(g), todo = g.items.filter(function (s) { return !s.checked; }).length;
     var allHome = g.items.every(function (s) { return s.home; });
@@ -3183,7 +3287,7 @@ function pageCode() {
     if (open) {
       var c = findClass(g.class_id);
       if (live && c) { var st = sessionStats(c); h += '<div class="muted" style="margin-bottom:8px">交了 <b>' + st.submitted + "/" + st.total + "</b>" + (st.missing.length ? " · 还没交：" + st.missing.map(esc).join("、") : " · 全部交了 ✅") + "</div>"; }
-      h += '<div class="row" style="gap:6px;margin-bottom:10px"><button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 存这堂到资料夹</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 这堂全部检查过</button><button class="btn ghost sm" onclick="deleteGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这一堂</button></div>';
+      h += '<div class="row" style="gap:6px;margin-bottom:10px"><button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 存这堂到资料夹</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 这堂全部检查过</button><button class="btn ghost sm p52-danger" onclick="deleteGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这一堂</button></div>';
       if (!cards.length) h += '<div class="empty">没有符合的提交。</div>';
       h += '<div class="grid">';
       cards.forEach(function (st) {
@@ -3285,7 +3389,7 @@ function thRecords(c, sid, year, sem) {
 function pageTakehome() {
   var app = $("app"), c = thClass();
   var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费。平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>今年之前所有周</b>的作品里挑。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：今年最早挑的 3 件免费，之后的自费。");
-  var h = moreSeg("takehome") + '<div class="tc-shortcuts"><span class="tc-kicker">运营</span><button class="btn ghost sm" onclick="teacherReportFor()" style="position:relative">📨 家长月报' + (typeof repDueAny === "function" && repDueAny() ? '<span class="segdot"></span>' : '') + '</button></div>' + '<div class="row" style="margin-top:6px"><h1>📦 作品带回家</h1>' + ip.btn + "</div>" + ip.box;
+  var h = moreSeg("takehome") + '<div class="tc-shortcuts"><span class="tc-kicker">运营</span><button class="btn ghost sm" onclick="teacherReportFor()" style="position:relative">📨 家长月报' + (typeof repDueAny === "function" && repDueAny() ? '<span class="segdot"></span>' : '') + '</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">OPERATIONS / 运营管理</div><h1>作品带回家</h1><p>管理挑选记录、免费名额与付款状态</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box;
   var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
   h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
   if (!c) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班。先去「🏫 上课」开班。</div></div>'; return; }
