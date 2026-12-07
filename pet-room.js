@@ -77,6 +77,29 @@
       '<image class="p5-night" href="'+asset(type+'-night')+'" x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" preserveAspectRatio="none"/>'+
       (paper?'<g class="p5-wallpaper" opacity=".28" pointer-events="none"><path d="M402 -132L758 -58V207L402 137Z" fill="url(#wp)"/></g>':'');
   }
+  // Room lighting uses the actual saved/rendered positions, not extra furniture.
+  // Light pools belong to the background plane; they never intercept taps.
+  function lighting(bot,room,positions,slotOf){
+    const colors=bot?['#b3edff','#8cf6f0']:['#fff1c4','#ffd895'];
+    const defs='<defs><clipPath id="p64-floor"><path d="M28 238L400 143 772 238 544 360H256Z"/></clipPath><radialGradient id="p64-window"><stop stop-color="'+colors[0]+'" stop-opacity=".30"/><stop offset="1" stop-color="'+colors[0]+'" stop-opacity="0"/></radialGradient><radialGradient id="p64-local"><stop stop-color="'+colors[1]+'" stop-opacity=".62"/><stop offset=".55" stop-color="'+colors[1]+'" stop-opacity=".20"/><stop offset="1" stop-color="'+colors[1]+'" stop-opacity="0"/></radialGradient></defs>';
+    const pool=(x,y,rx,ry,cls)=>'<ellipse class="'+cls+'" cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="url(#'+(cls==='p64-window'?'p64-window':'p64-local')+')"/>';
+    let lights=pool(bot?255:238,270,155,64,'p64-window');
+    let dock=false;
+    (room||[]).forEach((r,i)=>{
+      const q=positions[i];if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))return;
+      if(r.id==='lamp')lights+=pool(100+q.x,306+q.y,93,45,'p64-lamp');
+      if(bot&&r.id==='spacepod'){dock=true;lights+=pool(640+q.x,304+q.y,88,32,'p64-dock');}
+      if(bot&&(typeof slotOf==='function'?slotOf(r.id)==='bed':['basket','tent','beanbag','cabin'].includes(r.id)))dock=true;
+    });
+    if(bot&&!dock)lights+=pool(640,304,88,32,'p64-dock');
+    return '<g class="p64-lighting" aria-hidden="true" pointer-events="none">'+defs+'<g clip-path="url(#p64-floor)">'+lights+'</g></g>';
+  }
+  function growth(p){
+    const stages=window.IOTPET.STAGES.map(s=>s[0]),n=clamp(Math.floor(Number(p.stage)||0),0,4);
+    const value=Number(p.xp),xp=Number.isFinite(value)?Math.max(0,value):0,bot=mechanical(p.species);
+    const names=bot?['Parts','Prototype','Test model','Production','Ultimate']:['Baby','Junior','Young','Adult','IoT engineer'];
+    return {stage:n,xp,thresholds:stages,scales:[.76,.83,.9,.96,1],names:stages.map((_,i)=>L(window.IOTPET.stageName(p,i),names[i])),progress:n===4?100:clamp(Math.round((xp-stages[n])/(stages[n+1]-stages[n])*100),0,100),image:asset(species.includes(p.species)?p.species:'dog')};
+  }
   function bowl(){
     return '<g class="p5-bowl" transform="translate(305 320)" pointer-events="none"><ellipse cy="3" rx="28" ry="9" fill="#5b413c" opacity=".15"/><path d="M-24 -12Q-22 6-15 8Q0 13 15 8Q22 6 24-12Z" fill="#91b9a0" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="24" ry="10" fill="#f9e5c6" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="17" ry="6" fill="#9e7759"/><g fill="#b98b62"><circle cx="-8" cy="-14" r="3"/><circle cx="3" cy="-10" r="3"/><circle cx="10" cy="-14" r="3"/><circle cx="-2" cy="-15" r="3"/></g></g>';
   }
@@ -415,7 +438,7 @@
     if(!room||!actor||p.hospital)return;
     const scene=room.querySelector('svg.bg'),bot=room.classList.contains('p4b-tech'),weak=p.hp<=30;
     const control=view.querySelector('.p4b-controls'),reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const blocks=[],layers=[];
+    const blocks=[],layers=[],lightSources=[{x:bot?255:238,y:270,rx:160,ry:88}];
     let restPoint={x:565,y:337},bed=null;
     const foreground=room.querySelector('svg.p6-foreground');
     const source=scene.querySelectorAll('[data-depth]');
@@ -424,6 +447,8 @@
       const q=slot==='bowl'?{x:0,y:0}:{x:Number(g.dataset.x)||0,y:Number(g.dataset.y)||0};
       const b=footprint(slot,id,q,bot);
       blocks.push(b);
+      if(id==='lamp')lightSources.push({x:100+q.x,y:306+q.y,rx:105,ry:65});
+      if(bot&&slot==='bed'&&(!id||id==='spacepod'))lightSources.push({x:640+q.x,y:304+q.y,rx:100,ry:55});
       // Known open bed/dock illustrations have a safe visible surface. Other furniture
       // (tents, enclosed pods, legacy beds) uses the floor beside it instead.
       let layer;
@@ -452,6 +477,8 @@
       const docking=docked?(transition?(transition.kind==='wake'?(transition.startDock??1)*(1-transition.t):transition.t):1):0;
       const fitted=docked?1-(1-(bed.geo.w/116)*.48)*docking:seated?(bot?.61:.66):1;
       actor.style.setProperty('--actor-scale',String((.75+(pos.y-bounds.y0)/(bounds.y1-bounds.y0)*.25)*fitted));
+      const glow=Math.max(0,...lightSources.map(l=>1-Math.hypot((pos.x-l.x)/l.rx,(pos.y-l.y)/l.ry)));
+      actor.style.setProperty('--p64-moonlight',String(Math.round((.88+glow*.12)*1000)/1000));
       if(bed&&bed.rim)bed.rim.style.visibility=docked?'visible':'hidden';
       const pose=motionFrame(activity,away,distance);if(actor.dataset.motion!==activity)actor.dataset.motion=activity;if(actor.dataset.frame!==String(pose))actor.dataset.frame=String(pose);
       anim.draw(pose,activity,away,distance);
@@ -459,8 +486,8 @@
       if(prop&&propFront){const front=toyPos.y>pos.y;prop.style.visibility=front?'hidden':'';propFront.style.visibility=front?'visible':'hidden';}
       layers.forEach(l=>{const front=l.d>pos.y&&!(seated&&bed&&l===bed.layer);if(front!==l.front){l.front=front;l.g.style.visibility=front?'hidden':'';l.clone.style.visibility=front?'visible':'hidden';}});
     };
-    const light=()=>{room.classList.toggle('p4b-night',night);if(btn('light'))btn('light').textContent=night?L('☀ 白昼','☀ Day'):L('☾ 夜晚','☾ Night');};
-    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode'))btn('mode').textContent=classic?L('🎨 手绘','🎨 Illustrated'):L('👕 原装扮','👕 Classic');};
+    const light=()=>{room.classList.toggle('p4b-night',night);room.dataset.night=String(night);if(btn('light')){btn('light').textContent=night?L('☀ 白昼','☀ Day'):L('☾ 夜晚','☾ Night');btn('light').setAttribute('aria-pressed',String(night));}};
+    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode')){btn('mode').textContent=classic?L('🎨 手绘','🎨 Illustrated'):L('👕 原装扮','👕 Classic');btn('mode').setAttribute('aria-pressed',String(classic));}};
     const pauseLabel=()=>{if(btn('pause')){btn('pause').textContent=paused?L('▶ 走动','▶ Walk'):L('Ⅱ 暂停','Ⅱ Pause');btn('pause').setAttribute('aria-pressed',String(paused));}};
     const restLabel=()=>{if(btn('rest')){btn('rest').textContent=pending==='rest'||(transition&&transition.kind==='rest')?L('× 取消','× Cancel'):resting?L('☀ 起床','☀ Wake'):L('☾ 休息','☾ Rest');btn('rest').setAttribute('aria-pressed',String(resting));}};
     function later(f,ms){let id=setTimeout(()=>{timers.delete(id);if(!disposed)f();},ms);timers.add(id);return id;}
@@ -564,7 +591,7 @@
 
     });
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
-    paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):L('点击地面移动 · 点击伙伴互动','Tap the floor to move · tap your companion to interact'));frame=requestAnimationFrame(tick);
+    paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):'');frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

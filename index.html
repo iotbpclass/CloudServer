@@ -1379,7 +1379,7 @@ function moreSeg(active) {
   var groups = [[["classes", "🏫 控制中心"], ["code", "📥 Code 检查"]], [["quiz", "📝 问答"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["inv", "🧰 零件库存"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
-  var dot = { code: !!(T && (T.subs || []).some(function (s) { var c = findClass(s.class_id); return c && inClassToday(c) && s.week === c.week && s.date === c.date && !s.checked; })), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0) };
+  var dot = { code: !!(T && (T.subs || []).some(function (s) { var c = findClass(s.class_id); return c && inClassToday(c) && s.week === c.week && s.date === c.date && !s.checked; })), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0), takehome: typeof repDueAny === "function" && repDueAny() };
   return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
@@ -1736,7 +1736,19 @@ function teacherFilesFor(id) {
   var c = findClass(id); if (!c) return;
   UI.filesTarget = "class:" + id; UI.filesWeek = c.week || ""; go("#/t/files");
 }
-function teacherReportFor() { if (!findClass(UI.trackerCls) || isDemoCls(findClass(UI.trackerCls))) { UI.trackerCls = ""; UI.week = ""; } UI.trackerTab = "report"; go("#/t/tracker"); }
+function teacherReportFor() {
+  var c = findClass(UI.trackerCls);
+  if (T && typeof repDueMonths === "function" && (!c || !repDueMonths(c).length)) {
+    var due = classesByNow().find(function (x) { return repDueMonths(x).length > 0; });
+    if (due) { c = due; UI.trackerCls = due.id; UI.week = ""; UI.picks = {}; UI.pickMode = false; }
+  }
+  if (!c || isDemoCls(c)) { UI.trackerCls = ""; UI.week = ""; }
+  if (c && typeof repDueMonths === "function" && typeof REP !== "undefined") {
+    var months = repDueMonths(c);
+    if (months.length && !months.some(function(x){return x.m===REP.month[c.id];})) REP.month[c.id] = months[0].m;
+  }
+  UI.trackerTab = "report"; go("#/t/tracker");
+}
 function teacherTrackerFor(id) { UI.trackerTab = "progress"; UI.picks = {}; UI.pickMode = false; trackerFor(id); }
 function teacherHelpFocus() {
   var e = $("teacherHelpQueue"); if (e) e.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });

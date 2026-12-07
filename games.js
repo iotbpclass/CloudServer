@@ -448,11 +448,11 @@ function rmRug(id){
   }
   return '<ellipse cx="400" cy="345" rx="250" ry="30" fill="#E57373" opacity=".45"/>';
 }
-function roomSVG(hosp, hr, w, pname, room, editing, bot){
+function roomSVG(hosp, hr, w, pname, room, editing, bot, night){
   if(hosp) return '<svg class="bg" viewBox="0 0 800 380"><rect width="800" height="380" fill="#F1F8FB"/><rect y="290" width="800" height="90" fill="#CFE3EA"/><rect x="40" y="40" width="150" height="110" rx="8" fill="#BFE3F5" stroke="#fff" stroke-width="8"/><g transform="translate(640 70)"><rect x="-40" y="-30" width="80" height="60" rx="10" fill="#fff" stroke="#E53935" stroke-width="5"/><path d="M-12 0 h24 M0 -12 v24" stroke="#E53935" stroke-width="9"/></g><text x="640" y="130" text-anchor="middle" font-size="18" font-weight="900" fill="#C62828" font-family="sans-serif">宠物医院</text><rect x="230" y="250" width="340" height="40" rx="10" fill="#90A4AE"/><rect x="220" y="170" width="18" height="140" rx="6" fill="#78909C"/><rect x="250" y="226" width="320" height="34" rx="12" fill="#ECEFF1"/><rect x="342" y="198" width="116" height="50" rx="20" fill="#B3E5FC"/><g transform="translate(150 120)"><rect x="-4" y="0" width="8" height="170" fill="#B0BEC5"/><rect x="-16" y="-6" width="32" height="44" rx="8" fill="#E1F5FE" stroke="#81D4FA" stroke-width="3"/><path d="M0 38 Q20 80 90 120" stroke="#81D4FA" stroke-width="3" fill="none"/></g></svg>';
   w=w||{}; room=room||[];
   var positions=PetRoom4B.layout(room,slotOf,!!bot);
-  var day=hr>=7&&hr<18, wallH='', rugs='', fl=[], hasBed=false;
+  var day=typeof night==="boolean"?!night:hr>=7&&hr<18, wallH='', rugs='', fl=[], hasBed=false;
   function obj(slot,id,q,body,cls,i){
     var d=PetRoom4B.depth(slot,q);
     return '<g class="'+cls+'" data-slot="'+slot+'" data-item="'+esc(id||'')+'" data-i="'+i+'" data-x="'+q.x+'" data-y="'+q.y+'"'+(slot==='bed'||slot==='furn'||slot==='bowl'?' data-depth="'+(slot==='bowl'?328:d)+'"':'')+' transform="translate('+q.x+' '+q.y+')"><g class="rmb">'+body+'</g></g>';
@@ -468,18 +468,24 @@ function roomSVG(hosp, hr, w, pname, room, editing, bot){
   if(!bot)fl.push({k:328,i:-2,g:obj('bowl','',{x:0,y:0},PetRoom4B.bowl(),'p6-default-bowl',-2)});
   fl.sort(function(a,b){ return a.k-b.k || a.i-b.i; });
   return '<svg class="bg" viewBox="0 '+PetRoom4B.top+' 800 '+PetRoom4B.height+'"><defs>'+rmPaper(w.paper)+'<filter id="nglow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'+
-    PetRoom4B.shell(!!bot,day,w.paper,0)+wallH+rugs+fl.map(function(x){return x.g;}).join('')+'</svg>';
+    PetRoom4B.shell(!!bot,day,w.paper,0)+PetRoom4B.lighting(!!bot,room,positions,slotOf)+wallH+rugs+fl.map(function(x){return x.g;}).join('')+'</svg>';
 
 }
 function hpStr(p){ return hpHearts(p); }
 function saleOn(it){ var s=PD&&PD.sale; return !!(s && s.pct>0 && (it.slot!=='food' || s.food)); }
 function salePrice(it){ return saleOn(it) ? Math.round(it.price*(100-PD.sale.pct)/100) : it.price; }
 function priceTxt(it){ return saleOn(it) ? '<s style="opacity:.6">'+it.price+'</s> '+salePrice(it) : String(it.price); }
+function petGrowthHTML(p){
+  var g=PetRoom4B.growth(p);
+  return '<section class="p64-growth"><div class="p64-growth-head"><div><small>'+cT("成长记录","Growth journal")+'</small><b>'+esc(g.names[g.stage])+'</b></div><span class="pill">'+cT("阶段","Stage")+' '+(g.stage+1)+' / 5</span></div><div class="p64-stages">'+g.names.map(function(n,i){
+    return '<div class="p64-stage'+(i===g.stage?' current':i<g.stage?' reached':' future')+'"'+(i===g.stage?' aria-current="step"':'')+'><div class="p64-stage-art"><img alt="" src="'+g.image+'" style="--stage-size:'+g.scales[i]+'"></div><b>'+esc(n)+'</b><small>☆ '+g.thresholds[i]+'</small></div>';
+  }).join('')+'</div><div class="p64-progress-label"><span>'+cT("学习星星","Learning stars")+'</span><b>'+esc(String(g.xp))+(g.stage<4?' / '+g.thresholds[g.stage+1]:'')+'</b></div><div class="p64-progress" role="progressbar" aria-label="'+cT("当前阶段进度","Current stage progress")+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.progress+'"><i style="width:'+g.progress+'%"></i></div></section>';
+}
 function petDraw(){
   if(window.PetRoom4B)PetRoom4B.stop(false);
   var v=document.getElementById('petView');
   if(!v) return;
-  if(!PD || !PD.ok){ v.innerHTML='<div class="empty">读不到宠物资料，请重试。</div><button class="btn wide" onclick="petLoad()">↻ 重试 / Retry</button>'; return; }
+  if(!PD || !PD.ok){ v.innerHTML='<div class="empty">'+cT('读不到宠物资料，请重试。','Unable to load companion data.')+'</div><button class="btn wide" onclick="petLoad()">↻ '+cT('重试','Retry')+'</button>'; return; }
   var p=PD.pet;
   if(!p){
     v.innerHTML=(PD.actionUnconfirmed?'<div class="g4-notice">请先刷新核对领养状态。 <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>':"")+'<h1>🐾 领养你的宠物 '+tipI('选一只，帮它取名字。作品验收、当堂问答、语法小游戏都会喂它：拿星星给它能量，过 Boss 关让它健康。')+'</h1><p class="sub">'+(PD.stars?'你已经有 '+PD.stars+' 颗星，领养后马上换成 '+(PD.stars*10)+' ⚡！':'')+(PD.pending_bones?' 老师还奖励了你 '+PD.pending_bones+' ⚡，领养后一起给你！':'')+((PD.pending_items||[]).length?' 你还拿到 '+PD.pending_items.length+' 件专属装扮，领养后马上穿上！':'')+'</p>'+
@@ -494,17 +500,18 @@ function petDraw(){
   if(PD.actionUnconfirmed) h+='<div class="g4-notice" role="status">操作结果未确认，请先刷新宠物资料。 / Refresh to verify the previous action. <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>';
   if(PD.sale){ var zhe=(10-PD.sale.pct/10).toFixed(PD.sale.pct%10?1:0).replace(/\.0$/,''), left=PD.sale.until?Math.floor((new Date(PD.sale.until+'T23:59:59+08:00')-new Date())/86400000):null;
     h+='<div class="salebn" onclick="PTAB=\'hat\';petDraw();setTimeout(function(){var e=document.querySelector(\'.shop\');if(e)e.scrollIntoView({behavior:\'smooth\'});},50)"><div class="sb-l">🎉</div><div class="sb-m"><b>全场 '+zhe+' 折！</b><span>所有装扮、家具便宜 '+PD.sale.pct+'%'+(PD.sale.food?'，连食物也打折':'')+(PD.sale.until?'　·　'+('有效期至 '+esc(PD.sale.until)):'')+'</span></div><div class="sb-r">去逛 ›</div></div>'; }
-  h+='<div class="p4b-room-heading"><div><small>COMPANION SPACE / 学习伙伴空间</small><b>'+(BOT?'TECH LAB · 科技实验室':'PET COTTAGE · 温馨小屋')+'</b></div><span class="pill">'+(BOT?'⚙ '+IOTPET.stageName(p,s):'🐾 '+IOTPET.stageName(p,s))+'</span></div>'+ '<div class="room'+(p.hospital?' hosp':' p4b-room '+(BOT?'p4b-tech':'p4b-cottage'))+(PEDIT?' editing':'')+(!p.hospital&&PetRoom4B.nightDefault(hr)?' p4b-night':'')+((p.bond_lv||1)>=5?' neon':'')+'" data-night="'+(hr<7||hr>=18)+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT,BOT)+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" '+(p.hospital?'onclick="petPoke()"':'')+' id="petEl">'+(p.hospital?IOTPET.svg(p,{size:300}):PetRoom4B.character(p,false))+'</div></div>'+(!p.hospital?'<svg class="p6-foreground" aria-hidden="true" viewBox="0 '+PetRoom4B.top+' 800 '+PetRoom4B.height+'"></svg>':'')+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
+  h+='<div class="p4b-room-heading"><div><small>COMPANION SPACE / 学习伙伴空间</small><b>'+(BOT?'TECH LAB · 科技实验室':'PET COTTAGE · 温馨小屋')+'</b></div><span class="pill">'+(BOT?'⚙ '+IOTPET.stageName(p,s):'🐾 '+IOTPET.stageName(p,s))+'</span></div>'+ '<div class="room'+(p.hospital?' hosp':' p4b-room '+(BOT?'p4b-tech':'p4b-cottage'))+(PEDIT?' editing':'')+(!p.hospital&&PetRoom4B.nightDefault(hr)?' p4b-night':'')+((p.bond_lv||1)>=5?' neon':'')+'" data-night="'+PetRoom4B.nightDefault(hr)+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT,BOT,PetRoom4B.nightDefault(hr))+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" '+(p.hospital?'onclick="petPoke()"':'')+' id="petEl">'+(p.hospital?IOTPET.svg(p,{size:300}):PetRoom4B.character(p,false))+'</div></div>'+(!p.hospital?'<svg class="p6-foreground" aria-hidden="true" viewBox="0 '+PetRoom4B.top+' 800 '+PetRoom4B.height+'"></svg>':'')+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
   if(!p.hospital) h+='<div class="p4b-controls"><div class="p4b-tools"><button type="button" data-control="pause">'+cT('Ⅱ 暂停','Ⅱ Pause')+'</button>'+
     '<button type="button" data-control="rest">'+cT('☾ 休息','☾ Rest')+'</button><button type="button" data-control="play">'+cT('♡ 互动','♡ Interact')+'</button>'+
-    '<button type="button" data-control="light">'+cT('☾ 夜晚','☾ Night')+'</button><button type="button" onclick="petEditRoom()">'+cT('✏️ 布置','✏️ Decorate')+'</button></div><div class="p6-mode"><button type="button" data-control="mode">'+cT('👕 原装扮','👕 Classic')+'</button>'+tipI(cT('装扮会跟着角色移动，玩具放在地面。「原装扮」= 旧版画法，装扮细节比较完整。','Wearables move with your companion; toys stay on the floor. "Classic" = the original drawing with full outfit details.'))+'</div><small data-status role="status">'+(mood==='weak'?cT('休息中','Resting'): cT('点击地面移动 · 点击伙伴互动','Tap the floor to move · tap your companion to interact'))+'</small></div>';
+    '<button type="button" data-control="light">'+cT('☾ 夜晚','☾ Night')+'</button><button type="button" onclick="petEditRoom()">'+cT('✏️ 布置','✏️ Decorate')+'</button></div><div class="p6-mode"><button type="button" data-control="mode">'+cT('👕 原装扮','👕 Classic')+'</button>'+tipI(cT('点击地面移动，点击伙伴互动。装扮会跟着角色移动，玩具放在地面。「原装扮」= 旧版画法，装扮细节比较完整。','Tap the floor to move; tap your companion to interact. Wearables move with your companion; toys stay on the floor. "Classic" = the original drawing with full outfit details.'))+'</div><small data-status role="status">'+(mood==='weak'?cT('休息中','Resting'): '' )+'</small></div>';
   if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 现在处于休息状态。<br>恢复方式（有空时再做即可）：<b>📝 每日 3 题答对 2 题</b>、<b>🕵️ 侦探 / 🔌 接线过关一题</b>（补做旧周也算）、或小游戏过一个 Boss 关。</div>';
   else if(mood==='weak') h+='<div class="weakban">😣 '+esc(p.name)+' 健康值较低。可以喂食或通过 Boss 关恢复。</div>';
   h+='<div class="pbar"><div><small>名字</small><div class="pname"><b>'+esc(p.name)+'</b>'+((p.bond_lv||1)>=8?'<span class="bondico" title="亲密度 Lv8+">💠</span>':'')+'<button onclick="petRename()" title="改名">✏️</button></div><small style="margin-top:4px">'+IOTPET.SP[p.species].nm+' · '+IOTPET.stageName(p,s)+'</small>'+
-     (nxt?'<div class="xpbar"><i style="width:'+Math.max(0,Math.min(100,Math.round((p.xp-cur)/(nxt[0]-cur)*100)))+'%"></i></div><small>再拿 '+Math.max(0,nxt[0]-p.xp)+' 颗星'+(BOT?'升级成':'长成')+'「'+IOTPET.stageName(p,s+1)+'」</small>':'<small>⭐ 已经'+(BOT?'升到最高级':'长到最大')+'了！</small>')+'</div>'+
+     '</div>'+
      '<div><small>健康</small><div class="hp">'+hpStr(p)+'</div><small>每天自然饿 −3%｜吃东西、过 Boss 关会回来</small></div>'+
      '<div><small>能量</small><b>⚡ '+p.bones+'</b><small>1 颗星 = 10 ⚡</small></div></div>';
+  h+=petGrowthHTML(p);
   if(typeof bondBar==='function') h+=bondBar(p);
   var tabs=BOT?[['food','🔋 能量'],['hat','📡 头部零件'],['neck','⚙️ 胸口'],['face','🥽 面罩'],['back','🚀 推进器'],['toy','🔧 工具']]
               :[['food','🍖 食物'],['hat','🎩 帽子'],['neck','🎀 脖子'],['face','👓 脸'],['back','🦸 背后'],['toy','⚽ 玩具']];
