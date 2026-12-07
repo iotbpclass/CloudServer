@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=62">
+<link rel="stylesheet" href="ui-refresh.css?v=63">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1381,14 +1381,33 @@ document.addEventListener("click", function (e) { if (!e.target.closest || !e.ta
 window.addEventListener("scroll", function () { var t = $("infoTip"); if (t) t.remove(); }, { passive: true });
 window.addEventListener("hashchange", function () { var t = $("infoTip"); if (t) t.remove(); });
 function reduceMotion() { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+/* V5.4：数字只在第一次载入或真的变了才跑（300 ms），自动刷新时不重跑；元素被换掉就停 */
+var V54 = { page: "", countLast: {} };
 function countUp(root) {
-  (root || document).querySelectorAll("[data-count]").forEach(function (el) {
+  var page = location.hash.split("?")[0];
+  (root || document).querySelectorAll("[data-count]").forEach(function (el, i) {
     var end = Number(el.getAttribute("data-count")) || 0;
-    if (reduceMotion() || end === 0) { el.textContent = end; return; }
-    var t0 = performance.now(), dur = 700;
-    function step(t) { var k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }
+    var host = el.closest("[id]");
+    var key = page + "|" + (el.getAttribute("data-count-key") || ((host ? host.id : "") + ":" + i));
+    var prev = V54.countLast[key]; V54.countLast[key] = end;
+    if (reduceMotion() || end === 0 || prev === end) { el.textContent = end; return; }
+    var from = typeof prev === "number" ? prev : 0, t0 = performance.now(), dur = 300, tok = (el._v54cu = (el._v54cu || 0) + 1);
+    el.textContent = from;
+    function step(t) {
+      if (!el.isConnected || el._v54cu !== tok) return;
+      var k = Math.min(1, (t - t0) / dur);
+      el.textContent = k < 1 ? Math.round(from + (end - from) * (1 - Math.pow(1 - k, 3))) : end;
+      if (k < 1) requestAnimationFrame(step);
+    }
     requestAnimationFrame(step);
   });
+}
+/* V5.4：只在「真的换页」时整页淡入一次（同一页自动刷新不播）；游戏、投影、打印不播 */
+function v54Enter(key) {
+  var same = key === V54.page; V54.page = key;
+  var app = $("app"), b = document.body;
+  if (same || !app || reduceMotion() || b.classList.contains("playing") || b.classList.contains("proj") || b.classList.contains("printpage")) return;
+  app.classList.remove("v54-enter"); void app.offsetWidth; app.classList.add("v54-enter");
 }
 function chipSVG() {
   return '<svg viewBox="0 0 64 64" fill="none"><rect x="14" y="14" width="36" height="36" rx="9" stroke="currentColor" stroke-width="3" style="color:var(--accent)"/>'
@@ -1397,21 +1416,56 @@ function chipSVG() {
 }
 
 /* ---------- 提示、对话框 ---------- */
+/* V5.4：同一句 1.2 秒内不重复；新提示换掉旧的成功提示（错误提示不会被盖掉，新提示叠在它上面）；淡出 */
+var TOAST_LAST = { m: "", t: 0 };
 function toast(msg, bad) {
+  var now = Date.now();
+  if (msg === TOAST_LAST.m && now - TOAST_LAST.t < 1200) return;
+  TOAST_LAST = { m: msg, t: now };
+  var badLeft = false;
+  document.querySelectorAll("body > .toast").forEach(function (o) { if (o.classList.contains("bad") && !bad && !o.classList.contains("v54-out")) badLeft = true; else o.remove(); });
   var el = document.createElement("div");
-  el.className = "toast" + (bad ? " bad" : "");
+  el.className = "toast" + (bad ? " bad" : "") + (badLeft ? " v54-stack" : "");
+  el.setAttribute("role", bad ? "alert" : "status");
   el.textContent = msg;
   document.body.appendChild(el);
-  setTimeout(function () { el.remove(); }, bad ? 4200 : 2400);
+  setTimeout(function () {
+    if (!el.isConnected) return;
+    if (reduceMotion()) { el.remove(); return; }
+    el.classList.add("v54-out"); setTimeout(function () { el.remove(); }, 180);
+  }, bad ? 4200 : 2400);
 }
 function openSheet(html, onClose) {
-  var back = document.createElement("div");
+  var back = document.createElement("div"), opener = document.activeElement, closed = false;
   back.className = "back";
-  back.innerHTML = '<div class="sheet" role="dialog"><button class="x" type="button" aria-label="关掉">✕</button>' + html + "</div>";
-  function close() { back.remove(); document.removeEventListener("keydown", esck, true); if (onClose) onClose(); }
+  // 别的程序用 b.isConnected 判断「面板还开着吗」：关了（就算还在淡出）就当作已经不在
+  Object.defineProperty(back, "isConnected", { configurable: true, get: function () { return !closed && document.contains(back); } });
+  back.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="x" type="button" aria-label="关掉">✕</button>' + html + "</div>";
+  // V5.4：只关一次（双击 ✕ 不会跑两次 onClose）；关的时候先拿掉 id、搬出 #modals 再淡出，
+  //       所以新开的面板不会跟旧的撞 id，别的程序检查「有没有面板开着」也不会被淡出中的旧面板骗到。
+  //       close(true)：马上消失（换页、连续检查换下一份用）。
+  function close(immediate) {
+    if (closed) return;
+    var wasIn = document.contains(back);
+    closed = true;
+    document.removeEventListener("keydown", esck, true);
+    if (immediate === true || reduceMotion() || !wasIn) back.remove();
+    else {
+      back.querySelectorAll("[id]").forEach(function (el) { el.removeAttribute("id"); });
+      back.classList.add("v54-closing"); back.setAttribute("aria-hidden", "true");
+      var out = $("v54Out"); if (!out) { out = document.createElement("div"); out.id = "v54Out"; document.body.appendChild(out); }
+      out.appendChild(back);
+      setTimeout(function () { back.remove(); }, 170);
+    }
+    if (opener && opener.isConnected && opener.focus && !document.querySelector("#modals .back")) { try { opener.focus({ preventScroll: true }); } catch (x) {} }
+    if (onClose) onClose();
+  }
   function esck(e) {
-    if (!back.isConnected) { document.removeEventListener("keydown", esck, true); return; }   // 被 ask() 直接移除的：不要再吃掉 Esc
-    if (e.key === "Escape") { e.stopPropagation(); close(); }
+    if (!back.isConnected || closed) { document.removeEventListener("keydown", esck, true); return; }   // 被 ask() 直接移除的：不要再吃掉 Esc
+    if (e.key !== "Escape") return;
+    var all = document.querySelectorAll("#modals .back");
+    if (all[all.length - 1] !== back) return;   // 叠了几层：Esc 只关最上面那一层
+    e.stopPropagation(); e.preventDefault(); close();
   }
   back.addEventListener("click", function (e) { if (e.target === back) close(); });
   back.querySelector(".x").addEventListener("click", close);
@@ -1420,7 +1474,7 @@ function openSheet(html, onClose) {
   back.close = close;
   return back;
 }
-function closeSheets() { document.querySelectorAll("#modals .back").forEach(function (b) { b.close ? b.close() : b.remove(); }); }
+function closeSheets(immediate) { document.querySelectorAll("#modals .back").forEach(function (b) { b.close ? b.close(immediate === true) : b.remove(); }); }
 
 /* ---------- 收纳系统：折叠卡（记住你开/关过的）、⋯ 菜单 ---------- */
 var FOLD = (function () { try { return JSON.parse(localStorage.getItem("iot_fold") || "{}") || {}; } catch (e) { return {}; } })();
@@ -1428,7 +1482,7 @@ function foldIsOpen(k, dflt) { return FOLD[k] == null ? !!dflt : FOLD[k] === 1; 
 // force：有急事（例如举手）不管之前收起来都打开
 function foldHTML(k, dflt, head, body, cls, force) {
   var o = force || foldIsOpen(k, dflt);
-  return '<div class="fold' + (o ? " open" : "") + (cls ? " " + cls : "") + '" data-k="' + esc(k) + '"><div class="fh" onclick="foldTap(event,this)" role="button" aria-expanded="' + o + '">' + head + '<span class="fv" aria-hidden="true">▼</span></div>'
+  return '<div class="fold' + (o ? " open" : "") + (cls ? " " + cls : "") + '" data-k="' + esc(k) + '"><div class="fh" onclick="foldTap(event,this)" role="button" tabindex="0" aria-expanded="' + o + '">' + head + '<span class="fv" aria-hidden="true">▼</span></div>'
     + '<div class="fb"><div class="fbi"><div class="fbp">' + body + "</div></div></div></div>";
 }
 function foldTap(e, hd) {
@@ -1438,6 +1492,10 @@ function foldTap(e, hd) {
   FOLD[f.getAttribute("data-k")] = o ? 1 : 0;
   try { localStorage.setItem("iot_fold", JSON.stringify(FOLD)); } catch (x) {}
 }
+// V5.4：键盘也能开关折叠卡（Tab 到标题，按 Enter / 空白键）
+document.addEventListener("keydown", function (e) {
+  if ((e.key === "Enter" || e.key === " ") && e.target && e.target.classList && e.target.classList.contains("fh") && e.target.closest(".fold")) { e.preventDefault(); foldTap(e, e.target); }
+});
 var ACTS = [];
 // items：[[文字, function, "red"?], ...] → 一个 ⋯ 按钮，按了从底部弹出菜单
 function dots(title, items) {
@@ -1705,7 +1763,7 @@ function paintNav(prefix, items, active, dots) {
    路由
    ================================================================= */
 function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
-window.addEventListener("hashchange", function () { closeSheets(); route(); });
+window.addEventListener("hashchange", function () { closeSheets(true); route(); });   // 换页：面板马上清掉，不留遮罩
 
 function route() {
   if (LOGGING_OUT) return;
@@ -1729,6 +1787,7 @@ function route() {
     if (!page || !TEACHER_PAGES[page]) { go("#/t/classes"); return; }
     paintNav("t", TEACHER_NAV, navActive(), navDots());
     TEACHER_PAGES[page]();
+    v54Enter("t/" + page);
     return;
   }
   if (role === "student" || role === "demo") {
@@ -1738,11 +1797,13 @@ function route() {
     if (sp === "quiz" && role !== "student") { go("#/s/submit"); return; }
     paintNav("s", studentNav(), stuNavActive(sp));
     STUDENT_PAGES[sp]();
+    v54Enter(role + "/" + sp);
     return;
   }
   paintNav(null);
   if (parts[0] === "demo") { LOGIN_TAB = "demo"; DEMO_PREFILL = /^\d{4,6}$/.test(parts[1] || "") ? parts[1] : ""; }
   if (parts[0] === "teacher") renderTeacherLogin(); else if (LOGIN_TAB === "demo") renderDemoLogin(); else renderStudentLogin();
+  v54Enter("login/" + (parts[0] === "teacher" ? "teacher" : LOGIN_TAB));
 }
 
 /* =================================================================
@@ -3178,8 +3239,9 @@ function reviewExit() {
 function reviewAdvance(approved) {
   var q = REVIEW; if (!q || q.busy) return;
   if (approved) q.approved++; else q.skipped++;
-  q.moving = true; if (q.sheet && q.sheet.isConnected) q.sheet.close(); q.moving = false;
+  q.moving = true; if (q.sheet && q.sheet.isConnected) q.sheet.close(true); q.moving = false;
   q.index++;
+  if (approved && q.index < q.items.length) toast("✓ 已通过 · 下一份（" + (q.index + 1) + " / " + q.items.length + "）");
   if (q.index >= q.items.length) {
     REVIEW = null; openSheet('<h2>检查队列结束</h2><div class="tiles"><div class="tile"><small>已通过</small><b>' + q.approved + '</b></div><div class="tile"><small>已跳过</small><b>' + q.skipped + '</b></div></div><p class="muted">跳过的及新提交的作品仍可在待检查列表找到。</p><button class="btn" onclick="closeSheets();liveRefresh(true)">返回 Code 列表</button>'); liveRefresh(true); return;
   }
@@ -4667,7 +4729,7 @@ function growthSelect(w) {
   if(WEEKS.indexOf(w)<0 || !S || !ME) return;
   STU.growthWeek=w;
   document.querySelectorAll("[data-growth-week]").forEach(function(el){el.setAttribute("aria-pressed",String(el.dataset.growthWeek===w));});
-  var e=$("stGrowthDetail");if(e)e.innerHTML=growthDetailHTML(w,(S.progress||{})[w]);
+  var e=$("stGrowthDetail");if(e){e.innerHTML=growthDetailHTML(w,(S.progress||{})[w]);if(!reduceMotion()){e.classList.remove("v54-swap");void e.offsetWidth;e.classList.add("v54-swap");}}
 }
 async function studentRefreshPage(which) {
   if(!ME || STU.pageRefreshBusy || ["progress","files"].indexOf(which)<0 || (which==="progress" && ME.role!=="student")) return;

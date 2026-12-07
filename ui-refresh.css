@@ -530,3 +530,55 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
 .petpg .p65-reduced .p65-evo-before,.petpg .p65-reduced .p65-evo-ring{display:none}
 .petpg .p65-reduced .p65-evo-after,.petpg .p65-reduced .p65-evo-label{animation:none;opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){.petpg .p65-evo-before,.petpg .p65-evo-ring{display:none}.petpg .p65-evo-after,.petpg .p65-evo-label{animation:none;opacity:1;transform:none}}
+
+/* =====================================================================
+   V5.4 — 全站动效与交互反馈（只用 opacity / 颜色 / 短位移；不对整个列表逐行动画）
+   ===================================================================== */
+:root{--v54-fast:120ms;--v54-base:180ms;--v54-panel:220ms;--v54-ease:cubic-bezier(.2,.8,.2,1)}
+
+/* 1. 自动刷新（每几秒重画）不再让每张卡片重播弹入；改成「真的换页」才整页淡入一次 */
+.card,.stu,.fold,.lrow,.nextbar{animation:none}
+#app.v54-enter{animation:v54-in var(--v54-base) var(--v54-ease) both}
+@keyframes v54-in{from{opacity:0}to{opacity:1}}
+.v54-swap{animation:v54-in var(--v54-base) var(--v54-ease) both}
+
+/* 2. 底部面板：打开照旧（遮罩淡入 + 面板滑上），关闭也有短短的淡出，不会「啪」一下不见 */
+.back{animation-duration:var(--v54-base)}
+.sheet{animation-duration:var(--v54-panel)}
+#v54Out{position:fixed;inset:0;z-index:59;pointer-events:none}
+#v54Out .back{pointer-events:none}
+.back.v54-closing{animation:v54-out 160ms ease both}
+.back.v54-closing .sheet{animation:v54-sheet-out 160ms var(--v54-ease) both}
+@keyframes v54-out{from{opacity:1}to{opacity:0}}
+@keyframes v54-sheet-out{from{transform:none;opacity:1}to{transform:translateY(24px);opacity:0}}
+
+/* 3. 提示：淡出；错误提示还在的时候，新的成功提示叠在上面，不会把错误盖掉 */
+.toast.v54-out{animation:v54-toast-out 180ms ease both}
+@keyframes v54-toast-out{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,10px)}}
+.toast.v54-stack{bottom:calc(150px + env(safe-area-inset-bottom))}
+
+/* 4. 按钮：按下、停留（只有滑鼠）、键盘焦点、禁用、处理中，看得出差别 */
+.btn,.chip,.seg button,.ibtn{transition:background-color var(--v54-fast) ease,border-color var(--v54-fast) ease,color var(--v54-fast) ease,box-shadow var(--v54-fast) ease,filter var(--v54-fast) ease,transform 90ms ease}
+@media (hover:hover) and (pointer:fine){
+  .btn:not(:disabled):not([aria-busy="true"]):hover{filter:brightness(1.07)}
+  .chip:not(.on):hover,.seg button:not(.on):hover{border-color:var(--accent)}
+}
+.btn:active:not(:disabled),.chip:active,.seg button:active,.ibtn:active{transform:scale(.97)}
+.btn:disabled,.btn[disabled]{cursor:not-allowed}
+.btn[aria-busy="true"]{cursor:progress}
+.btn[aria-busy="true"]::after{content:"";flex:none;width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:v54-spin .7s linear infinite}
+@keyframes v54-spin{to{transform:rotate(360deg)}}
+.chip:focus-visible,.seg button:focus-visible,.ibtn:focus-visible,.fold>.fh:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fold>.fh:focus:not(:focus-visible){outline:none}
+
+/* 5. 折叠卡：箭头和内容一起顺滑展开 */
+.fold>.fh>.fv{transition:transform var(--v54-base) var(--v54-ease)}
+
+/* 6. 系统开了「减少动态效果」：全部直接显示结果 */
+@media (prefers-reduced-motion:reduce){
+  #app.v54-enter,.v54-swap,.back,.sheet,.back.v54-closing,.back.v54-closing .sheet,.toast,.toast.v54-out{animation:none!important}
+  .btn,.chip,.seg button,.ibtn,.fold>.fh>.fv{transition:none!important}
+  .btn:active,.chip:active,.seg button:active,.ibtn:active{transform:none!important}
+  .btn[aria-busy="true"]::after{animation:none}
+}
+@media print{#v54Out{display:none!important}}
