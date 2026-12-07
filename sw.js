@@ -1,7 +1,7 @@
 // 自动工程实作课 · service worker
 // 网页：优先拿最新版，没网络时用缓存。Supabase 的资料不缓存。
-const CACHE = "iotclass-v56";
-const CORE = ["./", "index.html", "ui-refresh.css", "config.js", "pet.js", "pet-room.js", "pet3d.js", "games.js", "quiz.js", "chal.js", "social.js", "parts.js", "inv.js", "promote.js", "report.js", "report.html", "boss3d.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "assets/isometric/aquarium.webp", "assets/isometric/beanbag.webp", "assets/isometric/bed.webp", "assets/isometric/bookshelf.webp", "assets/isometric/cat.webp", "assets/isometric/cottage-day.webp", "assets/isometric/cottage-night.webp", "assets/isometric/desk.webp", "assets/isometric/dock.webp", "assets/isometric/dog.webp", "assets/isometric/drone.webp", "assets/isometric/lab-day.webp", "assets/isometric/lab-night.webp", "assets/isometric/lamp.webp", "assets/isometric/mecha.webp", "assets/isometric/mechdog.webp", "assets/isometric/plant.webp", "assets/isometric/printer3d.webp", "assets/isometric/rabbit.webp", "assets/isometric/robot.webp", "assets/isometric/rug-flower.webp", "assets/isometric/rug-tech.webp", "assets/isometric/tank.webp", "assets/isometric/tent.webp", "assets/isometric/motion/cat.webp", "assets/isometric/motion/dog.webp", "assets/isometric/motion/rabbit.webp", "assets/isometric/motion/robot.webp", "assets/isometric/motion/mechdog.webp", "assets/isometric/motion/tank.webp", "assets/isometric/motion/drone.webp", "assets/isometric/motion/mecha.webp"];
+const CACHE = "iotclass-v58";
+const CORE = ["./", "index.html", "ui-refresh.css", "ui-refresh.css?v=58", "config.js", "pet.js", "pet-room.js", "pet3d.js", "games.js", "quiz.js", "chal.js", "social.js", "parts.js", "inv.js", "promote.js", "report.js", "report.html", "boss3d.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "assets/isometric/aquarium.webp", "assets/isometric/beanbag.webp", "assets/isometric/bed.webp", "assets/isometric/bookshelf.webp", "assets/isometric/cat.webp", "assets/isometric/cottage-day.webp", "assets/isometric/cottage-night.webp", "assets/isometric/desk.webp", "assets/isometric/dock.webp", "assets/isometric/dog.webp", "assets/isometric/drone.webp", "assets/isometric/lab-day.webp", "assets/isometric/lab-night.webp", "assets/isometric/lamp.webp", "assets/isometric/mecha.webp", "assets/isometric/mechdog.webp", "assets/isometric/plant.webp", "assets/isometric/printer3d.webp", "assets/isometric/rabbit.webp", "assets/isometric/robot.webp", "assets/isometric/rug-flower.webp", "assets/isometric/rug-tech.webp", "assets/isometric/tank.webp", "assets/isometric/tent.webp", "assets/isometric/motion/cat.webp", "assets/isometric/motion/dog.webp", "assets/isometric/motion/rabbit.webp", "assets/isometric/motion/robot.webp", "assets/isometric/motion/mechdog.webp", "assets/isometric/motion/tank.webp", "assets/isometric/motion/drone.webp", "assets/isometric/motion/mecha.webp"];
 // Stage 2 reuses the original approved assets already listed above.
 for(const stage of [0,1,3,4])for(const id of ['cat','dog','rabbit','robot','mechdog','tank','drone','mecha']){
   CORE.push('assets/isometric/evolution/s'+stage+'/'+id+'.webp','assets/isometric/evolution/s'+stage+'/motion/'+id+'.webp');
@@ -9,7 +9,7 @@ for(const stage of [0,1,3,4])for(const id of ['cat','dog','rabbit','robot','mech
 const CDN = ["cdn.jsdelivr.net", "cdn.sheetjs.com"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(new Request(new URL(u, self.registration.scope), {cache: "reload"})).catch(() => null)))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -23,7 +23,7 @@ self.addEventListener("fetch", (e) => {
   const same = url.origin === self.location.origin;
   if (!same && !CDN.includes(url.hostname)) return;   // Supabase、Google：直接走网络
   e.respondWith(
-    fetch(req).then((res) => {
+    fetch(req, same && (req.mode === "navigate" || url.pathname.endsWith("/ui-refresh.css")) ? {cache: "no-cache"} : undefined).then((res) => {
       if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req).then((hit) => hit || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
