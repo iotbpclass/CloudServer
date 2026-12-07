@@ -582,3 +582,30 @@ html.dark .petpg .p4b-cottage{--room-back:#514656;--room-wall:#675a65;--room-sid
   .btn[aria-busy="true"]::after{animation:none}
 }
 @media print{#v54Out{display:none!important}}
+
+/* =====================================================================
+   V5.5 — 手机适配、网络 / 加载状态、PWA 更新
+   ===================================================================== */
+/* 1. 网络断线 / 恢复 / 有新版本：顶部横条（不会一闪就不见） */
+.v55-net{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 66px);transform:translateX(-50%);z-index:9500;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw - 24px));width:max-content;padding:9px 12px 9px 14px;border-radius:14px;font-size:13.5px;font-weight:700;line-height:1.45;box-shadow:0 10px 30px rgba(2,8,20,.22);border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.v55-net>span:nth-child(2){flex:1;min-width:0}
+.v55-net .btn{flex:none;min-height:36px;padding:7px 12px}
+.v55-net.v55-off{background:var(--bad);color:#fff;border-color:transparent}
+.v55-net.v55-ok{border-color:var(--ok)}
+.v55-net.v55-upd{border-color:var(--accent)}
+.v55-x{flex:none;width:32px;height:32px;border:0;background:transparent;color:inherit;font-size:14px;cursor:pointer;border-radius:8px}
+body.playing .v55-net,body.proj .v55-net,body.printpage .v55-net{display:none}
+@media print{.v55-net{display:none!important}}
+
+/* 2. 手机上 ⓘ 太小（24px）：看起来一样，但手指可以按到的范围放大到约 44px */
+.info{position:relative}
+.info::after{content:"";position:absolute;inset:-10px}
+
+/* 3. 底部面板：用「真的看得到的高度」（手机键盘弹出、网址列伸缩时不会把确认按钮挤出画面） */
+.sheet{max-height:92vh;max-height:92dvh;overscroll-behavior:contain}
+@supports (height:1dvh){.sheet{max-height:calc(100dvh - env(safe-area-inset-top) - 12px)}}
+.sheet .acts{scroll-margin-bottom:16px}
+.sheet input,.sheet textarea,.sheet select{scroll-margin:80px 0}
+
+/* 4. 长文字不撑破画面：班名、学生名、文件名、长网址自动换行 */
+.file b,.lrow b,.fold .fh b,.p52-sectionhead h2,.tc-head h2{overflow-wrap:anywhere}

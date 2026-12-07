@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=63">
+<link rel="stylesheet" href="ui-refresh.css?v=64">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1474,6 +1474,13 @@ function openSheet(html, onClose) {
   back.close = close;
   return back;
 }
+// V5.5：手机在面板里点输入框，键盘弹出来以后把输入框捲到看得到的地方（不会被键盘挡住）
+document.addEventListener("focusin", function (e) {
+  var t = e.target;
+  if (!t || !t.matches || !t.matches("input,textarea,select") || !t.closest("#modals .sheet")) return;
+  if (!(window.matchMedia && matchMedia("(pointer:coarse)").matches)) return;
+  setTimeout(function () { if (document.activeElement === t && t.isConnected) { try { t.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" }); } catch (x) {} } }, 320);
+});
 function closeSheets(immediate) { document.querySelectorAll("#modals .back").forEach(function (b) { b.close ? b.close(immediate === true) : b.remove(); }); }
 
 /* ---------- 收纳系统：折叠卡（记住你开/关过的）、⋯ 菜单 ---------- */
@@ -2006,6 +2013,7 @@ async function loadTeacher() {
   } catch (e) {
     toast("载入失败：" + friendlyDbError(e), true);
     T = T || { classes: [], students: [], progress: {}, notes: {}, files: [], subs: [], help: [], takehome: [] };
+    T.teacherDataStale = true;   // V5.5：刷新失败 → 画面上的是旧资料，要标出来（不能当成「真的没有」）
     return false;
   }
 }
@@ -2137,6 +2145,7 @@ function teacherSessionMetrics(c) {
 }
 function teacherCenterHTML(list) {
   var c = teacherCenterClass(list);
+  if (!c && T.teacherDataStale) return '<section class="tc-center"><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>班级资料载入失败</h2><div class="err">读不到班级资料，可能是网络问题。这不代表没有班级，请不要重新开班。</div><button class="btn" onclick="refreshTeacher(false)">↻ 重新载入</button></section>';   // V5.5：载入失败不能显示成「还没有班」
   if (!c) return '<section class="tc-center"><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>准备好开始第一堂课了吗？ ' + tipI("先建立班级，之后课堂上的事情都在这里处理。") + '</h2><button class="btn" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></section>';
   var m = teacherSessionMetrics(c), live = inClassToday(c), id = jsq(c.id), demo = isDemoCls(c);
   var status = live ? "上课中" : c.open ? "已开放 · 日期不是今天" : "未上课";
@@ -2269,8 +2278,9 @@ function onLivePage() { return /^#\/[st]\/(play|stars|quiz)\b/.test(location.has
 async function refreshTeacher(quiet) {
   var ok = await loadTeacher();
   if (!quiet && ok) toast("✅ 刷新好了");
+  if (ok) v55Net("ok-refreshed");
   if (quiet && onLivePage()) return ok;
-  if (ok) route();
+  if (ok || !document.querySelector("#modals .back")) route();   // V5.5：失败也重画一次，让「资料可能是旧的」的提示显示出来
   return ok;
 }
 async function createClass() {
@@ -2369,6 +2379,7 @@ function pageTracker() {
   var unb = UI.trackerCls === "__unbound__";
   var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长；每个月底在「📨 月报」审核、一键发月报。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「👥 名单」点进学生就看得到。");
   var h = '<div class="p52-pagehead"><div><div class="p52-eyebrow">STUDENT MANAGEMENT / 学生管理</div><h1>学生管理</h1><p>班级名单、出席、学习进度与月报</p></div><div class="p52-head-actions">' + ip.btn + '<button class="btn ghost sm" onclick="exportExcel()"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 导出 Excel</button></div></div>' + ip.box;
+  if (T.teacherDataStale) h += '<div class="nextbar t-warn"><div class="sp"><b>资料可能不是最新的</b><div class="muted">上一次读取失败，下面是之前的资料。</div></div><button class="btn sm" onclick="refreshTeacher(false)">↻ 重新载入</button></div>';   // V5.5
   var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
   var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
   h += '<section class="p52-context"><div class="p52-sectionhead"><h2>选择班级</h2><span class="muted">' + act.length + ' 个活动班</span></div><div class="chips">' + act.concat(arc).map(function (x) {
@@ -5259,8 +5270,66 @@ document.addEventListener("visibilitychange", function () {
   if (ME.role === "student" || ME.role === "demo") { if (idleTooLong()) { logout(tx("idle_out")); return; } if ($("sCode")) saveDraft(); var epoch = SESSION_EPOCH; refreshMe().then(function () { if (sessionAlive(epoch) && !STU.busy) return loadStudent(); }).then(function () { if (sessionAlive(epoch) && !STU.busy && !onLivePage() && !/^#\/s\/pet/.test(location.hash)) route(); }).catch(function (e) { if (sessionAlive(epoch)) toast(friendlyDbError(e), true); }); }
   if (ME.role === "teacher" && T && Date.now() - (T.loadedAt || 0) > 5 * 60 * 1000 && !document.querySelector("#modals .back")) { sb.rpc("teacher_ping").then(function () {}); refreshTeacher(true); }
 });
-window.addEventListener("offline", function () { toast(LANG === "en" ? "Offline. Your code draft stays on this device." : "网络已断开。Code 草稿仍在本机，请恢复网络后提交。", true); });
-window.addEventListener("online", function () { toast(LANG === "en" ? "Back online. Refresh to check your status." : "网络已恢复，请刷新确认状态。"); });
+/* ---------- V5.5：网络状态横条（断线时一直显示，不是一闪而过的提示） ----------
+   断线：说明画面是之前的资料、草稿还在；不会自动重送任何东西
+   恢复：给一个「刷新」按钮，由人按（只重新读取资料，不会重复提交 / 扣积分 / 发送） */
+function v55Text(zh, en) { return (ME && ME.role === "teacher") || LANG !== "en" ? zh : en; }
+function v55Net(state) {
+  var el = $("v55Net");
+  if (state === "ok-refreshed") { if (el && el.dataset.state === "back") el.remove(); return; }
+  if (state === "online-quiet") { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "v55Net"; el.className = "v55-net"; document.body.appendChild(el); }
+  el.dataset.state = state;
+  if (state === "offline") {
+    el.className = "v55-net v55-off"; el.setAttribute("role", "alert");
+    el.innerHTML = '<span aria-hidden="true">📡</span><span>' + esc(v55Text("网络断了：画面是之前的资料，草稿还在这台设备上。恢复后再提交。", "You're offline. You're seeing earlier data; drafts stay on this device. Submit after reconnecting.")) + '</span>';
+  } else {
+    el.className = "v55-net v55-ok"; el.setAttribute("role", "status");
+    el.innerHTML = '<span aria-hidden="true">✅</span><span>' + esc(v55Text("网络恢复了", "Back online")) + '</span><button class="btn sm" type="button" onclick="v55Refresh()">' + esc(v55Text("刷新资料", "Refresh")) + '</button><button class="v55-x" type="button" aria-label="' + esc(v55Text("关掉", "Close")) + '" onclick="v55Net(\'online-quiet\')">✕</button>';
+  }
+}
+async function v55Refresh() {
+  var el = $("v55Net"); if (el) el.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+  try {
+    if (!ME) { await boot(); }
+    else if (ME.role === "teacher") { await refreshTeacher(false); }
+    else if (location.hash === "#/s/submit" && typeof studentRefreshToday === "function") { await studentRefreshToday(); }
+    else { var epoch = SESSION_EPOCH; await refreshMe(true); if (sessionAlive(epoch)) { await loadStudent(); if (sessionAlive(epoch)) route(); } }
+    v55Net("online-quiet");
+  } catch (e) {
+    if (el && el.isConnected) el.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+    toast(friendlyDbError(e), true);
+  }
+}
+window.addEventListener("offline", function () { v55Net("offline"); });
+window.addEventListener("online", function () { v55Net("back"); });
+if (navigator.onLine === false) v55Net("offline");
+
+/* ---------- V5.5：app 有新版本 → 提示「重新打开」，不自动重新整理（不会盖掉正在打的 Code / 正在做的升级） ---------- */
+(function () {
+  if (!("serviceWorker" in navigator)) return;
+  var hadController = !!navigator.serviceWorker.controller, shown = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (!hadController) { hadController = true; return; }   // 第一次安装不用提示
+    if (shown) return; shown = true;
+    var el = document.createElement("div");
+    el.id = "v55Update"; el.className = "v55-net v55-upd"; el.setAttribute("role", "status");
+    el.innerHTML = '<span aria-hidden="true">✨</span><span>' + esc(v55Text("app 有新版本。手上的事做完再按「重新打开」。", "A new version is ready. Finish what you're doing, then reopen.")) + '</span><button class="btn sm" type="button" id="v55Reload">' + esc(v55Text("重新打开", "Reopen")) + '</button>';
+    document.body.appendChild(el);
+    $("v55Reload").onclick = function () {
+      if ((typeof STU !== "undefined" && STU.busy) || (typeof PROMOTE_BUSY !== "undefined" && PROMOTE_BUSY)) { toast(v55Text("还在处理中，等一下再重新打开。", "Still working — reopen in a moment."), true); return; }
+      try { if ($("sCode") && typeof saveDraft === "function") saveDraft(); } catch (e) {}
+      location.reload();
+    };
+  });
+  // 一直开着 app 的话，回到画面时顺便问一下有没有新版本（最多一小时一次）
+  var lastCheck = Date.now();
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible" || Date.now() - lastCheck < 3600000) return;
+    lastCheck = Date.now();
+    navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update().catch(function () {}); }).catch(function () {});
+  });
+})();
 (async function () { paintTop(); CURR = buildCurriculum({}); await boot(); })();
 </script>
 </body>
