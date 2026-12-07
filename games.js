@@ -478,7 +478,7 @@ function priceTxt(it){ return saleOn(it) ? '<s style="opacity:.6">'+it.price+'</
 function petGrowthHTML(p){
   var g=PetRoom4B.growth(p);
   return '<section class="p64-growth"><div class="p64-growth-head"><div><small>'+cT("成长记录","Growth journal")+'</small><b>'+esc(g.names[g.stage])+'</b></div><span class="pill">'+cT("阶段","Stage")+' '+(g.stage+1)+' / 5</span></div><div class="p64-stages">'+g.names.map(function(n,i){
-    return '<div class="p64-stage'+(i===g.stage?' current':i<g.stage?' reached':' future')+'"'+(i===g.stage?' aria-current="step"':'')+'><div class="p64-stage-art"><img alt="" src="'+g.image+'" style="--stage-size:'+g.scales[i]+'"></div><b>'+esc(n)+'</b><small>☆ '+g.thresholds[i]+'</small></div>';
+    return '<div class="p64-stage'+(i===g.stage?' current':i<g.stage?' reached':' future')+'"'+(i===g.stage?' aria-current="step"':'')+'><div class="p64-stage-art"><img alt="" src="'+g.images[i]+'" style="--stage-size:'+g.scales[i]+'"></div><b>'+esc(n)+'</b><small>☆ '+g.thresholds[i]+'</small></div>';
   }).join('')+'</div><div class="p64-progress-label"><span>'+cT("学习星星","Learning stars")+'</span><b>'+esc(String(g.xp))+(g.stage<4?' / '+g.thresholds[g.stage+1]:'')+'</b></div><div class="p64-progress" role="progressbar" aria-label="'+cT("当前阶段进度","Current stage progress")+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.progress+'"><i style="width:'+g.progress+'%"></i></div></section>';
 }
 function petDraw(){
@@ -541,7 +541,7 @@ function petDraw(){
   h+='<div class="log"><b>📖 '+esc(p.name)+' 的日记</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(x.msg)+'</div>'; }).join('')+'</div>';
   h+='<div class="rules"><b>怎样照顾它？</b><br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！</div>';
   v.innerHTML=h;
-  if(!p.hospital)PetRoom4B.mount(v,p,ROOMFREE,petPoke);
+  if(!p.hospital)PetRoom4B.mount(v,p,ROOMFREE,petPoke,PEDIT?null:PetRoom4B.observeEvolution(p,typeof ME!=='undefined'&&ME?ME.id:null));
 }
 function petPoke(){
   var p=PD && PD.pet; if(!p || location.hash!=="#/s/pet") return;

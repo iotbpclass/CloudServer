@@ -162,7 +162,7 @@ function socAfterPetLoad() {
   if (!PD || !PD.ok) return;
   if (PD.social) socSetDot((PD.social.unseen || 0) + (PD.social.req || 0));
   var p = PD.pet;
-  if (p && PD.first_today && (p.bond_lv || 1) >= 2 && !p.hospital) {
+  if (p && PD.first_today && (p.bond_lv || 1) >= 2 && !p.hospital && !(window.PetRoom4B&&PetRoom4B.evolving())) {
     PSAY = sT("嗨！你来了 👋", "Hi! You're here 👋"); petDraw();
     var el = document.querySelector("#petEl svg"); if (el) el.classList.add("jump");
     clearTimeout(PSAYT); PSAYT = setTimeout(function () { PSAY = null; petDraw(); }, 2200);
