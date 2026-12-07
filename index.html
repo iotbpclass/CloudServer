@@ -1328,13 +1328,14 @@ function toggleTheme() {
   try { localStorage.setItem("iot_theme", d ? "dark" : "light"); } catch (e) {}
   paintTop();
 }
+function uiIcon(name) { return '<span class="ui-glyph" data-ui-icon="' + name + '" aria-hidden="true"></span>'; }
 function paintTop() {
   var dark = document.documentElement.classList.contains("dark");
   var role = ME && ME.role;
   var h = '<div class="brand">' + chipSVG() + "<span>" + (role === "student" || !role ? esc(tx("title")) : "自动工程实作课") + "</span><small>CLOUD</small></div><span class=\"sp\"></span>";
-  if (role === "teacher") h += '<span class="save" id="saveState"></span><button class="ibtn" onclick="toggleSound()" title="有人交 Code、举手时响一声">' + (soundOn() ? "🔔" : "🔕") + "</button>";
+  if (role === "teacher") h += '<span class="save" id="saveState"></span><button class="ibtn" onclick="toggleSound()" title="有人交 Code、举手时响一声" aria-label="提示声" aria-pressed="' + soundOn() + '">' + uiIcon(soundOn() ? "bell" : "bell-off") + "</button>";
   if (role !== "teacher") h += '<button class="ibtn" onclick="setLang(LANG===\'zh\'?\'en\':\'zh\')">' + (LANG === "zh" ? "EN" : "中") + "</button>";
-  h += '<button class="ibtn" onclick="toggleTheme()" title="深色 / 浅色">' + (dark ? "☀️" : "🌙") + "</button>";
+  h += '<button class="ibtn" onclick="toggleTheme()" title="深色 / 浅色" aria-label="' + (LANG === "en" && role !== "teacher" ? "Toggle dark theme" : "切换深色主题") + '" aria-pressed="' + dark + '">' + uiIcon(dark ? "sun" : "moon") + "</button>";
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "课堂"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["quiz", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
@@ -1380,14 +1381,19 @@ function moreSeg(active) {
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
   var dot = { code: !!(T && (T.subs || []).some(function (s) { var c = findClass(s.class_id); return c && inClassToday(c) && s.week === c.week && s.date === c.date && !s.checked; })), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0), takehome: typeof repDueAny === "function" && repDueAny() };
-  return '<div class="seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + y[1] + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
+  return '<div class="seg p51-seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + ({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]] ? uiIcon({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]]) + " " + y[1].slice(y[1].indexOf(" ")+1) : y[1]) + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
-  var nav = $("nav");
-  if (!items) { nav.style.display = "none"; return; }
+  var nav = $("nav"), body = document.body;
+  body.classList.toggle("p51-nav", !!items);
+  if (!items) { nav.style.display = "none"; $("navIn").innerHTML = ""; delete body.dataset.p51Role; return; }
+  body.dataset.p51Role = prefix;
   nav.style.display = "";
+  nav.setAttribute("aria-label", prefix === "t" || LANG !== "en" ? "主要导航" : "Main navigation");
+  var icons = {classes:"classroom",tracker:"users",files:"book",quiz:"game",takehome:"box",settings:"settings",submit:"home",progress:"chart",chal:"puzzle",pet:"paw",take:"box",more:"more"};
   $("navIn").innerHTML = items.map(function (it) {
-    return '<a href="#/' + prefix + "/" + it[0] + '" class="' + (it[0] === active ? "on" : "") + '"' + (it[0] === active ? ' aria-current="page"' : '') + '><i>' + it[1] + "</i>" + esc(it[2]) + ((dots && dots[it[0]]) ? '<span class="dot"></span>' : "") + "</a>";
+    var current = it[0] === active, pending = !!(dots && dots[it[0]]);
+    return '<a href="#/' + prefix + "/" + it[0] + '" class="' + (current ? "on" : "") + '"' + (current ? ' aria-current="page"' : '') + '><i aria-hidden="true">' + uiIcon(icons[it[0]] || "more") + '</i><span class="p51-nav-label">' + esc(it[2]) + '</span>' + (pending ? '<span class="dot" aria-hidden="true"></span><span class="p51-sr">' + (prefix === "t" || LANG !== "en" ? "有待处理事项" : "Pending items") + '</span>' : "") + "</a>";
   }).join("");
 }
 
@@ -1698,9 +1704,9 @@ function pageClasses() {
   var first = active[0]; var firstRank = first ? classRank(first)[0] : 9;
   var ip = infoPair("一个班就是一个固定时段的一群学生。<br>最上面那条「下一步」会猜你现在要按什么：上课时间到了就一键开始（周次自动 +1、日期用今天）。<br>每张班卡点一下标题就展开 / 收起，会记住你的选择；有人举手的班会自动打开。<br>普通班的学生用「名字 + PIN」登入，<b>不用打班级 Code</b>。");
   var h = moreSeg("classes") + '<div class="row" style="margin-top:6px"><h1>🏫 课堂控制中心</h1>' + ip.btn + '<span class="sp"></span>'
-    + '<button class="btn ghost sm" onclick="openProjector()" title="大字给学生看：班名、QR、交了几个人（不会露出 PIN）">📽 投影</button>'
-    + '<button class="btn ghost sm" onclick="refreshTeacher()" title="刷新">↻</button>'
-    + '<button class="btn sm" onclick="newClassSheet()">➕ 开新班</button></div>' + ip.box;
+    + '<button class="btn ghost sm" onclick="openProjector()" title="大字给学生看：班名、QR、交了几个人（不会露出 PIN）"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button>'
+    + '<button class="btn ghost sm" onclick="refreshTeacher()" title="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button>'
+    + '<button class="btn sm" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></div>' + ip.box;
   h += teacherCenterHTML(active);
   h += nextStepHTML();
   h += helpCardHTML();
@@ -1760,17 +1766,17 @@ function teacherSessionMetrics(c) {
 }
 function teacherCenterHTML(list) {
   var c = teacherCenterClass(list);
-  if (!c) return '<section class="tc-center"><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>准备好开始第一堂课了吗？ ' + tipI("先建立班级，之后课堂上的事情都在这里处理。") + '</h2><button class="btn" onclick="newClassSheet()">➕ 开新班</button></section>';
+  if (!c) return '<section class="tc-center"><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>准备好开始第一堂课了吗？ ' + tipI("先建立班级，之后课堂上的事情都在这里处理。") + '</h2><button class="btn" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></section>';
   var m = teacherSessionMetrics(c), live = inClassToday(c), id = jsq(c.id), demo = isDemoCls(c);
   var status = live ? "上课中" : c.open ? "已开放 · 日期不是今天" : "未上课";
   var h = '<section class="tc-center"><div class="tc-head"><div><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>' + esc(c.name) + '</h2><div class="tc-context">' + esc(demo ? "体验班" : c.level + " · " + c.week) + ' · ' + esc(c.date || "未设日期") + '</div></div><div class="tc-select"><label for="tcClass">当前操作班级</label><select id="tcClass" onchange="teacherCenterPick(this.value)">' + list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.id ? " selected" : "") + '>' + esc(x.name) + (inClassToday(x) ? " · 上课中" : "") + '</option>'; }).join("") + '</select><span style="display:inline-flex;align-items:center;gap:6px"><span class="tc-status ' + (live ? "tc-live" : "") + '"><span></span>' + status + '</span>' + tipI("统计按所选班的当前周次及日期；未上课时显示最近设置的课堂记录，不等于今天出席人数。原有班级操作在下方「班级管理」。") + '</span>' + '</div></div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">数据更新失败，以下可能是旧资料，请刷新后确认。</div>';
   h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><div><small>现场提交人数</small><b>' + m.people + '</b><span>不含在家交</span></div><div><small>提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录</span></div><div><small>待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理</span></div><div><small>举手等待</small><b>' + m.help + '</b><span>当前所选班</span></div></div>';
-  h += '<div class="tc-actions"><button class="btn" onclick="openClass(' + id + ')">' + (c.open ? "⚙ 课堂设置 / 换周" : "▶ 开始上课") + '</button>';
-  if (c.open) h += '<button class="btn red" onclick="stopClass(' + id + ')">■ 下课</button>';
-  h += '<button class="btn ghost" onclick="teacherCodeFor(' + id + ',true,true)"' + (c.date ? "" : " disabled") + '>📥 待检查 Code</button><button class="btn ghost" onclick="teacherCodeFor(' + id + ',false,false)">📄 全部 Code</button><button class="btn ghost" onclick="openProjector(' + id + ')">📽 投影</button><button class="btn ghost" onclick="teacherFilesFor(' + id + ')">📤 课程资料</button>';
-  if (!demo) h += '<button class="btn ghost" onclick="teacherTrackerFor(' + id + ')">📊 学生进度</button>';
-  if (waitingHelp().length) h += '<button class="btn ghost" onclick="teacherHelpFocus()">🙋 查看举手队列（全班级 ' + waitingHelp().length + '）</button>';
+  h += '<div class="tc-actions"><button class="btn" onclick="openClass(' + id + ')">' + (c.open ? "<span class=ui-glyph data-ui-icon=settings aria-hidden=true></span> 课堂设置 / 换周" : "<span class=ui-glyph data-ui-icon=play aria-hidden=true></span> 开始上课") + '</button>';
+  if (c.open) h += '<button class="btn red" onclick="stopClass(' + id + ')"><span class=ui-glyph data-ui-icon=stop aria-hidden=true></span> 下课</button>';
+  h += '<button class="btn ghost" onclick="teacherCodeFor(' + id + ',true,true)"' + (c.date ? "" : " disabled") + '><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 待检查 Code</button><button class="btn ghost" onclick="teacherCodeFor(' + id + ',false,false)"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 全部 Code</button><button class="btn ghost" onclick="openProjector(' + id + ')"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button><button class="btn ghost" onclick="teacherFilesFor(' + id + ')"><span class=ui-glyph data-ui-icon=book aria-hidden=true></span> 课程资料</button>';
+  if (!demo) h += '<button class="btn ghost" onclick="teacherTrackerFor(' + id + ')"><span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> 学生进度</button>';
+  if (waitingHelp().length) h += '<button class="btn ghost" onclick="teacherHelpFocus()"><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 查看举手队列（全班级 ' + waitingHelp().length + '）</button>';
   h += '</div>';
   if (!demo && live && typeof quizRowHTML === "function") h += '<div class="tc-quiz">' + quizRowHTML(c) + '</div>';
   return h + '</section>';
@@ -1803,10 +1809,10 @@ function classCardHTML(c, isNow) {
   body += '<div class="muted" style="margin-top:8px;min-height:26px;display:flex;align-items:center;gap:4px;flex-wrap:wrap">' + line + '</div><div class="bar" style="margin-top:6px"><i style="width:' + pct + '%"></i></div>';
   if (gdue.length) body += gamesDueBar(c);
   if (!demo && typeof promoteDueBar === "function") body += promoteDueBar(c);   // W33 以后：📈 准备升级
-  var prim = c.open ? '<button class="btn sm" onclick="teacherCodeFor(' + id + ',false,false)">📥 看 Code</button>'
+  var prim = c.open ? '<button class="btn sm" onclick="teacherCodeFor(' + id + ',false,false)"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 看 Code</button>'
     : '<button class="btn sm" onclick="openClass(' + id + ')">▶ 开始上课</button>';
   body += '<div class="acts">' + prim + (demo ? "" : '<button class="btn ghost sm" onclick="trackerFor(' + id + ')">📊 追踪表</button>')
-    + (c.open ? '<button class="btn ghost sm" onclick="openClass(' + id + ')">⚙ 换周 / 下课</button>' : "")
+    + (c.open ? '<button class="btn ghost sm" onclick="openClass(' + id + ')"><span class=ui-glyph data-ui-icon=settings aria-hidden=true></span> 换周 / 下课</button>' : "")
     + (demo ? "" : '<button class="btn sm ' + (c.finishing ? "" : "ghost") + '" onclick="toggleFinishing(' + id + ')" title="开了，学生就可以在「带回家」挑作品">' + (c.finishing ? "📦 成品化中 ✓" : "📦 开放成品化") + "</button>")
     + dots(c.name, [
       c.open ? null : ["⚙ 日期、时间、问答", function () { openClass(c.id); }],
@@ -1911,7 +1917,7 @@ function openClass(id) {
   var h = '<div class="row" style="gap:8px"><span class="live' + (c.open ? " on" : "") + '"></span><h2 style="margin:0">' + esc(c.name) + '</h2><span class="lvl">' + esc(c.level) + "</span></div>";
   if (c.archived) {
     h += '<div class="row" style="margin-top:10px;gap:6px"><span class="pill">已归档</span>' + tipI("这个班已经归档。学生下载文件还可以，不能上课。") + "</div>"
-      + '<div class="acts"><button class="btn" onclick="archiveClass(' + jsq(id) + ',false)">↩ 取消归档</button><button class="btn red" onclick="deleteClass(' + jsq(id) + ')">🗑 删除这个班</button></div>';
+      + '<div class="acts"><button class="btn" onclick="archiveClass(' + jsq(id) + ',false)">↩ 取消归档</button><button class="btn red" onclick="deleteClass(' + jsq(id) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除这个班</button></div>';
     openSheet(h); return;
   }
   if (c.open) h += '<div class="okbox">● 上课中 · ' + esc(c.week) + " · " + esc(c.date || "") + " " + esc(c.time || "") + "</div>";
@@ -1923,9 +1929,9 @@ function openClass(id) {
     + '<details class="box" style="margin-top:12px"' + (c.open ? " open" : "") + "><summary>🕘 日期、时间（不改就用今天、现在）</summary><div class=\"in\"><div class=\"grid2\">"
     + '<div><label>日期</label><input type="date" id="cDate" value="' + esc(c.open && c.date ? c.date : todayMYT()) + '"></div>'
     + '<div><label>时间（24 小时）</label><input type="time" id="cTime" value="' + esc(c.open && c.time ? c.time : nowHM()) + '"></div></div></div></details>'
-    + '<div class="acts">' + (c.open ? '<button class="btn" onclick="startClass(' + jsq(id) + ')">↻ 更新这堂</button><button class="btn red" onclick="stopClass(' + jsq(id) + ')">■ 下课</button>'
+    + '<div class="acts">' + (c.open ? '<button class="btn" onclick="startClass(' + jsq(id) + ')"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> 更新这堂</button><button class="btn red" onclick="stopClass(' + jsq(id) + ')"><span class=ui-glyph data-ui-icon=stop aria-hidden=true></span> 下课</button>'
       : '<button class="btn" onclick="startClass(' + jsq(id) + ')">▶ 开始上课</button>')
-    + (isDemoCls(c) ? "" : '<button class="btn ghost" onclick="trackerFor(' + jsq(id) + ')">📊 看追踪表</button>') + '<button class="btn ghost" onclick="teacherCodeFor(' + jsq(id) + ',false,false)">📥 看交的 Code</button>'
+    + (isDemoCls(c) ? "" : '<button class="btn ghost" onclick="trackerFor(' + jsq(id) + ')"><span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> 看追踪表</button>') + '<button class="btn ghost" onclick="teacherCodeFor(' + jsq(id) + ',false,false)"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 看交的 Code</button>'
     + dots(c.name, [["✏️ 改班名", function () { renameClass(id); }], ["📦 归档", function () { archiveClass(id, true); }, "", "学期结束不用了。学生还可以下载文件。"], ["🗑 删除这个班", function () { deleteClass(id); }, "red"]]) + "</div>"
     + (isDemoCls(c) ? "" : quizRowHTML(c));
   openSheet(h);
@@ -1989,7 +1995,7 @@ function pageTracker() {
   var c = trackerClass();
   var unb = UI.trackerCls === "__unbound__";
   var ip = infoPair("先选班。学生交 Code 会自动打出席（第 2 阶段），完成度先标 🟡 待检查，你打勾才算完成。<br>流程：写好总结 → 按 <b>💬 WhatsApp</b> 发给家长；每个月底在「📨 月报」审核、一键发月报。<br>学生用「名字 + 6 位 PIN」登入，PIN 在「👥 名单」点进学生就看得到。");
-  var h = '<div class="row" style="margin-top:6px"><h1>📊 追踪表</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="exportExcel()">📥 导出 Excel</button></div>' + ip.box;
+  var h = '<div class="row" style="margin-top:6px"><h1>📊 追踪表</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="exportExcel()"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 导出 Excel</button></div>' + ip.box;
   var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
   var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
   h += '<div class="chips">' + act.concat(arc).map(function (x) {
@@ -2032,10 +2038,10 @@ function studentsHTML(c) {
   var list = studentsOf(c);
   var h = '<div class="row" style="margin-top:10px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">共 ' + list.length + ' 位</span><span class="sp"></span>'
     + '<button class="btn ghost sm" onclick="togglePick()">' + (UI.pickMode ? "完成选择" : "☑ 选择") + "</button>"
-    + '<button class="btn ghost sm" onclick="openImport()" title="Excel / 复制贴上 / 报名表 CSV">📥 导入名单</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')">➕ 加学生</button></div>';
+    + '<button class="btn ghost sm" onclick="openImport()" title="Excel / 复制贴上 / 报名表 CSV"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 导入名单</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 加学生</button></div>';
   if (UI.pickMode) {
     var n = Object.keys(UI.picks).filter(function (k) { return UI.picks[k]; }).length;
-    h += '<div class="card flat" style="padding:10px 14px"><div class="row"><span>已选 <b>' + n + '</b> 位</span><span class="sp"></span><button class="btn red sm" onclick="deletePicked()">🗑 删除打勾的学生</button></div></div>';
+    h += '<div class="card flat" style="padding:10px 14px"><div class="row"><span>已选 <b>' + n + '</b> 位</span><span class="sp"></span><button class="btn red sm" onclick="deletePicked()"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除打勾的学生</button></div></div>';
   }
   if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生 → 按「➕ 加学生」或「📥 导入名单」。</div></div>';
   h += '<div class="llist">';
@@ -2092,14 +2098,14 @@ function openStudent(sid) {
   var wa = waNumber(s.phone);
   var f = function (key, label, type, ph) { return "<div><label>" + label + '</label><input id="e_' + key + '" type="' + (type || "text") + '" value="' + esc(s[key] || "") + '" placeholder="' + esc(ph || "") + '" onchange="saveStudentField(' + jsq(sid) + ",'" + key + "',this.value)\"></div>"; };
   openSheet('<h2>👤 ' + esc(s.name) + ' <span class="lvl">' + esc(s.level) + "</span></h2>"
-    + '<div class="tile" style="text-align:center"><small>学生 PIN（登入用）</small><b class="mono" style="font-size:32px;letter-spacing:6px" id="pinShow">' + esc(s.pin) + '</b><button class="btn ghost sm" style="margin-top:6px" onclick="regenPin(' + jsq(sid) + ')">↻ 重设 PIN</button></div>'
+    + '<div class="tile" style="text-align:center"><small>学生 PIN（登入用）</small><b class="mono" style="font-size:32px;letter-spacing:6px" id="pinShow">' + esc(s.pin) + '</b><button class="btn ghost sm" style="margin-top:6px" onclick="regenPin(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> 重设 PIN</button></div>'
     + '<div class="grid2">' + f("name", "学生姓名") + "<div><label>班</label>" + classSelect("e_class", s.level, s.class_id || "").replace("<select ", '<select onchange="saveStudentField(' + jsq(sid) + ",'class_id',this.value)\" ") + "</div>"
     + f("grade", "年级") + f("school", "学校") + f("parent", "家长姓名") + f("phone", "家长电话")
     + f("join_date", "加入日期", "date") + f("start_date", "开课日期（自动算，可以改）", "date") + "</div>"
     + (wa ? '<div style="margin-top:8px"><a class="btn wa sm" href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">💬 WhatsApp 家长</a></div>' : "")
     + '<label>备注</label><input value="' + esc(s.note || "") + '" onchange="saveStudentField(' + jsq(sid) + ",'note',this.value)\">"
     + ''
-    + '<div class="acts"><button class="btn ghost" onclick="promoteSheet(null,' + jsq(sid) + ')">📈 升级 / 重读</button><button class="btn ghost" onclick="historySheet(' + jsq(sid) + ')">📜 历年纪录</button><button class="btn ghost" onclick="leaveStudent(' + jsq(sid) + ',true)">🚪 设为已离开</button><button class="btn red" onclick="deleteStudent(' + jsq(sid) + ')">🗑 删除这个学生</button></div>', function () { pageTracker(); });
+    + '<div class="acts"><button class="btn ghost" onclick="promoteSheet(null,' + jsq(sid) + ')">📈 升级 / 重读</button><button class="btn ghost" onclick="historySheet(' + jsq(sid) + ')">📜 历年纪录</button><button class="btn ghost" onclick="leaveStudent(' + jsq(sid) + ',true)">🚪 设为已离开</button><button class="btn red" onclick="deleteStudent(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除这个学生</button></div>', function () { pageTracker(); });
 }
 async function saveStudentField(sid, field, value) {
   var s = findStudent(sid), patch = {};
@@ -2178,7 +2184,7 @@ function trackRowHTML(s, p, wk) {
     + '<span class="sp"></span>' + rowStatus(p);
   var body = '<input placeholder="卡在哪里（例如：millis 卡住）" value="' + esc(p.stuck || "") + '" onchange="saveCell(' + sid + ",'stuck',this.value).then(function(ok){if(ok)pageTracker()})\">"
     + (p.ai_summary ? '<div class="muted" style="margin-top:6px;white-space:pre-wrap">' + esc(p.ai_summary.slice(0, 120)) + (p.ai_summary.length > 120 ? "…" : "") + "</div>" : "")
-    + '<div class="acts"><button class="btn ghost sm" onclick="openCell(' + sid + ')">✏️ 写总结</button><button class="btn wa sm" onclick="whatsapp(' + sid + ')">💬 WhatsApp</button><button class="btn ghost sm" onclick="viewStudentCode(' + sid + "," + jsq(wk) + ')">📥 看 Code</button></div>';
+    + '<div class="acts"><button class="btn ghost sm" onclick="openCell(' + sid + ')"><span class=ui-glyph data-ui-icon=edit aria-hidden=true></span> 写总结</button><button class="btn wa sm" onclick="whatsapp(' + sid + ')"><span class=ui-glyph data-ui-icon=message aria-hidden=true></span> WhatsApp</button><button class="btn ghost sm" onclick="viewStudentCode(' + sid + "," + jsq(wk) + ')"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 看 Code</button></div>';
   return foldHTML("trk:" + s.id, false, head, body, "", false);
 }
 async function setRank(sid, k) {
@@ -2273,7 +2279,7 @@ function openCell(sid) {
     + "<label>老师备注（只有你看得到，学生和家长看不到）</label><textarea id=\"dNote\">" + esc(p.teacher_note || "") + "</textarea>"
     + '<label>卡在哪里</label><input id="dStuck" value="' + esc(p.stuck || "") + '">'
     + '<label>📷 作品照片（硬件）' + tipI("上课拍的作品照片，月报会用到。很多张一起上传：去「📝 今天」按「📷 上传作品照片」。") + '</label><div id="cellPh"></div>'
-    + '<div class="acts"><button class="btn" onclick="saveDetail(' + jsq(sid) + ')">💾 保存</button><button class="btn wa" onclick="whatsapp(' + jsq(sid) + ')">💬 WhatsApp 给家长</button><button class="btn ghost" onclick="viewStudentCode(' + jsq(sid) + "," + jsq(UI.week) + ')">📥 看他交的 Code</button></div>', function () { pageTracker(); });
+    + '<div class="acts"><button class="btn" onclick="saveDetail(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 保存</button><button class="btn wa" onclick="whatsapp(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=message aria-hidden=true></span> WhatsApp 给家长</button><button class="btn ghost" onclick="viewStudentCode(' + jsq(sid) + "," + jsq(UI.week) + ')"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 看他交的 Code</button></div>', function () { pageTracker(); });
   if (typeof repCellPhotos === "function") repCellPhotos(sid, UI.week);
 }
 async function saveDetail(sid) {
@@ -2396,8 +2402,8 @@ function pageFiles() {
     + '<div><label>第几周</label><select id="fWeek" onchange="UI.filesWeek=this.value"></select></div>'
     + '<div><label>文件名（例如 W05_FL.ino）</label><input id="fName"></div><div><label>说明（可选）</label><input id="fDesc" placeholder="例如：今天的范例程序"></div></div>'
     + '<div class="seg" style="margin-top:12px"><button class="' + (UI.filesMode === "code" ? "on" : "") + '" onclick="UI.filesMode=\'code\';pageFiles()">📋 贴 Code</button><button class="' + (UI.filesMode === "file" ? "on" : "") + '" onclick="UI.filesMode=\'file\';pageFiles()">📎 上传文件</button></div>'
-    + (UI.filesMode === "code" ? '<label>Code（会存成 .ino）</label><textarea class="code" id="fCode" placeholder="把要给学生的 code 贴在这里"></textarea><button class="btn" style="margin-top:10px" onclick="publishCode()">📤 发这份 Code</button>'
-      : '<label>选文件（PDF / ZIP / 图片 / .ino / PPT…）</label><input type="file" id="fFile"><button class="btn" style="margin-top:10px" onclick="uploadFile()">📤 上传</button>')
+    + (UI.filesMode === "code" ? '<label>Code（会存成 .ino）</label><textarea class="code" id="fCode" placeholder="把要给学生的 code 贴在这里"></textarea><button class="btn" style="margin-top:10px" onclick="publishCode()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 发这份 Code</button>'
+      : '<label>选文件（PDF / ZIP / 图片 / .ino / PPT…）</label><input type="file" id="fFile"><button class="btn" style="margin-top:10px" onclick="uploadFile()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传</button>')
     + '<div id="fMsg"></div></div>'
     + '<div class="card"><div class="row"><b>空间</b><span class="sp"></span><span class="mono muted">' + sizeText(used) + " / 1 GB</span></div><div class=\"bar\" style=\"margin-top:8px\"><i style=\"width:" + pct.toFixed(1) + '%"></i></div></div>';
   var groups = {}, order = [];
@@ -2408,7 +2414,7 @@ function pageFiles() {
     h += '<div class="sec">' + esc(k) + "</div>";
     groups[k].forEach(function (f) {
       h += '<div class="file"><span class="fi">' + fileIcon(f.filename) + '</span><div class="sp"><div class="fn">' + esc(f.filename) + '</div><div class="muted">' + esc(f.week || "通用") + (f.description ? " · " + esc(f.description) : "") + " · " + esc(fmtTime(f.updated_at || f.created_at)) + " · " + sizeText(f.size) + "</div></div>"
-        + '<button class="btn ghost sm" onclick="downloadFile(' + jsq(f.id) + ')">⬇</button><button class="btn red sm" onclick="deleteFile(' + jsq(f.id) + ')">🗑</button></div>';
+        + '<button class="btn ghost sm" onclick="downloadFile(' + jsq(f.id) + ')">⬇</button><button class="btn red sm" onclick="deleteFile(' + jsq(f.id) + ')" aria-label="删除"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span></button></div>';
     });
   });
   app.innerHTML = h;
@@ -2508,7 +2514,7 @@ async function pageSettings() {
     + '<div class="tiles"><div class="tile"><small>最后备份</small><b style="font-size:16px">' + esc(st.last_at ? fmtTime(st.last_at) : "—") + "</b></div><div class=\"tile\"><small>最后检查</small><b style=\"font-size:16px\">" + esc(st.last_try ? fmtTime(st.last_try) : "—") + "</b></div></div>"
     + (st.last_error ? '<div class="err">⚠ ' + esc(st.last_error) + "</div>" : "")
     + '<div class="acts">' + (CFG.GOOGLE_CLIENT_ID ? '<button class="btn" onclick="connectDrive()">' + (st.connected ? "↻ 重新连接" : "🔗 连接 Google Drive") + "</button>" : '<div class="err">config.js 还没填 GOOGLE_CLIENT_ID（设定步骤第 5 步）</div>')
-    + (st.connected ? '<button class="btn ghost" onclick="backupNow(this)">💾 马上备份</button><button class="btn ghost" onclick="disconnectDrive()">断开</button>' : "") + "</div>"
+    + (st.connected ? '<button class="btn ghost" onclick="backupNow(this)"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 马上备份</button><button class="btn ghost" onclick="disconnectDrive()">断开</button>' : "") + "</div>"
     + "</div>"
     + '<div class="card"><h2>🔔 6 天没登入提醒 ' + ipP.btn + "</h2>" + ipP.box
     + (!pushOk ? '<div class="err">这个浏览器不支援推播（iPhone 要先加到主画面）。</div>'
@@ -2519,7 +2525,7 @@ async function pageSettings() {
     + (COURSE_SRC === "cloud" ? '<div class="okbox">✅ course.json 在 Supabase 私人空间</div><div class="muted" style="margin-top:6px">' + esc(weeksListed) + "</div>"
       : (COURSE ? '<div class="err">⚠ 现在用的是 GitHub repo 里的 course.json（公开的）。在下面上传一次，再去 GitHub 把 course.json 删掉。</div>' : '<div class="err">还没有 course.json → 在下面选 Server.py 旁边 Course 文件夹里的 course.json 上传。</div>'))
     + (repoCourse && COURSE_SRC === "cloud" ? '<div class="err" style="margin-top:8px">⚠ GitHub repo 里还有一份 course.json，谁都下载得到 → 去 GitHub 把它删掉。</div>' : "")
-    + '<div class="filerow"><input type="file" id="courseUp" accept=".json,application/json"><button class="btn ghost" onclick="uploadCourse()">📤 上传 course.json</button></div>'
+    + '<div class="filerow"><input type="file" id="courseUp" accept=".json,application/json"><button class="btn ghost" onclick="uploadCourse()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传 course.json</button></div>'
     + "</div>"
     + '<div class="card"><h2>👤 老师账号</h2><div class="sub">' + esc(sess && sess.user ? sess.user.email : "") + '</div><div class="acts"><button class="btn red" onclick="teacherLogout()">退出登入</button></div>'
     + '<div class="muted" style="margin-top:12px">版本：' + esc(CFG.VERSION || "") + "</div></div>";
@@ -2724,7 +2730,7 @@ function helpCardHTML() {
     var c = findClass(x.class_id), mins = Math.floor((Date.now() - new Date(x.created_at).getTime()) / 60000);
     h += '<div class="file"><span class="fi mono" style="color:var(--warn);font-weight:900">' + (i + 1) + '</span><div class="sp"><div class="fn">' + esc(x.name) + ' <span class="muted">· ' + esc(c ? c.name : "") + " " + esc(x.week) + (x.task ? " · " + esc(subTaskName(x)) : "") + "</span></div>"
       + '<div class="muted">' + (x.problem ? "卡在：" + esc(x.problem) + " · " : "") + (mins < 1 ? "刚刚" : "等了 " + mins + " 分钟") + "</div></div>"
-      + '<button class="btn ghost sm" onclick="viewStudentCode(' + jsq(x.student_id) + "," + jsq(x.week) + ')">📄 Code</button><button class="btn sm" onclick="helpDone(' + jsq(x.id) + ')">✓ 好了</button></div>';
+      + '<button class="btn ghost sm" onclick="viewStudentCode(' + jsq(x.student_id) + "," + jsq(x.week) + ')"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> Code</button><button class="btn sm" onclick="helpDone(' + jsq(x.id) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 好了</button></div>';
   });
   return h + "</div>";
 }
@@ -3047,7 +3053,7 @@ function pageCode() {
   var ip = infoPair("按「班 + 第几周 + 日期」分开。同一个学生同一堂交不同任务（基础 / 挑战 1 / 挑战 2）分开存；同一个任务重交才覆盖，而且要重新检查。<br>"
     + "按任务方块 = 检查过，这个任务算完成（同组一起交的会一起算）。<br><b>🏠 在家交</b>的不算出席，一样要你检查。<br>"
     + "<b>💾</b> = 写进你电脑的资料夹（第一次会问你选哪个资料夹，要用电脑的 Chrome / Edge）；打勾几位再按 <b>⬇ zip</b> = 下载成 zip，里面也是一样的 ByName / ByClass 资料夹。");
-  var h = moreSeg("code") + '<div class="row" style="margin-top:6px"><h1>📥 交的 Code</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="liveRefresh()">↻</button></div>' + ip.box;
+  var h = moreSeg("code") + '<div class="row" style="margin-top:6px"><h1>📥 交的 Code</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="liveRefresh()" aria-label="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button></div>' + ip.box;
   h += helpCardHTML();
   h += '<div class="card flat" style="padding:12px"><div class="grid2"><input id="codeSearch" aria-label="找学生" placeholder="🔍 找学生" value="' + esc(F.q) + '" oncompositionstart="this.dataset.composing=1;clearTimeout(window._cq)" oncompositionend="delete this.dataset.composing;scheduleCodeSearch(this)" oninput="scheduleCodeSearch(this)">'
     + '<select onchange="codeSetFilter(\'cls\',this.value)"><option value="">全部班</option>' + T.classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cls === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select>"
@@ -3071,7 +3077,7 @@ function pageCode() {
     if (open) {
       var c = findClass(g.class_id);
       if (live && c) { var st = sessionStats(c); h += '<div class="muted" style="margin-bottom:8px">交了 <b>' + st.submitted + "/" + st.total + "</b>" + (st.missing.length ? " · 还没交：" + st.missing.map(esc).join("、") : " · 全部交了 ✅") + "</div>"; }
-      h += '<div class="row" style="gap:6px;margin-bottom:10px"><button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')">💾 存这堂到资料夹</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')">✓ 这堂全部检查过</button><button class="btn ghost sm" onclick="deleteGroup(' + jsq(g.key) + ')">🗑 删这一堂</button></div>';
+      h += '<div class="row" style="gap:6px;margin-bottom:10px"><button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 存这堂到资料夹</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 这堂全部检查过</button><button class="btn ghost sm" onclick="deleteGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这一堂</button></div>';
       if (!cards.length) h += '<div class="empty">没有符合的提交。</div>';
       h += '<div class="grid">';
       cards.forEach(function (st) {
@@ -3087,7 +3093,7 @@ function pageCode() {
           + '<div class="att" style="margin-top:8px">' + st.list.map(function (s) { return '<button class="' + (s.checked ? "on a-ok" : "") + '" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ')" title="' + (s.checked ? "检查过了（按一下取消）" : "按一下＝检查过，算完成") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</button>"; }).join("") + "</div>"
           + (prob ? '<div class="muted" style="margin-top:6px">卡在：' + esc(prob) + "</div>" : "")
           + '<div class="muted mono" style="font-size:12px;margin-top:4px">' + esc(fmtTime(st.list[st.list.length - 1].created_at).slice(11)) + " 交</div>"
-          + '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">📄 看</button><button class="btn ghost sm" onclick="copyForAI(this,' + esc(JSON.stringify(ids)) + ')">🤖 复制给 AI</button><button class="btn ghost sm" onclick="saveToFolder(' + esc(JSON.stringify(ids)) + ')" title="写进资料夹">💾</button><button class="btn ghost sm" onclick="deleteSubs(' + esc(JSON.stringify(ids)) + "," + jsq(st.name) + ')" title="删掉">🗑</button></div></div>';
+          + '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 看</button><button class="btn ghost sm" onclick="copyForAI(this,' + esc(JSON.stringify(ids)) + ')">🤖 复制给 AI</button><button class="btn ghost sm" onclick="saveToFolder(' + esc(JSON.stringify(ids)) + ')" title="写进资料夹"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span></button><button class="btn ghost sm" onclick="deleteSubs(' + esc(JSON.stringify(ids)) + "," + jsq(st.name) + ')" title="删掉"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span></button></div></div>';
       });
       h += "</div>";
     }
@@ -3229,7 +3235,7 @@ function editTake(sid, rid) {
     + "<label>选项</label><select id=\"tkChoice\">" + ["picked"].concat(rec && rec.choice !== "picked" ? [rec.choice] : []).map(function (k) { return '<option value="' + k + '"' + (rec && rec.choice === k ? " selected" : "") + ">" + CHOICE[k] + "</option>"; }).join("") + "</select>"
     + (rec && rec.fee === "自费" ? '<div class="grid2"><div><label>自费</label><div class="seg"><button id="tkUnpaid" class="' + (rec.paid ? "" : "on") + '" onclick="this.classList.add(\'on\');$(\'tkPaid\').classList.remove(\'on\')">未付</button><button id="tkPaid" class="' + (rec.paid ? "on" : "") + '" onclick="this.classList.add(\'on\');$(\'tkUnpaid\').classList.remove(\'on\')">已付</button></div></div>'
       + '<div><label>金额（RM）</label><input id="tkAmt" type="number" min="0" step="0.5" value="' + (rec.amount != null ? rec.amount : "") + '" placeholder="多少"></div></div>' : "")
-    + '<div class="acts"><button class="btn" onclick="saveTake(' + jsq(sid) + "," + jsq(rid) + ')">💾 保存</button>' + (rec ? '<button class="btn red" onclick="deleteTake(' + jsq(rid) + ')">🗑 删这条</button>' : "") + "</div>");
+    + '<div class="acts"><button class="btn" onclick="saveTake(' + jsq(sid) + "," + jsq(rid) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 保存</button>' + (rec ? '<button class="btn red" onclick="deleteTake(' + jsq(rid) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这条</button>' : "") + "</div>");
 }
 async function saveTake(sid, rid) {
   var c = thClass(), rec = rid ? T.takehome.filter(function (r) { return r.id === rid; })[0] : null;
@@ -3271,7 +3277,7 @@ function pageInvoice(sid) {
   document.title = "单据 · " + d.s.name;
   var total = 0, paid = 0, blank = 0;
   d.list.forEach(function (r) { var a = Number(r.amount) || 0; if (r.amount == null) blank++; total += a; if (r.paid) paid += a; });
-  var h = '<div class="row noprint" style="margin-top:8px"><button class="btn" onclick="window.print()">🖨 存成 PDF / 印出来</button><button class="btn wa" onclick="invoiceWA(' + jsq(sid) + ')">💬 WhatsApp 家长</button>'
+  var h = '<div class="row noprint" style="margin-top:8px"><button class="btn" onclick="window.print()">🖨 存成 PDF / 印出来</button><button class="btn wa" onclick="invoiceWA(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=message aria-hidden=true></span> WhatsApp 家长</button>'
     + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (UI.invOnlyUnpaid ? " checked" : "") + ' onchange="UI.invOnlyUnpaid=this.checked;pageInvoice(' + jsq(sid) + ')"> 只列还没付的</label>'
     + '<span class="sp"></span><a class="btn ghost sm" href="#/t/takehome">← 回带回家</a></div>'
     + '<div class="paper"><div class="phead"><div class="row" style="gap:10px">' + chipSVG().replace("<svg ", '<svg style="width:44px;height:44px" ') + '<div><b style="font-size:21px">自动工程实作课</b><div class="pmuted">Arduino / IoT</div></div></div>'
@@ -3417,9 +3423,9 @@ function studentTodayHTML(demo) {
   if (demo && ME.in_class) desc = studentText("现在可以提交体验班任务、下载资料及举手。","You can submit trial tasks, download files and ask for help.");
   else if (ME.in_class && available) desc = studentText("交作品算出席；有问题可举手请老师协助。","In-class submissions count for attendance. Raise your hand if you need help.");
   var h = '<section class="st-today"><div class="st-today-top"><div><div class="st-kicker">TODAY · ' + studentText("学习工作台","LEARNING SPACE") + '</div><h1>' + studentText("今天学什么？","What are we learning?") + '</h1><p>' + esc(available && !demo ? topicOf(ME.level,ME.class_week) || ME.class_week || "" : ME.class_name || "") + '</p></div><span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0"><span class="st-mode ' + (available && ME.in_class ? "live" : "") + '">' + (available && ME.in_class ? "● " : "○ ") + esc(mode) + '</span>' + tipI(esc(desc)) + '</span></div>';
-  if (available) h += '<div class="st-quick"><button class="btn" onclick="studentJump(\'stTasks\')">' + studentText("📤 做任务 / 提交","📤 Tasks / submit") + '</button><button class="btn ghost" onclick="go(\'#/s/files\')">' + studentText("📚 课程资料","📚 Resources") + '</button><button class="btn ghost" onclick="studentJump(\'stHelp\')">' + studentText("🙋 需要帮助","🙋 Get help") + '</button>' + (!demo ? '<button class="btn ghost" onclick="go(\'#/s/code\')">' + studentText("💾 我的 Code","💾 My Code") + '</button>' : "") + '</div>';
-  if (!demo) h += '<div class="st-quick secondary"><button class="btn ghost sm" onclick="go(\'#/s/progress\')">' + studentText("📊 成长地图","📊 Growth map") + '</button><button class="btn ghost sm" onclick="go(\'#/s/take\')">' + studentText("📦 带回家","📦 Take home") + '</button><button class="btn ghost sm" onclick="go(\'#/s/daily\')">' + studentText("📝 每日练习","📝 Daily practice") + '</button></div>';
-  return h + '<div class="row st-refresh-row"><span id="stFresh" role="status">' + (STU.dataStale ? studentText("资料可能不是最新","Data may be out of date") : "") + '</span><span class="sp"></span><button class="btn ghost sm" id="stRefresh" onclick="studentRefreshToday()">' + studentText("↻ 刷新课堂","↻ Refresh class") + '</button></div></section>';
+  if (available) h += '<div class="st-quick"><button class="btn" onclick="studentJump(\'stTasks\')">' + "<span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> " + studentText("做任务 / 提交","Tasks / submit") + '</button><button class="btn ghost" onclick="go(\'#/s/files\')">' + "<span class=ui-glyph data-ui-icon=book aria-hidden=true></span> " + studentText("课程资料","Resources") + '</button><button class="btn ghost" onclick="studentJump(\'stHelp\')">' + "<span class=ui-glyph data-ui-icon=help aria-hidden=true></span> " + studentText("需要帮助","Get help") + '</button>' + (!demo ? '<button class="btn ghost" onclick="go(\'#/s/code\')">' + "<span class=ui-glyph data-ui-icon=file aria-hidden=true></span> " + studentText("我的 Code","My Code") + '</button>' : "") + '</div>';
+  if (!demo) h += '<div class="st-quick secondary"><button class="btn ghost sm" onclick="go(\'#/s/progress\')">' + "<span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> " + studentText("成长地图","Growth map") + '</button><button class="btn ghost sm" onclick="go(\'#/s/take\')">' + "<span class=ui-glyph data-ui-icon=box aria-hidden=true></span> " + studentText("带回家","Take home") + '</button><button class="btn ghost sm" onclick="go(\'#/s/daily\')">' + "<span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> " + studentText("每日练习","Daily practice") + '</button></div>';
+  return h + '<div class="row st-refresh-row"><span id="stFresh" role="status">' + (STU.dataStale ? studentText("资料可能不是最新","Data may be out of date") : "") + '</span><span class="sp"></span><button class="btn ghost sm" id="stRefresh" onclick="studentRefreshToday()">' + "<span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> " + studentText("刷新课堂","Refresh class") + '</button></div></section>';
 }
 function studentJump(id) { var el = $(id); if (el) el.scrollIntoView({behavior:reduceMotion()?"auto":"smooth",block:"start"}); }
 function studentTodayTaskHTML(tasks, states, selected) {
@@ -3904,9 +3910,9 @@ function demoClassSheetHTML(c) {
     + '<div class="tiles"><div class="tile"><small>进来过</small><b>' + demoMembersOf(c).length + '</b></div><div class="tile"><small>这堂交了 Code</small><b>' + Object.keys(people).length + "</b></div></div>"
     + '<div class="file" style="margin-top:10px"><span class="fi">📥</span><div class="sp"><div class="fn">发给这个体验班的文件：' + (T.files || []).filter(function (f) { return f.class_id === c.id; }).length + ' 个 ' + tipI("学生进来后在「📥 文件」下载。") + '</div></div><button class="btn ghost sm" onclick="UI.filesTarget=\'class:' + esc(c.id) + '\';UI.filesWeek=\'\';go(\'#/t/files\')">📤 发文件</button></div>'
     + '<label>这次做几样东西（一行一样，最多 10 样）</label><textarea id="dTasks" style="min-height:110px">' + esc((c.demo_tasks && c.demo_tasks.length ? c.demo_tasks : names).join("\n")) + "</textarea>"
-    + '<button class="btn ghost sm" style="margin-top:8px" onclick="saveDemoTasks(' + jsq(c.id) + ')">💾 保存任务</button>'
+    + '<button class="btn ghost sm" style="margin-top:8px" onclick="saveDemoTasks(' + jsq(c.id) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 保存任务</button>'
     + '<div class="file" style="margin-top:10px"><span class="fi">🐾</span><div class="sp"><div class="fn">有人报名了？ ' + tipI("把他在体验班养的宠物、拿的星星搬给名单上的正式学生（要在清空之前做）。") + '</div></div><button class="btn ghost sm" onclick="openDemoTransfer(' + jsq(c.id) + ')">🚚 搬宠物</button></div>'
-    + '<div class="row" style="margin-top:8px;gap:8px"><button class="btn ghost sm" onclick="openProjector(' + jsq(c.id) + ')">📽 投影 Code</button><button class="btn ghost sm" onclick="closeSheets();go(\'#/t/games\')">🎮 开放的游戏：' + (c.games || []).length + ' 个</button></div>'
+    + '<div class="row" style="margin-top:8px;gap:8px"><button class="btn ghost sm" onclick="openProjector(' + jsq(c.id) + ')"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影 Code</button><button class="btn ghost sm" onclick="closeSheets();go(\'#/t/games\')">🎮 开放的游戏：' + (c.games || []).length + ' 个</button></div>'
     + '<div class="acts" style="margin-top:14px"><button class="btn red" onclick="clearDemo(' + jsq(c.id) + ')">🧹 清空这个体验班（' + allSubs.length + " 份 Code）</button>" + tipI("清空前会先把全部 Code 打包成 zip 下载到你电脑，下载好了才删。清空后学生要重新打名字。") + "</div>";
 }
 async function saveDemoTasks(cid) {
@@ -4215,7 +4221,7 @@ async function pagePrecheck() {
   if (bad.length) h += '<div class="llist" style="grid-template-columns:1fr">' + bad.map(row).join("") + "</div>";
   h += '<div style="margin-top:10px">' + foldHTML("pc:ok", false, "<b>✅ 通过的 " + good.length + " 项</b><span class=\"sp\"></span>", '<div class="llist" style="grid-template-columns:1fr;margin-top:0">' + good.map(row).join("") + "</div>", "", false) + "</div>";
   h += '<div style="margin-top:10px">' + foldHTML("pc:board", false, "<b>📋 写在白板 / 发 WhatsApp</b><span class=\"sp\"></span><button class=\"btn sm\" onclick=\"copyText(window._addrText).then(function(ok){toast(ok?'✅ 已复制':'复制失败')})\">📋 复制</button>",
-    '<pre class="codev" style="white-space:pre-wrap;margin:0">' + esc(window._addrText) + "</pre>" + (st.connected ? '<div class="acts"><button class="btn ghost sm" onclick="backupNow(this)">💾 立刻备份一次</button></div>' : ""), "", false) + "</div>";
+    '<pre class="codev" style="white-space:pre-wrap;margin:0">' + esc(window._addrText) + "</pre>" + (st.connected ? '<div class="acts"><button class="btn ghost sm" onclick="backupNow(this)"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 立刻备份一次</button></div>' : ""), "", false) + "</div>";
   app.innerHTML = h;
 }
 
