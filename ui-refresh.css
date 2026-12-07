@@ -612,3 +612,5 @@ body.playing .v55-net,body.proj .v55-net,body.printpage .v55-net{display:none}
 
 /* 6.1 测试修正 */
 .st-mode{white-space:nowrap;flex:none}   /* 手机上「● 上课模式」不再被挤成直的 */
+/* 上课中胶囊有 class="live"，被全站旧的 .live（9px 小圆点）样式盖掉 → 变成一颗小圆圈、字溢出。这里改回胶囊 */
+.st-mode.live{display:inline-flex;width:auto;height:auto;border-radius:100px;background:var(--panel);box-shadow:none;animation:none}
