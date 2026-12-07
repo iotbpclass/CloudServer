@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=60">
+<link rel="stylesheet" href="ui-refresh.css?v=61">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1135,7 +1135,7 @@ body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);
 .p52-danger{color:var(--bad)!important}
 @media screen and (min-width:1200px){
  .p52-class-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,.9fr);grid-template-areas:"classes help"}
- .p52-class-list{grid-area:classes}.p52-assist{grid-area:help}
+ .p52-class-grid>.p52-class-list{grid-area:classes}.p52-class-grid>.p52-assist{grid-area:help}
  .p52-files-grid{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)}
  .p52-filtergrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
@@ -1163,6 +1163,55 @@ body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);
 .p521-clear{color:var(--ink3);font-size:12px;display:flex;gap:6px;align-items:center;margin:0 0 12px}
 #teacherHelpQueue [data-help-class]{scroll-margin-top:90px}
 @media(max-width:420px){.p521-item{align-items:flex-start}.p521-item .btn{max-width:110px}}
+
+/* Phase 5.3: student learning workspace and explicit teacher task order */
+.p53-teacher-tasks{margin:22px 0 26px;min-width:0}
+.p53-teacher-taskgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.p53-teacher-taskgrid>*{min-width:0;grid-area:auto}
+.p53-teacher-taskgrid .p521-pending{margin:0}
+.p53-teacher-taskgrid .p521-clear{margin:0}
+.p52-class-list{margin-top:20px}
+@media(min-width:1200px){.p53-teacher-taskgrid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+body[data-p51-role=s] .p53-who{border:1px solid var(--line);box-shadow:none;border-radius:16px;gap:12px;min-width:0}
+.p53-avatar,.p53-next-icon{display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);border-radius:14px;flex:none;width:42px;height:42px;font-size:22px}
+.p53-who-main{flex:1;min-width:0;overflow-wrap:anywhere}
+.p53-who .whowk{flex-wrap:wrap}
+.p53-who>.sp{display:none}
+.p53-who>.btn{flex:none;max-width:35%;white-space:normal}
+.p53-today-next{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin:16px 0}
+.p53-today-next .sp{min-width:150px;flex:1}
+.p53-today-next small{display:block;color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.06em}
+.p53-today-next b{display:block;font-size:17px;margin-top:4px;overflow-wrap:anywhere}
+.p53-today-next p,.p53-pagehead p{margin:4px 0 0;color:var(--ink3);font-size:13px;line-height:1.5}
+body[data-p51-role=s] .st-submit{border-radius:20px;padding:clamp(14px,2vw,24px)}
+body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line);margin-top:20px}
+.p53-growth-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.p53-growth-stats>div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
+.p53-growth-stats .ui-glyph{font-size:18px;color:var(--accent)}
+.p53-growth-stats b{font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
+.p53-growth-stats small{color:var(--ink3);overflow-wrap:anywhere}
+.p53-growth-chapter{background:var(--panel2);border-radius:14px;padding:10px;margin:12px 0}
+.p53-growth-chapter h3{font-size:13px;color:var(--ink3);margin:0 0 8px}
+.p53-pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
+.p53-pagehead h1{margin:4px 0}
+.p53-resource-filter{border-radius:18px}
+.p53-resource-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
+.p53-resource-controls label{margin:0;min-width:0}
+.p53-resource-controls input,.p53-resource-controls select{margin-top:5px;width:100%}
+.p53-resource-controls>label:first-child{grid-column:1/-1}
+.p53-resource-filter p{margin:10px 0 0;color:var(--ink3);font-size:13px}
+.p53-file-group{margin:18px 0}
+.p53-file-group h2{overflow-wrap:anywhere;min-width:0}
+.p53-file-group .file{border-radius:14px;gap:10px}
+.p53-file-group .file .sp{min-width:0;overflow-wrap:anywhere}
+.p53-file-group .file .fn{white-space:normal;overflow-wrap:anywhere}
+#p53Resources [hidden],#p53FileEmpty[hidden]{display:none!important}
+.p53-code-actions{gap:10px;flex-wrap:wrap;padding:14px;margin:12px 0;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.p53-more{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.p53-more button{min-width:0;overflow-wrap:anywhere;border-radius:16px}
+.p53-more .ui-glyph{color:var(--accent);margin-right:6px;vertical-align:middle}
+@media(min-width:760px){.p53-growth-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.p53-resource-controls{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto}.p53-resource-controls>label:first-child{grid-column:auto}.p53-more{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.p53-avatar{width:34px;height:34px}.p53-who{padding:10px}.p53-today-next .sp{min-width:120px}.p53-today-next>.btn{width:100%}.p53-file-group .file .btn{max-width:38%;white-space:normal}}
 </style>
 </head>
 <body>
@@ -1563,9 +1612,9 @@ function stuNavActive(sp) {
   return sp;
 }
 function stuMore() {
-  var it = [["files", "📥", tx("nav_files"), t2("more_files_d")], ["take", "📦", t2("nav_take"), t2("more_take_d")]];
-  $("app").innerHTML = whoHTML() + "<h1>⋯ " + esc(t2("more_h")) + '</h1><div class="actlist">'
-    + it.map(function (x) { return '<button type="button" onclick="go(\'#/s/' + x[0] + '\')">' + x[1] + " " + esc(x[2]) + "<small>" + esc(x[3]) + "</small></button>"; }).join("") + "</div>";
+  var it = [["files", "book", tx("nav_files"), t2("more_files_d")], ["code", "file", studentText("我的 Code","My Code"), studentText("保存的程序和提交记录","Saved code and submissions")], ["history", "chart", studentText("历年记录","Past years"), studentText("查看以前的学习记录","View previous learning records")], ["take", "box", t2("nav_take"), t2("more_take_d")]];
+  $("app").innerHTML = whoHTML() + "<h1>⋯ " + esc(t2("more_h")) + '</h1><div class="actlist p53-more">'
+    + it.map(function (x) { return '<button type="button" onclick="go(\'#/s/' + x[0] + '\')">' + uiIcon(x[1]) + " " + esc(x[2]) + "<small>" + esc(x[3]) + "</small></button>"; }).join("") + "</div>";
 }
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
@@ -1952,12 +2001,11 @@ function pageClasses() {
     + '<button class="btn ghost sm" onclick="openProjector()" title="大字给学生看：班名、QR、交了几个人（不会露出 PIN）"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button>'
     + '<button class="btn ghost sm" onclick="refreshTeacher()" title="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button>'
     + '<button class="btn sm" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></div></div>' + ip.box;
-  h += teacherPendingHTML(false);
   h += teacherCenterHTML(active);
-  h += '<div class="p52-class-grid"><aside class="p52-assist"><div class="p52-sectionhead"><h2>待办与协助</h2></div>' + nextStepHTML();
+  h += '<section class="p53-teacher-tasks" aria-label="待办事项"><div class="p52-sectionhead"><h2>待办事项</h2></div><div class="p53-teacher-taskgrid"><div>' + teacherPendingHTML(false) + '</div><aside class="p52-assist"><div class="p52-sectionhead"><h2>下一步与协助</h2></div>' + nextStepHTML();
   var help = helpCardHTML();
   h += help || '<section class="p52-help-empty' + (T.teacherDataStale ? ' p52-help-stale' : '') + '"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? 'refresh' : 'check') + ' aria-hidden=true></span><div><b>' + (T.teacherDataStale ? '等待更新' : '暂无举手等待') + '</b><p>' + (T.teacherDataStale ? '资料可能不是最新，请刷新确认。' : '所有班级的举手请求会显示在这里。') + '</p></div></section>';
-  h += '</aside><section class="p52-class-list"><div class="p52-sectionhead"><h2 class="tc-list-title">班级管理</h2><span class="pill">' + active.length + ' 个班</span></div>';
+  h += '</aside></div></section><section class="p52-class-list"><div class="p52-sectionhead"><h2 class="tc-list-title">班级管理</h2><span class="pill">' + active.length + ' 个班</span></div>';
   if (!active.length) h += '<div class="card"><div class="empty">还没有班 → 按右上角「➕ 开新班」。</div></div>';
   h += '<div class="flist eq">';
   active.forEach(function (c, i) { h += classCardHTML(c, i === 0 && firstRank <= 2); });
@@ -1967,7 +2015,7 @@ function pageClasses() {
       + archived.map(function (c) { return '<div class="file" style="cursor:pointer" onclick="openClass(' + jsq(c.id) + ')"><span class="fi">📦</span><div class="sp"><div class="fn">' + esc(c.name) + ' <span class="lvl">' + esc(c.level) + '</span></div><span class="pill">已归档</span></div></div>'; }).join("")
       + "</div></details>";
   }
-  app.innerHTML = h + '</section></div>';
+  app.innerHTML = h + '</section>';
   clearInterval(_classTimer);
   _classTimer = setInterval(function () { if (location.hash === "#/t/classes" && document.visibilityState === "visible" && !document.querySelector("#modals .back")) refreshTeacher(true); }, 60000);
 }
@@ -3685,12 +3733,31 @@ function studentTaskChoice(tasks, states, draft) {
   return (tasks.find(function (t) { return t.id === draft.task; }) || tasks.find(function (t) { return !states[t.id]; }) || tasks[0]).id;
 }
 function studentTaskStateLabel(state) { return state === 2 ? studentText("老师已验收","Checked") : state === 1 ? studentText("已交 · 待检查","Submitted · pending") : studentText("未提交","Not submitted"); }
+// Phase 5.3: informational next step only; do not change task selection or draft.
+function studentNextHTML(demo) {
+  var title, detail;
+  if (STU.dataStale) { title=studentText("请先刷新课堂","Refresh class first"); detail=studentText("课堂状态尚未确认。","Classroom status is not confirmed."); }
+  else if (!ME.class_id || ME.archived) { title=studentText("课堂暂不可用","Class unavailable"); detail=ME.archived?t2("st_arch"):t2("st_noclass"); }
+  else if (demo && !ME.in_class) { title=studentText("等待老师开课","Waiting for class"); detail=studentText("开课后即可提交体验任务。","Submit your trial work when class starts."); }
+  else {
+    var tasks=studentTasks(demo), states=studentTaskStates(tasks,STU.week);
+    var first=tasks[0], pending=tasks.some(function(t){return states[t.id]===1;});
+    var remaining=tasks.filter(function(t){return !states[t.id];});
+    if (first && !states[first.id]) { title=first.name; detail=studentText("准备好作品后，选择任务并提交。","When your work is ready, select the task and submit."); }
+    else if (pending) { title=studentText("等待老师检查","Waiting for teacher review"); detail=studentText("已提交的作品正在等待检查，不需要重复提交。","Your submitted work is awaiting review. No need to resend it."); }
+    else if (remaining.length && demo) { title=studentText("还有体验任务","Trial tasks remaining"); detail=studentText("按老师的安排完成剩余任务。","Follow your teacher’s instructions for the remaining tasks."); }
+    else if (!demo && remaining.length) { title=studentText("基础任务已验收","Basic task checked"); detail=studentText("可以休息，也可以按自己的节奏尝试挑战。","You can take a break or try an optional challenge at your own pace."); }
+    else { title=studentText("本周已提交任务全部验收","All submitted tasks checked"); detail=studentText("可以休息或浏览课程资料。","You can take a break or browse resources."); }
+  }
+  return '<span class="p53-next-icon"><span class="ui-glyph" data-ui-icon="clipboard" aria-hidden="true"></span></span><div class="sp"><small>'+studentText("下一步","NEXT STEP")+'</small><b>'+esc(title)+'</b><p>'+esc(detail)+'</p></div>';
+}
 function studentTodayHTML(demo) {
   var available = !!ME.class_id && !ME.archived, mode = !available ? studentText("课堂不可用","Class unavailable") : ME.in_class ? studentText("上课模式","In class") : demo ? studentText("等待开课","Waiting for class") : studentText("在家模式","At home");
   var desc = !available ? (ME.archived ? t2("st_arch") : t2("st_noclass")) : ME.in_class ? studentText("普通学生现场提交计入出席；体验班不计正式出席。","Regular in-class submissions count for attendance; trial classes do not.") : demo ? t3("d_not_open") : t2("st_home");
   if (demo && ME.in_class) desc = studentText("现在可以提交体验班任务、下载资料及举手。","You can submit trial tasks, download files and ask for help.");
   else if (ME.in_class && available) desc = studentText("交作品算出席；有问题可举手请老师协助。","In-class submissions count for attendance. Raise your hand if you need help.");
   var h = '<section class="st-today"><div class="st-today-top"><div><div class="st-kicker">TODAY · ' + studentText("学习工作台","LEARNING SPACE") + '</div><h1>' + studentText("今天学什么？","What are we learning?") + '</h1><p>' + esc(available && !demo ? topicOf(ME.level,ME.class_week) || ME.class_week || "" : ME.class_name || "") + '</p></div><span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0"><span class="st-mode ' + (available && ME.in_class ? "live" : "") + '">' + (available && ME.in_class ? "● " : "○ ") + esc(mode) + '</span>' + tipI(esc(desc)) + '</span></div>';
+  h += '<div id="p53TodayNext" class="p53-today-next" aria-live="polite">' + studentNextHTML(demo) + '</div>';
   if (available) h += '<div class="st-quick"><button class="btn" onclick="studentJump(\'stTasks\')">' + "<span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> " + studentText("做任务 / 提交","Tasks / submit") + '</button><button class="btn ghost" onclick="go(\'#/s/files\')">' + "<span class=ui-glyph data-ui-icon=book aria-hidden=true></span> " + studentText("课程资料","Resources") + '</button><button class="btn ghost" onclick="studentJump(\'stHelp\')">' + "<span class=ui-glyph data-ui-icon=help aria-hidden=true></span> " + studentText("需要帮助","Get help") + '</button>' + (!demo ? '<button class="btn ghost" onclick="go(\'#/s/code\')">' + "<span class=ui-glyph data-ui-icon=file aria-hidden=true></span> " + studentText("我的 Code","My Code") + '</button>' : "") + '</div>';
   if (!demo) h += '<div class="st-quick secondary"><button class="btn ghost sm" onclick="go(\'#/s/progress\')">' + "<span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> " + studentText("成长地图","Growth map") + '</button><button class="btn ghost sm" onclick="go(\'#/s/take\')">' + "<span class=ui-glyph data-ui-icon=box aria-hidden=true></span> " + studentText("带回家","Take home") + '</button><button class="btn ghost sm" onclick="go(\'#/s/daily\')">' + "<span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> " + studentText("每日练习","Daily practice") + '</button></div>';
   return h + '<div class="row st-refresh-row"><span id="stFresh" role="status">' + (STU.dataStale ? studentText("资料可能不是最新","Data may be out of date") : "") + '</span><span class="sp"></span><button class="btn ghost sm" id="stRefresh" onclick="studentRefreshToday()">' + "<span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> " + studentText("刷新课堂","Refresh class") + '</button></div></section>';
@@ -3711,7 +3778,9 @@ function studentUpdateTaskHint(changed) {
   el.textContent = (st ? studentText("此任务已有作品。再次提交会替换同任务的作品，老师需要重新检查。","This task already has a submission. Resubmitting may replace it and require another check.") : studentText("确认选对任务，再贴代码或选文件。","Confirm the task before pasting code or selecting a file.")) + ((changed || STU.taskChanged) ? studentText(" 现有草稿内容保留，请核对是否属于新选的任务。"," Your draft is retained; check that it belongs to the selected task.") : "");
 }
 function studentRefreshTaskStatus() {
-  if (location.hash !== "#/s/submit" || !ME || !$("stTaskSummary")) return;
+  if (location.hash !== "#/s/submit" || !ME) return;
+  if ($("p53TodayNext")) $("p53TodayNext").innerHTML=studentNextHTML(ME.role==="demo");
+  if (!$("stTaskSummary")) return;
   var tasks=studentTasks(ME.role==="demo"), states=studentTaskStates(tasks,STU.week);
   $("stTaskSummary").innerHTML=studentTaskSummaryHTML(tasks.length,tasks.filter(function(t){return states[t.id]===2;}).length,tasks.filter(function(t){return states[t.id]===1;}).length);
   document.querySelectorAll("[data-task-status]").forEach(function(el){var st=states[el.dataset.taskStatus]||0;el.className="st-task-status s"+st;el.textContent=studentTaskStateLabel(st);});
@@ -3730,7 +3799,7 @@ async function studentRefreshToday() {
     if(ok) { saveDraft(); await stuSubmit(); if(sessionAlive(epoch)&&location.hash==="#/s/submit")paintNav("s",studentNav(),"submit"); }
     else if($("stFresh")) $("stFresh").textContent=studentText("刷新失败，请重试","Refresh failed; try again");
   } catch(e) { if(sessionAlive(epoch)) { STU.dataStale=true; if($("stFresh")) $("stFresh").textContent=studentText("课堂状态未确认","Classroom status unconfirmed"); toast(friendlyDbError(e),true); } }
-  finally { if(sessionAlive(epoch)) { STU.todayBusy=false; if($("stRefresh")) $("stRefresh").disabled=false; } }
+  finally { if(sessionAlive(epoch)) { if(location.hash==="#/s/submit" && $("p53TodayNext")) $("p53TodayNext").innerHTML=studentNextHTML(ME.role==="demo"); STU.todayBusy=false; if($("stRefresh")) $("stRefresh").disabled=false; } }
 }
 async function studentSubmitSelected(demo) {
   if (STU.busy || STU.todayBusy || STU.confirmTask || !ME || !$("sSend") || $("sSend").disabled) return;
@@ -4554,7 +4623,7 @@ function beepStu() {
     o.frequency.setValueAtTime(1320, ac.currentTime + 0.12); o.stop(ac.currentTime + 0.25); } catch (e) {}
 }
 function whoHTML() {
-  return '<div class="who"><span style="font-size:24px">🧑‍🔧</span><div><div class="muted">' + esc(tx("you_are")) + "</div><b>" + esc(ME.name) + '</b> <span class="lvl">' + esc(ME.level) + '</span><div class="muted">' + esc(ME.class_name || tx("no_class")) + "</div>" + whoWeekHTML() + '</div><span class="sp"></span><button class="btn ghost sm" onclick="studentLogoutAsk()">' + esc(tx("not_me")) + "</button></div>";
+  return '<div class="who p53-who"><span class="p53-avatar" aria-hidden="true"><span class="ui-glyph" data-ui-icon="users"></span></span><div class="p53-who-main"><div class="muted">' + esc(tx("you_are")) + "</div><b>" + esc(ME.name) + '</b> <span class="lvl">' + esc(ME.level) + '</span><div class="muted">' + esc(ME.class_name || tx("no_class")) + "</div>" + whoWeekHTML() + '</div><span class="sp"></span><button class="btn ghost sm" onclick="studentLogoutAsk()">' + esc(tx("not_me")) + "</button></div>";
 }
 // 「你是 XXX」卡里的「这周上第几周」：交 Code、进度、文件、更多、挑战页都看得到
 function whoWeekHTML() {
@@ -4579,9 +4648,9 @@ function growthDetailHTML(w,p) {
 }
 function growthMapHTML(P,cur) {
   var selected=WEEKS.indexOf(STU.growthWeek)>=0?STU.growthWeek:WEEKS.indexOf(cur)>=0?cur:"W1";
-  var h='<section class="card st-growth"><div class="st-kicker">36 WEEKS · ' + studentText("成长地图","GROWTH MAP") + '</div><h2>'+studentText("我的学习旅程","My learning journey")+' '+tipI(studentText("点选任意一周查看学习主题、出席状态和老师总结。","Select any week to see its topic, attendance and teacher notes."))+'</h2><div class="st-week-grid">';
-  WEEKS.forEach(function(w){var st=growthState(P[w]); h+='<button type="button" class="st-week st-'+st.key+(w===cur?" current":"")+'" data-growth-week="'+esc(w)+'" aria-pressed="'+(w===selected)+'" aria-label="'+esc(w+" · "+st.label+(w===cur?studentText(" · 当前周"," · Current week"):""))+'" onclick="growthSelect('+jsq(w)+')"><small>'+esc(w)+'</small><b>'+esc(st.icon)+'</b></button>';});
-  h+='</div><div class="st-growth-legend">'+["basic","challenge","pending","present","absent","empty"].map(function(k){var labels={basic:"✓ "+studentText("基础","Basic"),challenge:"★ "+studentText("挑战","Challenge"),pending:"○ "+studentText("待检查","Pending"),present:"• "+studentText("出席","Attended"),absent:"– "+studentText("缺席","Absent"),empty:"· "+studentText("无记录","No record")};return '<span class="st-week-state st-'+k+'">'+esc(labels[k])+'</span>';}).join("")+'</div><div id="stGrowthDetail">'+growthDetailHTML(selected,P[selected])+'</div></section>';
+  var h='<section class="card st-growth"><div class="st-kicker">36 WEEKS · ' + studentText("成长地图","GROWTH MAP") + '</div><h2>'+studentText("我的学习旅程","My learning journey")+' '+tipI(studentText("点选任意一周查看学习主题、出席状态和老师总结。","Select any week to see its topic, attendance and teacher notes."))+'</h2>';
+  WEEKS.forEach(function(w,i){if(i%12===0)h+='<section class="p53-growth-chapter"><h3>'+esc(w+' – '+WEEKS[Math.min(i+11,WEEKS.length-1)])+'</h3><div class="st-week-grid">';var st=growthState(P[w]); h+='<button type="button" class="st-week st-'+st.key+(w===cur?" current":"")+'" data-growth-week="'+esc(w)+'" aria-pressed="'+(w===selected)+'" aria-label="'+esc(w+" · "+st.label+(w===cur?studentText(" · 当前周"," · Current week"):""))+'" onclick="growthSelect('+jsq(w)+')"><small>'+esc(w)+'</small><b>'+esc(st.icon)+'</b></button>';if(i%12===11||i===WEEKS.length-1)h+='</div></section>';});
+  h+='<div class="st-growth-legend">'+["basic","challenge","pending","present","absent","empty"].map(function(k){var labels={basic:"✓ "+studentText("基础","Basic"),challenge:"★ "+studentText("挑战","Challenge"),pending:"○ "+studentText("待检查","Pending"),present:"• "+studentText("出席","Attended"),absent:"– "+studentText("缺席","Absent"),empty:"· "+studentText("无记录","No record")};return '<span class="st-week-state st-'+k+'">'+esc(labels[k])+'</span>';}).join("")+'</div><div id="stGrowthDetail">'+growthDetailHTML(selected,P[selected])+'</div></section>';
   return h;
 }
 function growthSelect(w) {
@@ -4618,12 +4687,9 @@ function stuProgress() {
     else break;
   }
   var h = whoHTML() + progSeg("p") + '<div class="row"><h1>📊 ' + esc(tx("my_progress")) + '</h1><span class="sp"></span><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'progress\')">' + studentText("↻ 刷新进度","↻ Refresh progress") + "</button></div>";
-  h += growthMapHTML(P,cur) + '<div class="card">'
-    + '<div class="badges">'
-    + '<div class="badge' + (streak >= 3 ? " hot" : "") + '"><i>🔥</i><b data-count="' + streak + '">0</b><small>' + (en ? "week streak" : "连续出席（周）") + "</small></div>"
-    + '<div class="badge"><i>✅</i><b data-count="' + done + '">0</b><small>' + esc(tx("done")) + "</small></div>"
-    + '<div class="badge"><i>⭐</i><b data-count="' + chal + '">0</b><small>' + (en ? "Challenges" : "挑战完成") + "</small></div>"
-    + '<div class="badge"><i>🙋</i><b data-count="' + att + '">0</b><small>' + esc(tx("attended")) + "</small></div></div></div>";
+  h += '<section class="p53-growth-stats" aria-label="'+studentText("学习记录概览","Learning record overview")+'">' + [
+    ["chart",att,tx("attended")],["check",done,tx("done")],["puzzle",chal,studentText("挑战完成","Challenges checked")],["clipboard",streak,studentText("连续出席（周）","Consecutive weeks attended")]
+  ].map(function(x){return '<div><span class="ui-glyph" data-ui-icon="'+x[0]+'" aria-hidden="true"></span><b>'+x[1]+'</b><small>'+esc(x[2])+'</small></div>';}).join("")+'</section>'+growthMapHTML(P,cur);
   if (!rows.length) h += '<div class="card"><div class="empty">' + esc(tx("no_rec")) + "</div></div>";
   h += '<div id="repStu"></div><div class="flist one">';
   rows.slice().reverse().forEach(function (w, i) {
@@ -4645,18 +4711,42 @@ function stuWeekJump(w) {
   if (!f.classList.contains("open")) f.querySelector(".fh").click();
   f.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
 }
-function stuFiles() {
-  var list = S.files.slice().sort(function (a, b) { var wa = a.week ? weekNum(a.week) : 0, wb = b.week ? weekNum(b.week) : 0; return wb - wa || String(b.created_at).localeCompare(String(a.created_at)); });
-  var h = whoHTML() + '<div class="row"><h1>📥 ' + esc(tx("files")) + '</h1><span class="sp"></span><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')">' + studentText("↻ 刷新资料","↻ Refresh files") + "</button></div>";
-  if (!list.length) h += '<div class="card"><div class="empty">' + esc(tx("no_files")) + "</div></div>";
-  var last = null;
-  list.forEach(function (f) {
-    var wk = f.week || "";
-    if (wk !== last) { h += '<div class="sec">' + esc(wk ? wk + (topicOf(ME.level, wk) ? " · " + topicOf(ME.level, wk) : "") : tx("general")) + "</div>"; last = wk; }
-    h += '<div class="file"><span class="fi">' + fileIcon(f.filename) + '</span><div class="sp"><div class="fn">' + esc(f.filename) + '</div><div class="muted">' + (f.description ? esc(f.description) + " · " : "") + (f.for_all ? esc(tx("for_all")) + " · " : "") + esc(fmtTime(f.created_at).slice(0, 10)) + "</div></div>"
-      + '<button class="btn sm" onclick="downloadFile(' + jsq(f.id) + ',S.files)">⬇ ' + esc(tx("download")) + "</button></div>";
+function studentResourceMatches(row, q, week) {
+  return (!week || row.dataset.p53FileWeek===week) && String(row.dataset.p53FileSearch||"").toLowerCase().includes(String(q||"").trim().toLowerCase());
+}
+function studentResourceFilter() {
+  var root=$("p53Resources"), search=$("p53FileSearch"), week=$("p53FileWeek");
+  if(!root||!search||!week)return;
+  var count=0;
+  root.querySelectorAll("[data-p53-file-group]").forEach(function(group){
+    var visible=0;
+    group.querySelectorAll("[data-p53-file-search]").forEach(function(row){row.hidden=!studentResourceMatches(row,search.value,week.value);if(!row.hidden)visible++;});
+    group.hidden=visible===0;count+=visible;
   });
-  $("app").innerHTML = h;
+  $("p53FileCount").textContent=studentText("显示 ","Showing ")+count+studentText(" 份资料"," files");
+  $("p53FileEmpty").hidden=count!==0;
+}
+function studentResourceReset() {
+  if(!$("p53FileSearch")||!$("p53FileWeek"))return;
+  $("p53FileSearch").value="";$("p53FileWeek").value="";studentResourceFilter();
+}
+function stuFiles() {
+  var cur=ME.class_week||"", list=(S.files||[]).slice().sort(function(a,b){
+    return Number(!!cur&&b.week===cur)-Number(!!cur&&a.week===cur) || (b.week?weekNum(b.week):0)-(a.week?weekNum(a.week):0) || String(b.created_at).localeCompare(String(a.created_at));
+  });
+  var weeks=Array.from(new Set(list.map(function(f){return f.week||"";})));
+  var h=whoHTML()+'<div class="p53-pagehead"><div><div class="st-kicker">RESOURCES · '+studentText("课堂资料","CLASS MATERIALS")+'</div><h1>'+esc(tx("files"))+'</h1><p>'+studentText("找范例程序、讲义和课堂文件。","Find examples, slides and class files.")+'</p></div><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')"><span class="ui-glyph" data-ui-icon="refresh" aria-hidden="true"></span> '+studentText("刷新资料","Refresh files")+'</button></div>';
+  if(!list.length){$("app").innerHTML=h+'<div class="card"><div class="empty">'+esc(tx("no_files"))+'</div></div>';return;}
+  h+='<section class="card p53-resource-filter"><div class="p53-resource-controls"><label>'+studentText("搜索资料","Search files")+'<input id="p53FileSearch" type="search" placeholder="'+studentText("文件名、主题、说明","Name, topic, description")+'" oninput="studentResourceFilter()"></label><label>'+studentText("周次","Week")+'<select id="p53FileWeek" onchange="studentResourceFilter()"><option value="">'+studentText("全部周次","All weeks")+'</option>'+weeks.map(function(w){return '<option value="'+esc(w||"__general__")+'">'+esc(w?(w+(w===cur?studentText(" · 本周"," · Current week"):"")):tx("general"))+'</option>';}).join("")+'</select></label><button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filters")+'</button></div><p id="p53FileCount" role="status">'+studentText("显示 ","Showing ")+list.length+studentText(" 份资料"," files")+'</p></section><div id="p53Resources">';
+  var last=null;
+  list.forEach(function(f){
+    var wk=f.week||"", topic=wk?(topicOf(ME.level,wk)||""):"";
+    if(wk!==last){if(last!==null)h+='</section>';h+='<section class="p53-file-group" data-p53-file-group><div class="p52-sectionhead"><h2>'+esc(wk?wk+(topic?" · "+topic:""):tx("general"))+'</h2>'+(wk&&wk===cur?'<span class="pill acc">'+studentText("本周","Current week")+'</span>':"")+'</div>';last=wk;}
+    var searchable=[f.filename,f.description,wk,topic,wk?"":tx("general"),f.for_all?tx("for_all"):""].filter(Boolean).join(" ");
+    h+='<div class="file" data-p53-file-search="'+esc(searchable)+'" data-p53-file-week="'+esc(wk||"__general__")+'"><span class="fi">'+fileIcon(f.filename)+'</span><div class="sp"><div class="fn">'+esc(f.filename)+'</div><div class="muted">'+(f.description?esc(f.description)+" · ":"")+(f.for_all?esc(tx("for_all"))+" · ":"")+esc(fmtTime(f.created_at).slice(0,10))+'</div></div><button class="btn sm" onclick="downloadFile('+jsq(f.id)+',S.files)"><span class="ui-glyph" data-ui-icon="download" aria-hidden="true"></span> '+esc(tx("download"))+'</button></div>';
+  });
+  h+='</section></div><div class="card empty" id="p53FileEmpty" hidden>'+studentText("没有符合筛选的资料。","No matching files.")+'</div>';
+  $("app").innerHTML=h;
 }
 /* =================================================================
    💾 我的 Code 库（学生）+ mBlock 交作业
@@ -4800,8 +4890,8 @@ async function stuCode() {
 }
 function studentLibraryBody(app,L,files,subs,nf,np,filters) {
   var ip = infoPair(t4("code_tip"));
-  var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box + filters;
-  h += '<div class="row" style="gap:8px;margin:10px 0"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button><span class="muted droph">' + esc(t4("drop")) + "</span></div>";
+  var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box;
+  h += '<div class="row p53-code-actions"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button><span class="muted droph">' + esc(t4("drop")) + "</span></div>" + filters;
   var mine = files.length ? '<div class="llist">' + files.map(function (f) {
     return '<button type="button" class="lrow clrow" onclick="clOpenFile(' + jsq(f.id) + ')"><span class="fi">' + kindIcon(f.kind) + '</span><span class="sp"><b>' + esc(f.title) + '</b><small class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16))
       + (f.kind !== "ino" && f.size ? " · " + fmtSize(f.size) : "") + (f.nver ? " · " + esc(t4("ver_n").replace("{N}", f.nver)) : "") + "</small></span><span class=\"chev\">›</span></button>";
