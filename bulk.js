@@ -280,7 +280,7 @@ async function bkBucketBlob(stored) { var r = await sb.storage.from(BUCKET).down
 function bkFilePick(id, on) { UI.filePicks = UI.filePicks || {}; if (on) UI.filePicks[id] = true; else delete UI.filePicks[id]; bkFileBarPaint(); }
 function bkFilePickAll(on) {
   UI.filePicks = {};
-  document.querySelectorAll(".bk-fcb").forEach(function (cb) { cb.checked = !!on; if (on) UI.filePicks[cb.value] = true; });
+  document.querySelectorAll(".bk-fcb").forEach(function (cb) { var vis = !cb.closest("[hidden]"); cb.checked = !!(on && vis); if (on && vis) UI.filePicks[cb.value] = true; });   // C06：只选筛选后看得到的
   bkFileBarPaint();
 }
 function bkFileBarPaint() {

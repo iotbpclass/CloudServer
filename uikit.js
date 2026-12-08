@@ -32,9 +32,11 @@ function emptyState(kind, title, sub, actions) {
 /* ---------------- ⌨ 快捷键 ---------------- */
 var KB_TEACHER = [
   ["?", "显示这个快捷键说明"],
+  ["Ctrl + K", "全局搜索（学生、班、W3、主题、文件）；Mac 用 ⌘ + K"],
   ["/", "跳到这页的搜索框"],
   ["Alt + 1…6", "切换左边的页面（课堂、学生、教学资源…）"],
   ["Esc", "关掉最上面的视窗"],
+  ["← / →", "学生资料视窗：上一位 / 下一位（照你打开前的列表顺序）"],
   ["—", "Code 检查页"],
   ["R", "开始连续检查（会先自动 Verify）"],
   ["—", "打开一份 Code 时（连续检查或点开作品）"],
@@ -78,6 +80,8 @@ document.addEventListener("keydown", function (e) {
     var cc = t.closest(".cc[data-cc]"); if (cc) { e.preventDefault(); ccRemSave(cc.getAttribute("data-cc"), cc.querySelector(".cc-rem .btn.sm:not(.ghost)")); }
     return;
   }
+  // C01：Ctrl / ⌘ + K 全局搜索（打字中也可以叫出来）
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === "k" || k === "K") && ME.role === "teacher" && typeof gsOpen === "function") { e.preventDefault(); gsOpen(); return; }
   if (typing || e.ctrlKey || e.metaKey) return;
   // Alt + 数字：切换左边导航
   if (e.altKey && /^[1-9]$/.test(k) && ME.role === "teacher") {
@@ -101,6 +105,11 @@ document.addEventListener("keydown", function (e) {
     if (key === "s") { if (kbClick(top, "[data-review-skip]")) e.preventDefault(); return; }
     if (k === "ArrowRight") { e.preventDefault(); reviewMove(1); return; }
     if (k === "ArrowLeft") { e.preventDefault(); reviewMove(-1); return; }
+  }
+  // C08：学生资料视窗：← / → 上一位 / 下一位
+  if (top && (k === "ArrowLeft" || k === "ArrowRight") && top.querySelector(".sp-nav")) {
+    if (kbClick(top, k === "ArrowLeft" ? "[data-spnav='-1']:not([disabled])" : "[data-spnav='1']:not([disabled])")) e.preventDefault();
+    return;
   }
   var cc = kbCurrentCC();
   if (cc) {

@@ -263,8 +263,17 @@ function repTabHTML(c) {
   else h += '<div class="nextbar t-ok"><div class="sp"><b>✅ ' + esc(lbl) + "月报都处理好了</b><div class=\"muted\">发了 " + nSent + (nSkip ? " · 不发 " + nSkip : "") + "</div></div></div>";
   h += '<div class="row" style="margin-top:6px"><span class="muted">共 ' + list.length + " 位</span><span class=\"sp\"></span>"
     + (nTodo && nOk ? '<button class="btn ghost sm" onclick="repSendAll(' + jsq(c.id) + "," + jsq(m) + ')">📨 先发审核好的（' + nOk + "）</button>" : "") + "</div>";
+  // C07：按真正的状态筛（资料库的 status）。「已发」= 你回来按过「✓ 已发送」；只打开过 WhatsApp、没确认的，还是「审核好·未发」
+  REP.filt = REP.filt || {};
+  var fk = REP.filt[c.id] || "all", FCNT = { all: list.length, draft: nTodo, ok: nOk, sent: nSent, skip: nSkip };
+  if (!FCNT[fk]) fk = "all";
+  h += '<div class="rp-filt" role="group" aria-label="按状态筛">' + [["all", "全部"], ["draft", "未审核"], ["ok", "审核好 · 未发"], ["sent", "已发"], ["skip", "不发"]].map(function (x) {
+    return '<button type="button" class="' + (fk === x[0] ? "on" : "") + '" aria-pressed="' + (fk === x[0]) + '"' + (FCNT[x[0]] || x[0] === "all" ? "" : " disabled") + ' onclick="repSetFilt(' + jsq(c.id) + ",'" + x[0] + "')\">" + x[1] + " " + FCNT[x[0]] + "</button>";
+  }).join("") + "</div>";
+  if (fk === "ok") h += '<div class="muted" style="font-size:12.5px;margin-bottom:6px">只打开过 WhatsApp、还没回来按「✓ 已发送」的，也算在这里。</div>';
   list.forEach(function (s) {
     var r = repRow(s.id, m), st = r ? r.status : "draft", wk = repWeeks(s, c, m);
+    if (fk !== "all" && (st === "draft" || st === "ok" || st === "sent" || st === "skip" ? st : "draft") !== fk) return;
     var pres = wk.filter(function (x) { return isPresent(cellOf(s.id, x.w).attend); }).length;
     var nph = 0; wk.forEach(function (x) { nph += (cellOf(s.id, x.w).hw_photos || []).length; });
     var nsum = wk.filter(function (x) { return (cellOf(s.id, x.w).ai_summary || "").trim(); }).length;
@@ -286,6 +295,7 @@ function repTabHTML(c) {
   return h;
 }
 function repSetMonth(cid, m) { REP.month[cid] = m; pageTracker(); }
+function repSetFilt(cid, k) { REP.filt = REP.filt || {}; REP.filt[cid] = k; pageTracker(); }
 function repRefreshPage() { repRepaintNav(); if (location.hash === "#/t/tracker" && UI.trackerTab === "report") pageTracker(); }
 
 /* ---------- 作品名字（course.json 的 works / kinds） ---------- */

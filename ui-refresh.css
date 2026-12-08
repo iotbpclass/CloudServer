@@ -716,3 +716,44 @@ body:has(.pickbar) #app{padding-bottom:140px}
   .pickbar.bk-trkbar .btn.sm{padding:6px 10px}
   .pickbar.bk-trkbar{width:calc(100vw - 24px)}
 }
+/* C09 周次选择器 */
+.wkpick{display:flex;align-items:center;gap:6px;flex:1;min-width:240px}
+.wkpick select{flex:1;min-width:0;width:auto}
+.wkpick .btn.sm{min-width:38px;justify-content:center}
+.wkpick .wk-now{white-space:nowrap}
+@media (max-width:520px){.wkpick{flex-wrap:wrap}.wkpick select{flex-basis:calc(100% - 96px)}.wkpick .wk-now{flex:1 0 100%}}
+/* C08 学生资料：上一位 / 下一位 */
+.sp-nav{display:flex;align-items:center;gap:8px;justify-content:center;margin:-4px 36px 8px 0;font-size:13px}
+.sp-nav .muted{min-width:56px;text-align:center;font-weight:700}
+/* C01 全局搜索 */
+.gs-top{gap:6px;width:auto!important;padding:0 10px}
+.gs-topk{font-size:11px;font-weight:800;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+@media (max-width:700px),(pointer:coarse){.gs-topk{display:none}}
+.gs-sheet{max-width:680px!important}
+.gs-in{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:4px 12px;margin:2px 34px 10px 0;background:var(--panel)}
+.gs-in input{border:0!important;box-shadow:none!important;padding:10px 0!important;font-size:16px;background:transparent}
+.gs-list{max-height:min(60vh,520px);overflow:auto}
+.gs-sec{font-size:12px;font-weight:800;color:var(--muted);margin:10px 4px 4px}
+.gs-it{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:10px;cursor:pointer}
+.gs-it .sp{flex:1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.gs-it small{flex-basis:100%;font-size:12.5px}
+.gs-it.on,.gs-it:hover{background:var(--panel2)}.gs-it:focus-visible{outline:2px solid var(--accent,#0e7490)}
+.gs-it mark{background:color-mix(in srgb,var(--accent,#0e7490) 22%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+.gs-go{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}.gs-it.on .gs-go{color:var(--accent,#0e7490)}
+.gs-more{font-size:12px;padding:2px 10px 6px}
+.gs-hint{padding:12px 6px}.gs-hint button{all:unset;cursor:pointer;display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:700}
+.gs-foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px;border-top:1px solid var(--line);padding-top:8px}
+.gs-foot kbd,.kb-row kbd{font-family:inherit}
+@media (pointer:coarse){.gs-foot>span:not(:last-child){display:none}}
+/* C06 文件筛选 */
+.fl-bar{margin-bottom:10px}
+.fl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.fl-grid>div:first-child{grid-column:1/-1}
+/* C07 月报状态筛选 */
+.rp-filt{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.rp-filt button{all:unset;cursor:pointer;font-size:12.5px;font-weight:800;padding:5px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.rp-filt button.on{background:var(--accent,#0e7490);border-color:var(--accent,#0e7490);color:#fff}
+.rp-filt button:disabled{opacity:.45;cursor:default}
+
+/* 有 hidden 就一定藏起来（.pickbar / .btn 自己的 display 不能盖过它） */
+.pickbar[hidden],.btn[hidden],.card[hidden],.bk-bar [hidden]{display:none!important}
