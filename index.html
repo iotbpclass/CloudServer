@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=67">
+<link rel="stylesheet" href="ui-refresh.css?v=68">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1747,7 +1747,7 @@ function teacherClassPending() {
 function navDots() {
   if (!T) return {};
   var p = teacherClassPending();
-  return { classes: p.length > 0, code: p.some(function (x) { return x.kind === "code" || x.kind === "home"; }), quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()), tracker: typeof repDueAny === "function" && repDueAny() };
+  return { classes: p.length > 0, code: p.some(function (x) { return x.kind === "code" || x.kind === "home"; }), quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()) || (T.takehome || []).some(function (r) { return r.can_free; }), tracker: typeof repDueAny === "function" && repDueAny() };
 }
 function teacherPendingHTML(codeOnly) {
   var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code" || x.kind === "home"; });
@@ -3607,6 +3607,31 @@ function thYear(c) { return String(c.date || todayMYT()).slice(0, 4); }
 function thRecords(c, sid, year, sem) {
   return (T.takehome || []).filter(function (r) { return r.student_id === sid && r.year === year && r.semester === sem; }).sort(function (a, b) { return weekNum(a.week) - weekNum(b.week); });
 }
+/* 6.1 H01：已付的作品排进了免费名额 → 老师决定退钱还是保留 */
+function takeFreeAlertHTML() {
+  var L = (T.takehome || []).filter(function (r) { return r.can_free; });
+  if (!L.length) return "";
+  return '<div class="card" style="margin-top:12px;border:2px solid var(--warn,#f59e0b)"><h3 style="margin:0 0 4px">💰 已付的作品现在可以算免费 '
+    + tipI("有人取消／删掉了一件免费的，空出免费名额。系统<b>不会</b>自动把已付的改成免费（钱是真的收了）。<br>· <b>退钱改免费</b>：你把钱退给家长后按，会记下退款金额和日期，单据上看得到。<br>· <b>保留自费</b>：不退钱，这件继续算自费，空出来的免费名额让给下一件。") + "</h3>"
+    + L.map(function (r) {
+      var c = findClass(r.class_id);
+      return '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><b>' + esc(r.name) + "</b><span class=\"muted\">" + esc(c ? c.name : "") + " · " + esc(r.week) + " " + esc(r.project || "") + " · 已付 " + (r.amount != null ? rm(r.amount) : "（金额未填）") + '</span><span class="sp"></span>'
+        + '<button class="btn sm" onclick="takeFreeDecide(' + jsq(r.id) + ",'refund')\">↩ 退钱改免费</button><button class=\"btn ghost sm\" onclick=\"takeFreeDecide(" + jsq(r.id) + ",'keep')\">保留自费</button></div>";
+    }).join("") + "</div>";
+}
+async function takeFreeDecide(id, action) {
+  var r = (T.takehome || []).filter(function (x) { return x.id === id; })[0]; if (!r) return;
+  var amt = r.amount != null ? rm(r.amount) : "那笔钱";
+  var ok = await ask(action === "refund"
+    ? { title: "退钱改免费？", text: r.name + " " + r.week + "：确定已经把 " + amt + " 退给家长了吗？\n这件会改成免费，单据上记「已退款」。", yes: "↩ 已退，改免费" }
+    : { title: "保留自费？", text: r.name + " " + r.week + " 继续算自费（不退钱）。\n空出来的免费名额会让给下一件。", yes: "保留自费" });
+  if (!ok) return;
+  var x = await sb.rpc("takehome_free_decide", { p_id: id, p_action: action });
+  if (x.error || !x.data || !x.data.ok) { alertBox(x.error ? (/takehome_free_decide/.test(x.error.message || "") ? "还没跑 setup3p.sql" : friendlyDbError(x.error)) : x.data.error); return; }
+  T.takehome = await fetchAll("takehome", ["created_at"]);
+  toast(action === "refund" ? "↩ 已记下退款，改成免费" : "✓ 保留自费");
+  if (location.hash === "#/t/takehome") route();   // 重画页面 + 底部红点
+}
 function pageTakehome() {
   var app = $("app"), c = thClass();
   var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费。平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>今年之前所有周</b>的作品里挑。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：今年最早挑的 3 件免费，之后的自费。");
@@ -3632,16 +3657,18 @@ function pageTakehome() {
     + (unpaid.length ? '<div class="pill bad" style="margin-top:6px;white-space:normal">💰 自费还没付：' + esc(unpaid.join("、")) + "</div>" : "")
     + (c.finishing ? '<div class="pill warn" style="margin-top:6px;white-space:normal">🛠 成品化还没挑：' + (noPick.length ? esc(noPick.join("、")) : "（都挑了）") + "</div>" : "")
     + (c.finishing && !inClassToday(c) ? '<div class="row" style="margin-top:6px;gap:6px"><span class="pill warn">⚠ 今天没在上课</span>' + tipI("这个班今天没在上课，学生要等你按「开始上课」才挑得到。") + "</div>" : "") + "</div>";
+  h += takeFreeAlertHTML();
   if (!students.length) { app.innerHTML = h + '<div class="card"><div class="empty">这个班还没有学生。</div></div>'; return; }
   h += '<div class="grid">';
   students.forEach(function (s, i) {
-    var recs = thRecords(c, s.id, year, sem), frees = recs.filter(function (r) { return r.fee === "免费"; }), hasPaid = recs.some(function (r) { return r.fee === "自费"; });
+    var recs = thRecords(c, s.id, year, sem), frees = recs.filter(function (r) { return r.fee === "免费"; }), hasPaid = recs.some(function (r) { return r.fee === "自费" || r.refunded_at; });
     h += '<div class="stu" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="sp"></span><span class="pill ' + (frees.length >= free ? "" : "ok") + '">🎁 ' + frees.length + "/" + free + "</span></div>";
     if (!recs.length) h += '<div class="muted" style="margin-top:6px">还没有记录</div>';
     recs.forEach(function (r) {
       var cls = r.choice === "now" ? "ok" : (r.choice === "picked" ? "acc" : "");
       h += '<div class="file" style="cursor:pointer;margin-top:6px;padding:8px 10px" onclick="editTake(' + jsq(s.id) + "," + jsq(r.id) + ')"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(r.week) + '</span><div class="sp"><div style="font-weight:700">' + esc(r.project || topicOf(c.level, r.week)) + '</div><span class="pill ' + cls + '">' + CHOICE[r.choice] + "</span>"
-        + (r.fee === "免费" ? ' <span class="pill ok">免费</span>' : "") + (r.fee === "自费" ? ' <span class="pill ' + (r.paid ? "ok" : "bad") + '">自费 · ' + (r.paid ? "已付" : "未付") + (r.amount != null ? " · RM " + Number(r.amount).toFixed(2) : "") + "</span>" : "") + "</div></div>";
+        + (r.fee === "免费" ? ' <span class="pill ok">免费</span>' : "") + (r.fee === "自费" ? ' <span class="pill ' + (r.paid ? "ok" : "bad") + '">自费 · ' + (r.paid ? "已付" : "未付") + (r.amount != null ? " · RM " + Number(r.amount).toFixed(2) : "") + "</span>" : "")
+        + (r.can_free ? ' <span class="pill warn">💰 可以算免费</span>' : "") + (r.keep_paid ? ' <span class="pill">保留自费</span>' : "") + (r.refunded_at ? ' <span class="pill">↩ 已退 ' + rm(r.refund_amount) + "</span>" : "") + "</div></div>";
     });
     h += '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" onclick="editTake(' + jsq(s.id) + ",'')\">＋ 登记</button>" + (hasPaid ? '<a class="btn ghost sm" href="#/t/invoice/' + esc(s.id) + '" target="_blank" rel="noopener">🧾 单据</a>' : "") + "</div></div>";
   });
@@ -3698,7 +3725,7 @@ UI.invOnlyUnpaid = false;
 function rm(n) { return "RM " + (Number(n) || 0).toFixed(2); }
 function invoiceData(sid) {
   var s = findStudent(sid); if (!s) return null;
-  var recs = (T.takehome || []).filter(function (r) { return r.student_id === sid && r.fee === "自费"; }).sort(function (a, b) { return String(a.year).localeCompare(String(b.year)) || weekNum(a.week) - weekNum(b.week); });
+  var recs = (T.takehome || []).filter(function (r) { return r.student_id === sid && (r.fee === "自费" || r.refunded_at); }).sort(function (a, b) { return String(a.year).localeCompare(String(b.year)) || weekNum(a.week) - weekNum(b.week); });
   var c = findClass(s.class_id);
   return { s: s, cls: c, all: recs, list: recs.filter(function (r) { return !UI.invOnlyUnpaid || !r.paid; }), no: todayMYT().slice(0, 4) + todayMYT().slice(5, 7) + "-" + s.name.replace(/\s+/g, "") };
 }
@@ -3707,7 +3734,7 @@ function pageInvoice(sid) {
   if (!d) { $("app").innerHTML = '<div class="card"><div class="empty">找不到这个学生</div></div>'; return; }
   document.title = "单据 · " + d.s.name;
   var total = 0, paid = 0, blank = 0;
-  d.list.forEach(function (r) { var a = Number(r.amount) || 0; if (r.amount == null) blank++; total += a; if (r.paid) paid += a; });
+  d.list.forEach(function (r) { if (r.refunded_at && r.fee !== "自费") return; var a = Number(r.amount) || 0; if (r.amount == null) blank++; total += a; if (r.paid) paid += a; });
   var h = '<div class="row noprint" style="margin-top:8px"><button class="btn" onclick="window.print()">🖨 存成 PDF / 印出来</button><button class="btn wa" onclick="invoiceWA(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=message aria-hidden=true></span> WhatsApp 家长</button>'
     + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (UI.invOnlyUnpaid ? " checked" : "") + ' onchange="UI.invOnlyUnpaid=this.checked;pageInvoice(' + jsq(sid) + ')"> 只列还没付的</label>'
     + '<span class="sp"></span><a class="btn ghost sm" href="#/t/takehome">← 回带回家</a></div>'
@@ -3718,7 +3745,7 @@ function pageInvoice(sid) {
   else {
     h += '<table class="ptable"><tr><th>#</th><th>作品（带回家）</th><th>周次</th><th>状态</th><th class="r">金额</th></tr>';
     d.list.forEach(function (r, i) {
-      h += "<tr><td>" + (i + 1) + "</td><td>" + esc(r.project) + "</td><td>" + esc(r.week) + " · " + esc(r.year) + (r.semester !== "全年" ? " " + esc(r.semester) : "") + '</td><td><span class="pst ' + (r.paid ? "y" : "n") + '">' + (r.paid ? "已付" + (r.paid_at ? " " + esc(fmtTime(r.paid_at).slice(0, 10)) : "") : "未付") + '</span></td><td class="r">' + (r.amount == null ? '<span style="color:#b91c1c">（未填）</span>' : rm(r.amount)) + "</td></tr>";
+      h += "<tr><td>" + (i + 1) + "</td><td>" + esc(r.project) + "</td><td>" + esc(r.week) + " · " + esc(r.year) + (r.semester !== "全年" ? " " + esc(r.semester) : "") + '</td><td><span class="pst ' + (r.paid || r.refunded_at ? "y" : "n") + '">' + (r.refunded_at && r.fee !== "自费" ? "已退款 " + rm(r.refund_amount) + " " + esc(fmtTime(r.refunded_at).slice(0, 10)) + "（改免费）" : r.paid ? "已付" + (r.paid_at ? " " + esc(fmtTime(r.paid_at).slice(0, 10)) : "") : "未付") + '</span></td><td class="r">' + (r.refunded_at && r.fee !== "自费" ? "—" : r.amount == null ? '<span style="color:#b91c1c">（未填）</span>' : rm(r.amount)) + "</td></tr>";
     });
     h += '</table><div class="ptot"><div><span>合计</span><b>' + rm(total) + "</b></div><div><span>已付</span><span>" + rm(paid) + '</span></div><div class="big"><span>还要付</span><span>' + rm(total - paid) + "</span></div></div>";
     if (blank) h += '<div class="noprint" style="color:#b91c1c;font-size:13px;margin-top:8px">⚠ 有 ' + blank + " 件还没填金额 → 回「📦 带回家」点那一件填 RM。</div>";
@@ -3730,7 +3757,7 @@ function invoiceWA(sid) {
   var d = invoiceData(sid), num = waNumber(d.s.phone);
   if (!num) { alertBox("这个学生没有家长电话，先去「👥 学生 → 👥 名单」填。"); return; }
   var total = 0, paid = 0, lines = ["您好，这是自动工程实作课的单据（编号 " + d.no + "）。", d.s.name + " 作品带回家（自费）："];
-  d.list.forEach(function (r, i) { var a = Number(r.amount) || 0; total += a; if (r.paid) paid += a; lines.push((i + 1) + ". " + r.week + " " + r.project + " — " + (r.amount == null ? "金额待定" : rm(a)) + "（" + (r.paid ? "已付" : "未付") + "）"); });
+  d.list.forEach(function (r, i) { if (r.refunded_at && r.fee !== "自费") { lines.push((i + 1) + ". " + r.week + " " + r.project + " — 已退款 " + rm(r.refund_amount) + "（改成免费名额）"); return; } var a = Number(r.amount) || 0; total += a; if (r.paid) paid += a; lines.push((i + 1) + ". " + r.week + " " + r.project + " — " + (r.amount == null ? "金额待定" : rm(a)) + "（" + (r.paid ? "已付" : "未付") + "）"); });
   lines.push("合计 " + rm(total) + "，已付 " + rm(paid) + "，还要付 " + rm(total - paid) + "。", "PDF 单据我另外传给您。谢谢！");
   window.open("https://wa.me/" + num + "?text=" + encodeURIComponent(lines.join("\n")), "_blank", "noopener");
 }
