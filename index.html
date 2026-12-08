@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=68">
+<link rel="stylesheet" href="ui-refresh.css?v=69">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1823,6 +1823,7 @@ function route() {
     if (!sp || !STUDENT_PAGES[sp]) { go("#/s/submit"); return; }
     if (sp === "quiz" && role !== "student") { go("#/s/submit"); return; }
     paintNav("s", studentNav(), stuNavActive(sp), STU_DOTS);
+    presStudentStart();
     if (role === "student" && typeof partsCheck === "function" && Date.now() - STU_DOTS_T > 60000) { STU_DOTS_T = Date.now(); partsCheck(); }
     STUDENT_PAGES[sp]();
     v54Enter(role + "/" + sp);
@@ -2166,6 +2167,56 @@ function teacherSessionMetrics(c) {
   var people = new Set(inClass.map(function (s) { return s.student_id || ("n:" + String(s.name || "").toLowerCase()); }));
   return { people: people.size, works: subs.length, pending: subs.filter(function (s) { return !s.checked; }).length, help: waitingHelp(c.id).length };
 }
+/* =================================================================
+   6.1：在线状态（setup3q.sql）
+   学生端每 45 秒报到一次；老师工作台每 20 秒看一次这个班谁在线
+   ================================================================= */
+var PRES = { t: null, st: null, cache: {}, cid: null, off: false };
+function presStudentStart() {
+  if (PRES.st || PRES.off) return;
+  var ping = function () {
+    if (!ME || (ME.role !== "student" && ME.role !== "demo")) { clearInterval(PRES.st); PRES.st = null; return; }
+    if (document.visibilityState !== "visible") return;
+    sb.rpc("presence_ping").then(function (r) { if (r && r.error && /presence_ping/.test(r.error.message || "")) { PRES.off = true; clearInterval(PRES.st); PRES.st = null; } }, function () {});   // 要 .then() 才会真的送出去
+  };
+  ping(); PRES.st = setInterval(ping, 45000);
+}
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible" && PRES.st && ME && (ME.role === "student" || ME.role === "demo")) sb.rpc("presence_ping").then(function () {}, function () {});
+});
+function presBoxHTML(c) {
+  PRES.cid = c.id;
+  setTimeout(presLoad, 0);
+  return '<div class="pres card" id="presBox" data-cid="' + esc(c.id) + '">' + presInner(PRES.cache[c.id]) + "</div>";
+}
+function presInner(d) {
+  var ip = tipI("学生打开网页并登入后，就会出现在这里。<br>🟢 <b>在线</b>：网页现在开着（1–2 分钟内有动静）<br>🟡 <b>今天来过</b>：今天登入过，但网页现在没开 / 手机锁屏<br>⚪ <b>还没登入</b>：今天还没打开<br>上课前看到全部 🟢，就代表每个人都进得去、拿得到 Code。");
+  if (!d) return '<div class="row"><b>👥 谁在线</b>' + ip + '<span class="sp"></span><span class="muted">载入中…</span></div>';
+  if (d.err) return '<div class="row"><b>👥 谁在线</b>' + ip + '<span class="sp"></span><span class="muted">' + esc(d.err) + "</span></div>";
+  var rows = d.rows || [], on = rows.filter(function (r) { return r.online; }), today = rows.filter(function (r) { return !r.online && r.today; }), none = rows.filter(function (r) { return !r.online && !r.today; });
+  var chip = function (r, k) { return '<span class="pres-c ' + k + '">' + (k === "on" ? "🟢 " : k === "td" ? "🟡 " : "⚪ ") + esc(r.name) + "</span>"; };
+  var all = rows.length && on.length === rows.length;
+  return '<div class="row" style="gap:8px;flex-wrap:wrap"><b>👥 在线 <span class="pres-n' + (all ? " ok" : "") + '">' + on.length + " / " + rows.length + "</span></b>" + ip
+    + (all ? '<span class="pill ok">全部到齐 ✓</span>' : none.length ? '<span class="pill warn">还有 ' + none.length + " 人没登入</span>" : "")
+    + '<span class="sp"></span><button class="btn ghost sm" onclick="presLoad(true)" aria-label="刷新在线名单">↻</button></div>'
+    + (rows.length ? '<div class="pres-list">' + on.map(function (r) { return chip(r, "on"); }).join("") + today.map(function (r) { return chip(r, "td"); }).join("") + none.map(function (r) { return chip(r, "no"); }).join("") + "</div>" : '<div class="muted">这个班还没有学生。</div>');
+}
+async function presLoad(manual) {
+  clearTimeout(PRES.t);
+  var box = $("presBox"); if (!box) return;
+  var cid = box.getAttribute("data-cid"), d;
+  try {
+    var r = await sb.rpc("presence_class", { p_class: cid });
+    d = r.error ? { err: /presence_class/.test(r.error.message || "") ? "还没跑 setup3q.sql" : "读不到（网络？）" } : (r.data && r.data.ok ? r.data : { err: (r.data && r.data.error) || "读不到" });
+  } catch (e) { d = { err: "读不到（网络？）" }; }
+  box = $("presBox");
+  if (!box || box.getAttribute("data-cid") !== cid) return;
+  if (!d.err) PRES.cache[cid] = d;
+  box.innerHTML = presInner(d.err && PRES.cache[cid] ? PRES.cache[cid] : d);
+  if (manual) toast("已刷新在线名单");
+  if (!d.err || !/setup3q/.test(d.err)) PRES.t = setTimeout(presLoad, 20000);
+}
+
 function teacherCenterHTML(list) {
   var c = teacherCenterClass(list);
   if (!c && T.teacherDataStale) return '<section class="tc-center"><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>班级资料载入失败</h2><div class="err">读不到班级资料，可能是网络问题。这不代表没有班级，请不要重新开班。</div><button class="btn" onclick="refreshTeacher(false)">↻ 重新载入</button></section>';   // V5.5：载入失败不能显示成「还没有班」
@@ -2175,6 +2226,7 @@ function teacherCenterHTML(list) {
   var h = '<section class="tc-center"><div class="tc-head"><div><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>' + esc(c.name) + '</h2><div class="tc-context">' + esc(demo ? "体验班" : c.level + " · " + c.week) + ' · ' + esc(c.date || "未设日期") + '</div></div><div class="tc-select"><label for="tcClass">当前操作班级</label><select id="tcClass" onchange="teacherCenterPick(this.value)">' + list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.id ? " selected" : "") + '>' + esc(x.name) + (inClassToday(x) ? " · 上课中" : "") + '</option>'; }).join("") + '</select><span style="display:inline-flex;align-items:center;gap:6px"><span class="tc-status ' + (live ? "tc-live" : "") + '"><span></span>' + status + '</span>' + tipI("统计按所选班的当前周次及日期；未上课时显示最近设置的课堂记录，不等于今天出席人数。原有班级操作在下方「班级管理」。") + '</span>' + '</div></div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">数据更新失败，以下可能是旧资料，请刷新后确认。</div>';
   h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><div><small><span class=ui-glyph data-ui-icon=users aria-hidden=true></span> 现场提交人数</small><b>' + m.people + '</b><span>不含在家交</span></div><div><small><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录</span></div><div class="' + (m.pending ? 'p52-attention' : '') + '"><small><span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> 待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理</span></div><div class="' + (m.help ? 'p52-attention' : '') + '"><small><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 举手等待</small><b>' + m.help + '</b><span>当前所选班</span></div></div>';
+  h += presBoxHTML(c);   // 6.1：谁已经登入 / 在线
   h += '<div class="p52-action-groups"><div class="p52-action-group"><div class="p52-action-label">课堂操作</div><div class="tc-actions"><button class="btn" onclick="openClass(' + id + ')">' + (c.open ? "<span class=ui-glyph data-ui-icon=settings aria-hidden=true></span> 课堂设置 / 换周" : "<span class=ui-glyph data-ui-icon=play aria-hidden=true></span> 开始上课") + '</button>';
   if (c.open) h += '<button class="btn red" onclick="stopClass(' + id + ')"><span class=ui-glyph data-ui-icon=stop aria-hidden=true></span> 下课</button>';
   h += '</div></div><div class="p52-action-group"><div class="p52-action-label">检查与协助</div><div class="tc-actions"><button class="btn' + (m.pending && !T.teacherDataStale ? '' : ' ghost') + '" onclick="teacherCodeFor(' + id + ',true,true)"' + (c.date ? "" : " disabled") + '><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 待检查 Code' + (m.pending ? ' <span class="p52-count">' + m.pending + '</span>' : '') + '</button><button class="btn ghost" onclick="teacherCodeFor(' + id + ',false,false)"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 全部 Code</button>';

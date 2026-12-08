@@ -618,7 +618,10 @@ async function pzTest(a) {
   if (a === "clear" && !(await ask({ title: "清空图鉴？", text: "这个学生的碎片、零件卡、套装纪录全部删掉（已经送的套装家具不会收回）。", yes: "清空", danger: true }))) return;
   var r = await sb.rpc("part_test", { p_student: sid, p_action: a });
   if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); return; }
-  $("pzRes").innerHTML = "🧩 " + esc(r.data.name) + "：手上碎片 " + r.data.frags + " 片 · 零件卡 " + r.data.cards + " 张　→ 用这个学生登入看看";
+  $("pzRes").innerHTML = "🧩 " + esc(r.data.name) + "：手上碎片 " + r.data.frags + " 片 · 零件卡 " + r.data.cards + " 张"
+    + (r.data.today != null ? " · 今天活动掉了 " + r.data.today + " / 8 片" + (r.data.today >= 8 ? "（<b>到上限了，今天不会再掉</b>）" : "") : "")
+    + (a === "chal" ? "<br>🔄 " + esc(r.data.week || "") + " 的侦探 / 接线已重置（" + (r.data.reset || 0) + " 笔），可以再做一次" + (r.data.reset ? "" : "（本来就没做过）") : "")
+    + "　→ 用这个学生登入看看";
 }
 /* =====================================================================
    老师：⚙️ 设定 → 🧪 功能测试（全部测试工具放这里）
@@ -640,7 +643,7 @@ async function pageTests() {
   h += '<div class="card"><h3 style="margin-top:0">❤️ 亲密度 ' + tipI("看 10 级解锁效果：Lv2 挥手、Lv4 转圈、Lv5 霓虹边框、Lv6 得意脸、Lv7 跳舞、Lv8 💠、Lv9 Boss 入场特效、Lv10 金色光环。") + '</h3><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="faStu">' + studs.map(opt).join("") + "</select>"
     + '<button class="btn ghost sm" onclick="faTest(\'bond100\')">❤️ +100</button><button class="btn ghost sm" onclick="faTest(\'bond_max\')">❤️ 满级</button><button class="btn ghost sm" onclick="faTest(\'bond0\')">❤️ 归零</button></div></div>';
   h += '<div class="card"><h3 style="margin-top:0">🧩 零件碎片 ' + tipI("「集满这套」= 给他自己 Level 那一套每种刚好够合成的碎片（快车道给 L1 套），再登入学生页一张一张按合成，最后一张会送套装家具。") + '</h3><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="pzStu">' + studs.map(opt).join("") + "</select>"
-    + '<button class="btn ghost sm" onclick="pzTest(\'f5\')">🧩 +5 片随机</button><button class="btn ghost sm" onclick="pzTest(\'set\')">📖 集满这套的碎片</button><button class="btn ghost sm" onclick="pzTest(\'clear\')">🗑 清空图鉴</button></div><div id="pzRes" class="muted" style="margin-top:8px"></div></div>';
+    + '<button class="btn ghost sm" onclick="pzTest(\'f5\')">🧩 +5 片随机</button><button class="btn ghost sm" onclick="pzTest(\'set\')">📖 集满这套的碎片</button><button class="btn ghost sm" onclick="pzTest(\'clear\')">🗑 清空图鉴</button><button class="btn ghost sm" onclick="pzTest(\'chal\')">🔄 重置这周侦探 + 接线</button></div><div id="pzRes" class="muted" style="margin-top:8px"></div></div>';
   h += '<div class="card"><h3 style="margin-top:0">🤝 友情值 ' + tipI("要先有一对已经同意的好友。加满就可以试申请称呼。") + "</h3>" + (pairs.length ? '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="faPair">' + pairs.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(nm[p.a] || "?") + " ⇄ " + esc(nm[p.b] || "?") + "（" + p.pts + "）</option>"; }).join("") + "</select>"
     + '<button class="btn ghost sm" onclick="faTest(\'fr50\')">🤝 +50</button><button class="btn ghost sm" onclick="faTest(\'fr_max\')">🤝 满级（800）</button></div>' : '<div class="muted">还没有好友。先用两个测试学生互加。</div>') + '<div id="faRes" class="muted" style="margin-top:8px"></div></div>';
   app.innerHTML = h;

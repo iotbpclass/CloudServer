@@ -618,3 +618,11 @@ body.playing .v55-net,body.proj .v55-net,body.printpage .v55-net{display:none}
 .v61-flash{animation:v61flash 1.5s ease}
 @keyframes v61flash{0%,100%{box-shadow:none}25%,60%{box-shadow:0 0 0 3px var(--accent)}}
 @media(prefers-reduced-motion:reduce){.v61-flash{animation:none;outline:3px solid var(--accent)}}
+/* 6.1：工作台在线名单 */
+.pres{margin:12px 0;padding:12px 14px}
+.pres-n{font-variant-numeric:tabular-nums}
+.pres-n.ok{color:var(--ok,#16a34a)}
+.pres-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pres-c{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid var(--line);background:var(--panel2)}
+.pres-c.on{background:color-mix(in srgb,#22c55e 14%,var(--panel));border-color:color-mix(in srgb,#22c55e 40%,var(--line))}
+.pres-c.no{opacity:.7}
