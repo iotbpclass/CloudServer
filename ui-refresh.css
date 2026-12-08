@@ -757,3 +757,50 @@ body:has(.pickbar) #app{padding-bottom:140px}
 
 /* 有 hidden 就一定藏起来（.pickbar / .btn 自己的 display 不能盖过它） */
 .pickbar[hidden],.btn[hidden],.card[hidden],.bk-bar [hidden]{display:none!important}
+/* E01 商店筛选 */
+.ps-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.ps-bar input{flex:1 1 180px;min-width:0}
+.ps-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ps-chips button{font:inherit;font-size:12.5px;font-weight:800;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink2,var(--ink));cursor:pointer;min-height:34px}
+.ps-chips button.on{background:var(--accent,#0e7490);border-color:var(--accent,#0e7490);color:#fff}
+.ps-chips .n{opacity:.75;font-weight:700}
+.shop .item[hidden]{display:none!important}
+.ps-cat{align-self:flex-start;font-size:10.5px;font-weight:800;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-bottom:2px}
+.shop .item .ps-try{margin-top:6px;font:inherit;font-size:12px;font-weight:800;background:transparent;border:1px dashed var(--accent,#0e7490);color:var(--accent,#0e7490);border-radius:10px;padding:6px 8px;cursor:pointer;min-height:34px}
+/* E02 试穿 */
+.pt-sheet-wrap{max-width:640px!important}
+.pt-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.pt-cols figure{margin:0;border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--panel2);text-align:center}
+.pt-cols figure.pt-new{border-color:var(--accent,#0e7490);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#0e7490) 25%,transparent)}
+.pt-cols figcaption{font-size:12px;font-weight:800;color:var(--muted);margin-bottom:6px}
+.petpg .pt-art.p5-adopt-art{height:200px}
+.petpg .pt-art.p5-adopt-art>svg,.petpg .pt-art.p5-adopt-art>.p5-art{max-height:200px}
+.petpg .pt-art.p4b-left>svg{transform:scaleX(-1)}
+.pt-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.pt-ctl .seg{flex-wrap:wrap}
+@media (max-width:480px){.petpg .pt-art.p5-adopt-art{height:150px}.petpg .pt-art.p5-adopt-art>svg,.petpg .pt-art.p5-adopt-art>.p5-art{max-height:150px}}
+/* E04 一次收好几件 */
+.pm-box{width:100%;display:grid;gap:8px}
+.pm-hd{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pm-list{display:flex;flex-wrap:wrap;gap:6px}
+.pm-it{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font-size:13px;margin:0}
+.pm-it.on{border-color:var(--accent,#0e7490);background:var(--accent-soft,#e0f2f1)}
+.pm-it input{width:18px;height:18px;margin:0}
+/* E05 图鉴筛选 */
+.pfl-bar{padding:10px 12px;margin:12px 0}
+.pfl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+#partView .pcard[hidden],#partView .pset[hidden]{display:none!important}
+#partView .pcard.lock{cursor:pointer}
+/* E06 伙伴页按钮：常用的放外面，其他收进「更多」 */
+.petpg .p4b-controls .p4b-tools.p4b-main{grid-template-columns:repeat(4,minmax(0,1fr))}
+.petpg .p4b-controls .p4b-tools.p4b-main button:last-child{grid-column:auto}
+@media(max-width:420px){.petpg .p4b-controls .p4b-tools.p4b-main{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.p4b-more{position:relative}
+.p4b-more>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);min-height:38px}
+.p4b-more>summary::-webkit-details-marker{display:none}
+.p4b-more>summary:focus-visible{outline:2px solid var(--accent,#0e7490)}
+.p4b-more[open]>summary{border-color:var(--accent,#0e7490);background:var(--accent-soft,#e0f2f1)}
+.p4b-more-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px}
+.p4b-more-menu button{font:inherit;font-size:12px;font-weight:750;min-height:40px;padding:8px 11px;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:10px;cursor:pointer}
+.p4b-more-menu button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+.p4b-more-tip{grid-column:1/-1;font-size:12px;color:var(--muted);line-height:1.5}

@@ -160,6 +160,7 @@ function partDraw() {
     + '<div class="muted" style="margin-top:4px">🧩 ' + pT("手上碎片 ", "Pieces ") + frags + "</div>";
   var ready=V.defs.filter(function(d){return partProgress(have[d.id],d).ready;});
   h+='<div class="g4-hero"><div><small>'+pT("学习收藏","Learning collection")+'</small><h2>'+cards+" / "+V.defs.length+'</h2><div class="g4-meter"><i style="width:'+(V.defs.length?Math.min(100,cards/V.defs.length*100):0)+'%"></i></div><small>'+pT("已合成零件卡","Built part cards")+'</small></div><div><b>'+pT("可合成","Ready to build")+' · '+ready.length+'</b><div class="g4-actions">'+ready.map(function(d){return '<button class="btn ghost sm" onclick="partOpen('+jsq(d.id)+')">'+esc(d.ic+" "+partName(d))+'</button>';}).join("")+'</div>'+(!ready.length?'<small>'+pT("学习时慢慢收集即可。","Collect naturally as you learn.")+'</small>':"")+'</div></div><div class="g4-actions"><button class="btn ghost" onclick="partGacha(PARTS.view.unseen || [])" '+((V.unseen||[]).length?"":"disabled")+'>🧩 '+pT("查看新碎片","View new pieces")+' · '+(V.unseen||[]).length+'</button><button class="btn ghost" onclick="stuParts(true)">↻ '+pT("刷新","Refresh")+'</button></div>';
+  if (typeof pflBarHTML === "function") h += pflBarHTML(V);   // E05：套装 / 稀有度 / 状态筛选
   partSetsFor(V.level).forEach(function (lv, k) {
     var info = PART_SETS.filter(function (x) { return x[0] === lv; })[0];
     var list = V.defs.filter(function (d) { return d.set === lv; });
@@ -174,14 +175,16 @@ function partDraw() {
       var cls = lock ? "lock" : hv.card ? "made" : hv.n >= need ? "ready" : "col";
       var sub = lock ? (V.level === d.set || (V.level === "快车道" && d.w["快车道"] != null) ? "W" + d.w[partWeekKey(V.level, d)] + pT(" 解锁", " unlock") : pT("还没学", "Not yet"))
               : hv.card ? (hv.n ? pT("重复 ", "Spare ") + hv.n : "✓ " + pT("已收集", "Collected")) : hv.n + " / " + need;
-      return '<button type="button" class="pcard ' + cls + '" style="--rc:' + rc + '"' + (lock ? " disabled" : ' onclick="partOpen(' + jsq(d.id) + ')"') + '><span class="rdot"></span>' + (hv.card && hv.n >= 3 ? '<span class="dup">♻️</span>' : "")
+      return '<button type="button" class="pcard ' + cls + '" data-pid="' + esc(d.id) + '" data-set="' + esc(d.set) + '" data-r="' + d.r + '" style="--rc:' + rc + '"' + (lock ? ' aria-label="' + esc(pT("还没解锁的零件", "Locked part")) + '" onclick="partOpenLocked(' + jsq(d.id) + ')"' : ' onclick="partOpen(' + jsq(d.id) + ')"') + '><span class="rdot"></span>' + (hv.card && hv.n >= 3 ? '<span class="dup">♻️</span>' : "")
         + '<span class="ic">' + (lock ? d.ic : d.ic) + "</span><b>" + esc(lock ? "？？？" : partName(d)) + "</b><small>" + esc(sub) + "</small>"
         + (!lock && !hv.card ? '<div class="pbar2"><i style="width:' + Math.min(100, Math.round(hv.n / need * 100)) + '%"></i></div>' : "")
         + (cls === "ready" ? '<small style="color:var(--warn);font-weight:900">✨ ' + pT("合成！", "Build!") + "</small>" : "") + "</button>";
     }).join("") + "</div>";
     h += foldHTML("pset_" + lv, k === 0 || anyEl && got < list.length, head, body, "card pset", k === 0);
   });
+  h += '<div class="card" id="pflEmpty" hidden>' + (typeof emptyState === "function" ? emptyState("search", pT("没有符合的零件", "No parts match"), pT("换个条件，或清除筛选。", "Try other filters, or clear them.")) : "") + "</div>";
   v.innerHTML = h;
+  if (typeof pflApply === "function") pflApply();
 }
 function partOpen(id) {
   var d = PARTS.by[id], V = PARTS.view; if (!d || !V) return;
