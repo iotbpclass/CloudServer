@@ -14,7 +14,13 @@
   var STAGE_BOT = ["零件包","原型机","测试版","量产版","终极型"];
   function isBot(p){ var k=p&&p.species; return !!(SP[k]&&SP[k].bot); }
   function famOf(p){ return isBot(p)?"bot":"pet"; }
-  function stageName(p,i){ return isBot(p)?STAGE_BOT[i]:STAGES[i][1]; }
+  // 6.1 J05：EN 名字（LANG 是 index.html 的全域变数）
+  var STAGE_BOT_EN = ["Parts kit","Prototype","Beta","Production model","Ultimate"];
+  var STAGES_EN = ["Baby","Kid","Teen","Grown-up","IoT Engineer"];
+  var SP_EN = {dog:"Puppy",cat:"Kitten",rabbit:"Bunny",robot:"Mini robot",mechdog:"Robo dog",tank:"Tank bot",drone:"Drone",mecha:"Mecha warrior"};
+  function isEn(){ return typeof LANG!=="undefined" && LANG==="en"; }
+  function stageName(p,i){ if(isEn()) return isBot(p)?STAGE_BOT_EN[i]:STAGES_EN[i]; return isBot(p)?STAGE_BOT[i]:STAGES[i][1]; }
+  function spName(k){ return isEn() && SP_EN[k] ? SP_EN[k] : (SP[k]?SP[k].nm:k); }
   var ITEMS = [];
   var STAGES = [[0, "宝宝"], [10, "小朋友"], [30, "少年"], [60, "大人"], [100, "IoT 工程师"]];
   function stageOf(xp){ var s=0; for(var i=0;i<STAGES.length;i++) if(xp>=STAGES[i][0]) s=i; return s; }
@@ -243,5 +249,5 @@
     return '<svg class="ipet m-'+m+(opt.cls?' '+opt.cls:'')+'" viewBox="0 0 200 200" width="'+size+'" height="'+size+'" role="img" aria-label="'+((pet&&pet.name)||c.nm)+'">'+inner+'</svg>';
   }
   function accessory(slot,id){ var f={hat:hat,neck:neck,face:face,back:back,toy:toy}; return Object.prototype.hasOwnProperty.call(f,slot)&&typeof id==="string"?f[slot](id):""; }
-  window.IOTPET = {accessory:accessory,SP:SP, ITEMS:ITEMS, STAGES:STAGES, stageOf:stageOf, moodOf:moodOf, svg:svg, isBot:isBot, famOf:famOf, stageName:stageName};
+  window.IOTPET = {accessory:accessory,SP:SP, ITEMS:ITEMS, STAGES:STAGES, stageOf:stageOf, moodOf:moodOf, svg:svg, isBot:isBot, famOf:famOf, stageName:stageName, spName:spName};
 })();

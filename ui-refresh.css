@@ -626,3 +626,5 @@ body.playing .v55-net,body.proj .v55-net,body.printpage .v55-net{display:none}
 .pres-c{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid var(--line);background:var(--panel2)}
 .pres-c.on{background:color-mix(in srgb,#22c55e 14%,var(--panel));border-color:color-mix(in srgb,#22c55e 40%,var(--line))}
 .pres-c.no{opacity:.7}
+/* 6.1 J03：单据是白纸，深色模式下字也保持深色 */
+.paper,.paper td,.paper th{color:#0f172a}

@@ -152,7 +152,7 @@ async function detFix(k){
   var o=DET.opts[k];
   return detAction("det_fix",{p_answer:o},function(d){
     DETUI.pick=d.right?null:o;
-    if(d.done && typeof partsCheck==="function") partsCheck();
+    if(d.done && typeof partsCheck==="function") partsCheck(true);
     if(d.paid) toast(cT("破案成功！奖励已确认。","Solved! Reward confirmed."));
   });
 }
@@ -373,7 +373,7 @@ async function wCheck() {
     if(!sessionAlive(epoch)||WG!==model||$("wireView")!==view)return;
     if(r.error||!r.data||!r.data.ok)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
     WIRE=Object.assign(WIRE,r.data);model.res=r.data.result||null;
-    if(WIRE.done && typeof partsCheck==="function")partsCheck();
+    if(WIRE.done && typeof partsCheck==="function")partsCheck(true);
     if(r.data.paid)toast(cT("接线成功！奖励已确认。","Wiring passed! Reward confirmed."));
   }catch(e){if(sessionAlive(epoch)&&WG===model&&$("wireView")===view){model.unconfirmed=true;toast(cT("结果未确认，请刷新题目核对。","Result unconfirmed. Reload the challenge to check."),true);}}
   finally{if(sessionAlive(epoch)&&WG===model&&$("wireView")===view){model.busy=false;wireDraw();}}

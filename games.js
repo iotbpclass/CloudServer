@@ -25,6 +25,11 @@ async function loadPetItems() {
     var o = {};
     Object.keys(x).forEach(function (k) { if (x[k] !== null && k !== "sort" && k !== "price_set") o[k] = x[k]; });
     if (x.price_set != null) o.price = x.price_set;   // 老师改过的价钱
+    // 6.1 J05：EN 模式显示英文名（setup3r.sql 的 nm_en / tip_en；没填就用中文）
+    var zn = x.nm, zt = x.tip, en = x.nm_en, et = x.tip_en;
+    Object.defineProperty(o, "nm", { enumerable: true, configurable: true, get: function () { return LANG === "en" && en ? en : zn; } });
+    Object.defineProperty(o, "tip", { enumerable: true, configurable: true, get: function () { return LANG === "en" && et ? et : (zt || undefined); } });
+    o.nm_zh = zn;
     return o;
   });
 }
@@ -45,9 +50,9 @@ function agoText(iso) {
   if (!iso) return "";
   var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (isNaN(m)) return "";
-  if (m < 1) return "刚刚"; if (m < 60) return m + " 分钟前";
-  var h = Math.round(m / 60); if (h < 24) return h + " 小时前";
-  var d = Math.round(h / 24); return d < 30 ? d + " 天前" : fmtTime(iso).slice(0, 10);
+  if (m < 1) return cT("刚刚", "just now"); if (m < 60) return m + cT(" 分钟前", " min ago");
+  var h = Math.round(m / 60); if (h < 24) return h + cT(" 小时前", " h ago");
+  var d = Math.round(h / 24); return d < 30 ? d + cT(" 天前", " days ago") : fmtTime(iso).slice(0, 10);
 }
 var GX = {
   zh: { games: "小游戏", pet: "宠物", g_title: "🎮 语法小游戏", g_sub: "老师开放的游戏会出现在这里，拿到的星星会存起来。", g_none: "老师还没开放游戏给你们班。",
@@ -98,7 +103,8 @@ async function stuGames() {
 var GAME_HTML = {};
 var PLAY = null;
 function gameBridgeJS() {
-  return "(" + function () {
+  // 6.1 J05：这段会变成字串塞进游戏 iframe，那里没有 LANG / cT → 用外层函数传进去
+  return "(function (LANG) { var cT = function (a, b) { return LANG === \"en\" ? b : a; }; (" + function () {
     var G = window.__IOT_GAME || {};
     var best = G.best || 0, total = G.total || 0, sending = false, PET = G.pet || null, lastV = null, sayT = null;
     var css = document.createElement("style");
@@ -115,9 +121,9 @@ function gameBridgeJS() {
     function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
     function petSvg(cls) { return (window.IOTPET && PET) ? window.IOTPET.svg(PET, { size: 58, cls: cls || "" }) : ""; }
     function render(msg, cls) {
-      var who = G.teacher ? "👩‍🏫 老师模式（星星不记录）" : ((G.who ? esc(G.who) + "　" : "") + "已存 🌟 " + best + (total ? " / " + total : ""));
-      var pet = PET ? '<div class="pv" title="去看 ' + esc(PET.name) + '" data-pet="1">' + petSvg(cls) + "</div>" : "";
-      var line2 = PET ? '<span class="hp">' + (PET.hospital ? "🏥 住院中" : hp(PET)) + "　⚡ " + PET.bones + "</span>" : (G.teacher ? "" : '<span class="lnk" data-pet="1">🐾 领养宠物</span>');
+      var who = G.teacher ? cT("👩‍🏫 老师模式（星星不记录）", "👩‍🏫 Teacher mode (stars not saved)") : ((G.who ? esc(G.who) + "　" : "") + cT("已存 🌟 ", "Saved 🌟 ") + best + (total ? " / " + total : ""));
+      var pet = PET ? '<div class="pv" title="' + cT('去看 ', 'Visit ') + esc(PET.name) + '" data-pet="1">' + petSvg(cls) + "</div>" : "";
+      var line2 = PET ? '<span class="hp">' + (PET.hospital ? cT("🏥 住院中", "🏥 In hospital") : hp(PET)) + "　⚡ " + PET.bones + "</span>" : (G.teacher ? "" : '<span class="lnk" data-pet="1">🐾 ' + cT('领养宠物', 'Adopt a pet') + '</span>');
       box.innerHTML = pet + '<div class="col">' + (PET ? "<span><b>" + esc(PET.name) + "</b></span>" : "") + "<span>" + who + "</span>" + line2 + (msg ? '<span class="msg">' + esc(msg) + "</span>" : "") + "</div>";
     }
     box.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("[data-pet]")) send({ type: "open_pet" }); });
@@ -126,14 +132,14 @@ function gameBridgeJS() {
       say.textContent = text; say.style.display = "block"; render("", cls);
       clearTimeout(sayT); sayT = setTimeout(function () { say.style.display = "none"; render(""); }, ms || 2800);
     }
-    var CHEER = { dog: "汪汪！好厉害！", cat: "喵～你好棒！", rabbit: "噗噗！过关了！", robot: "哔哔！成功！" };
+    var CHEER = LANG === "en" ? { dog: "Woof! Amazing!", cat: "Meow~ great job!", rabbit: "Thump thump! You passed!", robot: "Beep boop! Success!" } : { dog: "汪汪！好厉害！", cat: "喵～你好棒！", rabbit: "噗噗！过关了！", robot: "哔哔！成功！" };
     function onVerdict() {
       var el = document.querySelector(".verdict");
       if (!el || el === lastV) { if (!el) lastV = null; return; }
       lastV = el;
       if (!PET || PET.hospital) return;
-      if (el.classList.contains("ok")) talk(CHEER[PET.species] || "好厉害！", "jump");
-      else if (el.classList.contains("bad")) talk(["别怕，再试一次！", "找到哪里不对就好了！", "慢慢来，我陪你。"][Math.floor(Math.random() * 3)], "shake");
+      if (el.classList.contains("ok")) talk(CHEER[PET.species] || cT("好厉害！", "Amazing!"), "jump");
+      else if (el.classList.contains("bad")) talk((LANG === "en" ? ["Don't worry, try again!", "Just find what's wrong!", "Take your time, I'm here."] : ["别怕，再试一次！", "找到哪里不对就好了！", "慢慢来，我陪你。"])[Math.floor(Math.random() * 3)], "shake");
     }
     window.__IOT_PET = function (ev) { if (G.teacher || !ev || ev.type !== "boss") return; send({ type: "boss", ok: !!ev.ok }); };
     window.addEventListener("message", function (e) {
@@ -142,8 +148,8 @@ function gameBridgeJS() {
       if (!d.iot) return;
       if (d.type === "saved") {
         sending = false;
-        if (d.ok) { best = d.stars; total = d.total || total; if (d.pet) PET = d.pet; render("✔ 存好了"); if (d.bones) talk("+" + d.bones + " ⚡ 谢谢你！", "jump"); }
-        else render("⚠ " + (d.error || "没存到"));
+        if (d.ok) { best = d.stars; total = d.total || total; if (d.pet) PET = d.pet; render(cT("✔ 存好了", "✔ Saved")); if (d.bones) talk("+" + d.bones + cT(" ⚡ 谢谢你！", " ⚡ Thank you!"), "jump"); }
+        else render("⚠ " + (d.error || cT("没存到", "Not saved")));
       }
       if (d.type === "pet" && d.pet) { PET = d.pet; talk(d.msg, d.ok ? "jump" : "shake", 5200); }
     });
@@ -163,13 +169,13 @@ function gameBridgeJS() {
     function later() { if (timer) return; timer = setTimeout(function () { timer = null; scan(); }, 400); }
     function start() {
       document.body.appendChild(box); document.body.appendChild(say); render("");
-      if (PET && PET.hospital) talk(PET.name + " 在医院……过这个游戏的 Boss 关就能接它回家！", "", 5000);
-      else if (PET && PET.hp <= 30) talk("我好虚弱……过 Boss 关帮我加油！", "", 4000);
+      if (PET && PET.hospital) talk(PET.name + cT(" 在医院……过这个游戏的 Boss 关就能接它回家！", " is in hospital… beat this game's Boss level to bring it home!"), "", 5000);
+      else if (PET && PET.hp <= 30) talk(cT("我好虚弱……过 Boss 关帮我加油！", "I feel weak… beat the Boss level to cheer me up!"), "", 4000);
       new MutationObserver(later).observe(document.getElementById("root") || document.body, { subtree: true, childList: true, characterData: true });
       later();
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
-  }.toString() + ")();";
+  }.toString() + ")(); })(" + JSON.stringify(typeof LANG !== "undefined" ? LANG : "zh") + ");";
 }
 var PET_JS_TEXT = "";
 async function petJsText() {
@@ -271,11 +277,12 @@ async function stuPet() {
 
 /* ---------- 宠物页（从 Server.py 的 PET_PAGE 搬过来） ---------- */
 var PD=null, PPICK='dog', PTAB='food', PSAY=null, PSAYT=null;
-var PSOUND={dog:'汪！汪！',cat:'喵～',rabbit:'噗噗！',robot:'哔哔！',mechdog:'嗷呜——哔！',tank:'轰隆隆～',drone:'嗡嗡嗡～',mecha:'系统启动！'};
+var PSOUND_ZH={dog:'汪！汪！',cat:'喵～',rabbit:'噗噗！',robot:'哔哔！',mechdog:'嗷呜——哔！',tank:'轰隆隆～',drone:'嗡嗡嗡～',mecha:'系统启动！'}, PSOUND_EN={dog:'Woof! Woof!',cat:'Meow~',rabbit:'Thump thump!',robot:'Beep boop!',mechdog:'Awoo— beep!',tank:'Rumble rumble~',drone:'Bzzzz~',mecha:'System online!'};
+var PSOUND=new Proxy({}, {get:function(o,k){ return (LANG==='en'?PSOUND_EN:PSOUND_ZH)[k]; }});
 var PMOOD=null;
 async function petLoad(){
   var epoch=SESSION_EPOCH, view=$("petView"), r;
-  if(PET_ACTION){if(view)view.innerHTML='<div class="g4-notice">操作处理中，请稍后刷新。 / Action pending. <button class="btn ghost" onclick="petLoad()">↻ Refresh</button></div>';return;}
+  if(PET_ACTION){if(view)view.innerHTML='<div class="g4-notice">'+cT('操作处理中，请稍后刷新。','Action pending. Refresh in a moment.')+' <button class="btn ghost" onclick="petLoad()">↻ Refresh</button></div>';return;}
   try{r=await sb.rpc("my_pet");}catch(e){r={error:e};}
   if(!sessionAlive(epoch) || $("petView")!==view || location.hash!=="#/s/pet") return;
   PD=r.error?null:r.data; petDraw(); if(typeof socAfterPetLoad==='function') socAfterPetLoad();
@@ -291,12 +298,12 @@ async function petAction(fn, args, confirm, onSuccess){
     if(!petActionLive(a)) return;
     var j=await petApi(fn,args);
     if(!petActionLive(a)) return;
-    if(!j || !j.ok || !j.pet){PD.actionUnconfirmed=true;toast((j&&j.error)||"操作未确认，请刷新宠物页核对。",true);petDraw();return;}
+    if(!j || !j.ok || !j.pet){PD.actionUnconfirmed=true;toast((j&&j.error)||cT("操作未确认，请刷新宠物页核对。","Action not confirmed. Refresh the pet page to check."),true);petDraw();return;}
     PD.pet=j.pet;
     if(onSuccess) onSuccess(j);
     petDraw();
     try{if(fn==='pet_buy' && typeof itemOf==='function' && itemOf(args.p_item) && itemOf(args.p_item).slot==='food' && window.PetRoom4B)PetRoom4B.charge();}catch(_visualError){}
-  } catch(e){if(petActionLive(a)){PD.actionUnconfirmed=true;toast("操作结果未确认，请刷新宠物页核对。",true);petDraw();}}
+  } catch(e){if(petActionLive(a)){PD.actionUnconfirmed=true;toast(cT("操作结果未确认，请刷新宠物页核对。","Action not confirmed. Refresh the pet page to check."),true);petDraw();}}
   finally{if(PET_ACTION===a)PET_ACTION=null;if(a.view&&a.view.removeAttribute)a.view.removeAttribute("aria-busy");}
 }
 function petHub(p,nxt){
@@ -481,6 +488,103 @@ function petGrowthHTML(p){
     return '<div class="p64-stage'+(i===g.stage?' current':i<g.stage?' reached':' future')+'"'+(i===g.stage?' aria-current="step"':'')+'><div class="p64-stage-art"><img alt="" src="'+g.images[i]+'" style="--stage-size:'+g.scales[i]+'"></div><b>'+esc(n)+'</b><small>☆ '+g.thresholds[i]+'</small></div>';
   }).join('')+'</div><div class="p64-progress-label"><span>'+cT("学习星星","Learning stars")+'</span><b>'+esc(String(g.xp))+(g.stage<4?' / '+g.thresholds[g.stage+1]:'')+'</b></div><div class="p64-progress" role="progressbar" aria-label="'+cT("当前阶段进度","Current stage progress")+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.progress+'"><i style="width:'+g.progress+'%"></i></div></section>';
 }
+/* 6.1 J05：日记是服务器写的中文 → EN 模式逐句换成英文（课程名字先保留中文） */
+var PBADGE_EN = null, PBADGE_LOADING = false;
+var PLOG_EN = [
+  ["🏅 拿到专属装扮「小工具腰带」：第一件作品带回家！", "🏅 Got the exclusive outfit \"Tool belt\": first project taken home!"],
+  ["👾 全班打赢了 Bug 大魔王！+20 ⚡", "👾 The whole class beat the Bug Boss! +20 ⚡"],
+  ["✅ 作品验收通过 +30 ⚡ +1 经验", "✅ Project check passed +30 ⚡ +1 XP"],
+  ["💥 Boss 战大爆炸，全班的宠物都被炸到 −10% 健康", "💥 Boss explosion! Every pet in class lost 10% health"],
+  ["🏅 之前拿到的专属装扮已经帮你穿上！", "🏅 Your earlier exclusive outfits are now on!"],
+  [" 太久没吃东西，饿到住院了……过一个 Boss 关接它回家", " went too long without food and is in hospital… beat a Boss level to bring it home"],
+  [" 被打到住院了……过一个 Boss 关接它回家", " got knocked into hospital… beat a Boss level to bring it home"],
+  ["🚚 从体验班搬过来了！以后是 ", "🚚 Moved over from the trial class! Now in "],
+  ["🧪 老师测试：亲密度改成 ", "🧪 Teacher test: bond set to "],
+  ["，这次一定更厉害！", " — even better this time!"],
+  ["，全对 +1 经验！", ", all correct +1 XP!"],
+  [" 从医院接回家了！", " is home from hospital!"],
+  [" 治好了，❤️ 满满", " is healed, ❤️ full"],
+  [" 治好了，健康满满", " is healed, full health"],
+  ["⛑️ 拿到工程师安全帽！", "⛑️ Got the engineer hard hat!"],
+  [" Boss 战答对 ", " Boss battle: got "],
+  ["当堂问答答对 ", "Class quiz: got "],
+  ["🏅 拿到专属装扮「", "🏅 Got the exclusive outfit \""],
+  ["🏅 拿到徽章「", "🏅 Got the badge \""],
+  ["📖 合成零件卡「", "📖 Made the part card \""],
+  ["❤️ 亲密度升到 Lv", "❤️ Bond went up to Lv"],
+  ["📝 每日 3 题答对 ", "📝 Daily 3: got "],
+  ["👩‍🏫 老师奖励 +", "👩‍🏫 Teacher reward +"],
+  ["👩‍🏫 老师把 ", "👩‍🏫 Teacher gave "],
+  ["🎁 之前存着的 ", "🎁 Your saved "],
+  ["长大了！现在是「", "grew up! Now a \""],
+  ["升级了！现在是「", "upgraded! Now a \""],
+  ["🧪 老师测试：", "🧪 Teacher test: "],
+  ["」！送你 ", "\"! You get "],
+  [" 作品验收通过（", " project check passed ("],
+  ["👾 全班打赢了", "👾 The whole class beat"],
+  [" ⚡ 全部给你！", " ⚡ all for you!"],
+  [" 颗星换成 ", " stars turned into "],
+  [" 帮你喂了 ", " fed your pet "],
+  ["（一次就过）", " (first try)"],
+  ["🕵️ 破案：", "🕵️ Solved: "],
+  ["🔌 接线：", "🔌 Wiring: "],
+  ["🕵️ 破案过关", "🕵️ Detective passed"],
+  ["🔌 接线过关", "🔌 Wiring passed"],
+  ["🐾 领养了 ", "🐾 Adopted "],
+  ["🏆 集满「", "🏆 Completed the set \""],
+  ["🍖 帮 ", "🍖 Fed "],
+  ["🎁 送了 ", "🎁 Gave "],
+  ["📈 升上 ", "📈 Moved up to "],
+  ["🔁 重读 ", "🔁 Repeating "],
+  ["✏️ 改名：", "✏️ Renamed: "],
+  ["⭐ 在《", "⭐ In \""],
+  ["》多拿 ", "\" got "],
+  [" 颗星，+", " more stars, +"],
+  ["之前拿的 ", "Earlier "],
+  [" ⚡ 送你", " ⚡ for you"],
+  ["（减半）", " (half)"],
+  [" Boss 战", " Boss battle"],
+  [" 当堂问答", " class quiz"],
+  ["做完功课", "Homework done"],
+  [" +1 经验", " +1 XP"],
+  [" 的宠物", "'s pet"],
+  [" 吃了", " ate"],
+  [" 喂了 ", " fed "],
+  [" 买了", " bought"],
+  [" 送你 ", " gave you "],
+  ["答对 ", "Got "],
+  [" 题", " right"],
+  ["，送你 ", ", you get "],
+  ["，把 ", ", "],
+  [" 给 ", " to "],
+  ["了！", "!"],
+  [" 的 ", "'s "],
+  ["「", "\""], ["」", "\""], ["：", ": "], ["，", ", "], ["！", "!"], ["（", " ("], ["）", ")"]
+];
+function petLogText(msg) {
+  if (typeof LANG === "undefined" || LANG !== "en" || !msg) return msg;
+  var t = String(msg);
+  // 商品名字（中文 → 英文），长的先换
+  (IOTPET.ITEMS || []).filter(function (it) { return it.nm_zh && it.nm !== it.nm_zh; })
+    .sort(function (a, b) { return b.nm_zh.length - a.nm_zh.length; })
+    .forEach(function (it) { if (t.indexOf(it.nm_zh) >= 0) t = t.split(it.nm_zh).join(it.nm); });
+  [["IoT 工程师", "IoT Engineer"], ["小朋友", "Kid"], ["宝宝", "Baby"], ["少年", "Teen"], ["大人", "Grown-up"], ["零件包", "Parts kit"], ["原型机", "Prototype"], ["测试版", "Beta"], ["量产版", "Production model"], ["终极型", "Ultimate"]]
+    .forEach(function (x) { var k = "「" + x[0] + "」"; if (t.indexOf(k) >= 0) t = t.split(k).join("「" + x[1] + "」"); });
+  // 徽章名字：用 my_badges 的英文（第一次需要时才读一次）
+  if (t.indexOf("徽章「") >= 0) {
+    if (PBADGE_EN) Object.keys(PBADGE_EN).sort(function (a, b) { return b.length - a.length; }).forEach(function (zh) { var k = "「" + zh + "」"; if (t.indexOf(k) >= 0) t = t.split(k).join("「" + PBADGE_EN[zh] + "」"); });
+    else if (!PBADGE_LOADING) {
+      PBADGE_LOADING = true;
+      sb.rpc("my_badges").then(function (r) {
+        PBADGE_EN = {};
+        ((r && r.data && r.data.defs) || []).forEach(function (d) { if (d.nm && d.en) PBADGE_EN[d.nm] = d.en; });
+        if (location.hash === "#/s/pet" && typeof petDraw === "function" && !PEDIT) petDraw();
+      }, function () { PBADGE_EN = {}; });
+    }
+  }
+  PLOG_EN.forEach(function (x) { if (t.indexOf(x[0]) >= 0) t = t.split(x[0]).join(x[1]); });
+  return t;
+}
 function petDraw(){
   if(window.PetRoom4B)PetRoom4B.stop(false);
   var v=document.getElementById('petView');
@@ -488,65 +592,65 @@ function petDraw(){
   if(!PD || !PD.ok){ v.innerHTML='<div class="empty">'+cT('读不到宠物资料，请重试。','Unable to load companion data.')+'</div><button class="btn wide" onclick="petLoad()">↻ '+cT('重试','Retry')+'</button>'; return; }
   var p=PD.pet;
   if(!p){
-    v.innerHTML=(PD.actionUnconfirmed?'<div class="g4-notice">请先刷新核对领养状态。 <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>':"")+'<h1>🐾 领养你的宠物 '+tipI('选一只，帮它取名字。作品验收、当堂问答、语法小游戏都会喂它：拿星星给它能量，过 Boss 关让它健康。')+'</h1><p class="sub">'+(PD.stars?'你已经有 '+PD.stars+' 颗星，领养后马上换成 '+(PD.stars*10)+' ⚡！':'')+(PD.pending_bones?' 老师还奖励了你 '+PD.pending_bones+' ⚡，领养后一起给你！':'')+((PD.pending_items||[]).length?' 你还拿到 '+PD.pending_items.length+' 件专属装扮，领养后马上穿上！':'')+'</p>'+
-      [['pet','🐾 动物'],['bot','🤖 机器人（商店卖的是零件，不是食物和衣服）']].map(function(g){ return '<div class="adoptgrp">'+g[1]+'</div><div class="adopt">'+Object.keys(IOTPET.SP).filter(function(k){ return (IOTPET.SP[k].bot?'bot':'pet')===g[0]; }).map(function(k){ return '<button class="'+(PPICK===k?'on':'')+'" onclick="PPICK=\''+k+'\';petDraw()">'+'<span class="p5-adopt-art">'+PetRoom4B.character({species:k,xp:30,stage:2},false)+'</span>'+IOTPET.SP[k].nm+'</button>'; }).join('')+'</div>'; }).join('')+
-      '<label>帮它取名字（最多 12 个字）</label><div class="namebox"><input id="pname" maxlength="12" placeholder="例如：豆豆"><button class="btn" style="width:auto;margin:0" onclick="petAdopt()">领养！</button></div>';
+    v.innerHTML=(PD.actionUnconfirmed?'<div class="g4-notice">'+cT('请先刷新核对领养状态。','Refresh to check the adoption status.')+' <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>':"")+'<h1>🐾 '+cT('领养你的宠物','Adopt your companion')+' '+tipI(cT('选一只，帮它取名字。作品验收、当堂问答、语法小游戏都会喂它：拿星星给它能量，过 Boss 关让它健康。','Pick one and give it a name. Project checks, class quizzes and syntax games all feed it: stars become energy, and beating Boss levels keeps it healthy.'))+'</h1><p class="sub">'+(PD.stars?cT('你已经有 '+PD.stars+' 颗星，领养后马上换成 '+(PD.stars*10)+' ⚡！','You already have '+PD.stars+' stars — they turn into '+(PD.stars*10)+' ⚡ right after adopting!'):'')+(PD.pending_bones?cT(' 老师还奖励了你 '+PD.pending_bones+' ⚡，领养后一起给你！',' Your teacher also gave you '+PD.pending_bones+' ⚡ — you get it after adopting!'):'')+((PD.pending_items||[]).length?cT(' 你还拿到 '+PD.pending_items.length+' 件专属装扮，领养后马上穿上！',' You also earned '+PD.pending_items.length+' exclusive outfit(s) — worn right after adopting!'):'')+'</p>'+
+      [['pet','🐾 '+cT('动物','Animals')],['bot','🤖 '+cT('机器人（商店卖的是零件，不是食物和衣服）','Robots (the shop sells parts, not food or clothes)')]].map(function(g){ return '<div class="adoptgrp">'+g[1]+'</div><div class="adopt">'+Object.keys(IOTPET.SP).filter(function(k){ return (IOTPET.SP[k].bot?'bot':'pet')===g[0]; }).map(function(k){ return '<button class="'+(PPICK===k?'on':'')+'" onclick="PPICK=\''+k+'\';petDraw()">'+'<span class="p5-adopt-art">'+PetRoom4B.character({species:k,xp:30,stage:2},false)+'</span>'+IOTPET.spName(k)+'</button>'; }).join('')+'</div>'; }).join('')+
+      '<label>'+cT('帮它取名字（最多 12 个字）','Give it a name (up to 12 characters)')+'</label><div class="namebox"><input id="pname" maxlength="12" placeholder="'+cT('例如：豆豆','e.g. Bean')+'"><button class="btn" style="width:auto;margin:0" onclick="petAdopt()">'+cT('领养！','Adopt!')+'</button></div>';
     return;
   }
   var st=IOTPET.STAGES, s=p.stage, nxt=st[s+1], cur=st[s][0], BOT=IOTPET.isBot(p), FAM=BOT?'bot':'pet';
   var mood=IOTPET.moodOf(p), hr=new Date().getHours();
   var h='';
   if(!PEDIT) h+=petHub(p,nxt);
-  if(PD.actionUnconfirmed) h+='<div class="g4-notice" role="status">操作结果未确认，请先刷新宠物资料。 / Refresh to verify the previous action. <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>';
+  if(PD.actionUnconfirmed) h+='<div class="g4-notice" role="status">'+cT('操作结果未确认，请先刷新宠物资料。','Refresh to verify the previous action.')+' <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>';
   if(PD.sale){ var zhe=(10-PD.sale.pct/10).toFixed(PD.sale.pct%10?1:0).replace(/\.0$/,''), left=PD.sale.until?Math.floor((new Date(PD.sale.until+'T23:59:59+08:00')-new Date())/86400000):null;
-    h+='<div class="salebn" onclick="PTAB=\'hat\';petDraw();setTimeout(function(){var e=document.querySelector(\'.shop\');if(e)e.scrollIntoView({behavior:\'smooth\'});},50)"><div class="sb-l">🎉</div><div class="sb-m"><b>全场 '+zhe+' 折！</b><span>所有装扮、家具便宜 '+PD.sale.pct+'%'+(PD.sale.food?'，连食物也打折':'')+(PD.sale.until?'　·　'+('有效期至 '+esc(PD.sale.until)):'')+'</span></div><div class="sb-r">去逛 ›</div></div>'; }
-  h+='<div class="p4b-room-heading"><div><small>COMPANION SPACE / 学习伙伴空间</small><b>'+(BOT?'TECH LAB · 科技实验室':'PET COTTAGE · 温馨小屋')+'</b></div><span class="pill">'+(BOT?'⚙ '+IOTPET.stageName(p,s):'🐾 '+IOTPET.stageName(p,s))+'</span></div>'+ '<div class="room'+(p.hospital?' hosp':' p4b-room '+(BOT?'p4b-tech':'p4b-cottage'))+(PEDIT?' editing':'')+(!p.hospital&&PetRoom4B.nightDefault(hr)?' p4b-night':'')+((p.bond_lv||1)>=5?' neon':'')+'" data-night="'+PetRoom4B.nightDefault(hr)+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT,BOT,PetRoom4B.nightDefault(hr))+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" '+(p.hospital?'onclick="petPoke()"':'')+' id="petEl">'+(p.hospital?IOTPET.svg(p,{size:300}):PetRoom4B.character(p,false))+'</div></div>'+(!p.hospital?'<svg class="p6-foreground" aria-hidden="true" viewBox="0 '+PetRoom4B.top+' 800 '+PetRoom4B.height+'"></svg>':'')+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
+    h+='<div class="salebn" onclick="PTAB=\'hat\';petDraw();setTimeout(function(){var e=document.querySelector(\'.shop\');if(e)e.scrollIntoView({behavior:\'smooth\'});},50)"><div class="sb-l">🎉</div><div class="sb-m"><b>'+cT('全场 '+zhe+' 折！',PD.sale.pct+'% off everything!')+'</b><span>'+cT('所有装扮、家具便宜 '+PD.sale.pct+'%','All outfits and furniture '+PD.sale.pct+'% off')+(PD.sale.food?cT('，连食物也打折',', food too'):'')+(PD.sale.until?'　·　'+cT('有效期至 ','Until ')+esc(PD.sale.until):'')+'</span></div><div class="sb-r">'+cT('去逛 ›','Shop ›')+'</div></div>'; }
+  h+='<div class="p4b-room-heading"><div><small>'+cT('COMPANION SPACE / 学习伙伴空间','COMPANION SPACE')+'</small><b>'+(BOT?cT('TECH LAB · 科技实验室','TECH LAB'):cT('PET COTTAGE · 温馨小屋','PET COTTAGE'))+'</b></div><span class="pill">'+(BOT?'⚙ '+IOTPET.stageName(p,s):'🐾 '+IOTPET.stageName(p,s))+'</span></div>'+ '<div class="room'+(p.hospital?' hosp':' p4b-room '+(BOT?'p4b-tech':'p4b-cottage'))+(PEDIT?' editing':'')+(!p.hospital&&PetRoom4B.nightDefault(hr)?' p4b-night':'')+((p.bond_lv||1)>=5?' neon':'')+'" data-night="'+PetRoom4B.nightDefault(hr)+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT,BOT,PetRoom4B.nightDefault(hr))+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" '+(p.hospital?'onclick="petPoke()"':'')+' id="petEl">'+(p.hospital?IOTPET.svg(p,{size:300}):PetRoom4B.character(p,false))+'</div></div>'+(!p.hospital?'<svg class="p6-foreground" aria-hidden="true" viewBox="0 '+PetRoom4B.top+' 800 '+PetRoom4B.height+'"></svg>':'')+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
   if(!p.hospital) h+='<div class="p4b-controls"><div class="p4b-tools"><button type="button" data-control="pause">'+cT('Ⅱ 暂停','Ⅱ Pause')+'</button>'+
     '<button type="button" data-control="rest">'+cT('☾ 休息','☾ Rest')+'</button><button type="button" data-control="play">'+cT('♡ 互动','♡ Interact')+'</button>'+
     '<button type="button" data-control="light">'+cT('☾ 夜晚','☾ Night')+'</button><button type="button" onclick="petEditRoom()">'+cT('✏️ 布置','✏️ Decorate')+'</button></div><div class="p6-mode"><button type="button" data-control="mode">'+cT('👕 原装扮','👕 Classic')+'</button>'+tipI(cT('点击地面移动，点击伙伴互动。装扮会跟着角色移动，玩具放在地面。「原装扮」= 旧版画法，装扮细节比较完整。','Tap the floor to move; tap your companion to interact. Wearables move with your companion; toys stay on the floor. "Classic" = the original drawing with full outfit details.'))+'</div><small data-status role="status">'+(mood==='weak'?cT('休息中','Resting'): '' )+'</small></div>';
-  if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> 现在处于休息状态。<br>恢复方式（有空时再做即可）：<b>📝 每日 3 题答对 2 题</b>、<b>🕵️ 侦探 / 🔌 接线过关一题</b>（补做旧周也算）、或小游戏过一个 Boss 关。</div>';
-  else if(mood==='weak') h+='<div class="weakban">😣 '+esc(p.name)+' 健康值较低。可以喂食或通过 Boss 关恢复。</div>';
-  h+='<div class="pbar"><div><small>名字</small><div class="pname"><b>'+esc(p.name)+'</b>'+((p.bond_lv||1)>=8?'<span class="bondico" title="亲密度 Lv8+">💠</span>':'')+'<button onclick="petRename()" title="改名">✏️</button></div><small style="margin-top:4px">'+IOTPET.SP[p.species].nm+' · '+IOTPET.stageName(p,s)+'</small>'+
+  if(p.hospital) h+='<div class="hospban">🏥 <b>'+esc(p.name)+'</b> '+cT('现在处于休息状态。<br>恢复方式（有空时再做即可）：<b>📝 每日 3 题答对 2 题</b>、<b>🕵️ 侦探 / 🔌 接线过关一题</b>（补做旧周也算）、或小游戏过一个 Boss 关。','is resting in hospital.<br>To bring it home (whenever you have time): <b>get 2 right in 📝 Daily 3</b>, <b>pass one 🕵️ detective / 🔌 wiring challenge</b> (old weeks count), or beat a Boss level in a mini game.')+'</div>';
+  else if(mood==='weak') h+='<div class="weakban">😣 '+esc(p.name)+' '+cT('健康值较低。可以喂食或通过 Boss 关恢复。','is low on health. Feed it or beat a Boss level to recover.')+'</div>';
+  h+='<div class="pbar"><div><small>'+cT('名字','Name')+'</small><div class="pname"><b>'+esc(p.name)+'</b>'+((p.bond_lv||1)>=8?'<span class="bondico" title="'+cT('亲密度 Lv8+','Bond Lv8+')+'">💠</span>':'')+'<button onclick="petRename()" title="'+cT('改名','Rename')+'">✏️</button></div><small style="margin-top:4px">'+IOTPET.spName(p.species)+' · '+IOTPET.stageName(p,s)+'</small>'+
      '</div>'+
-     '<div><small>健康</small><div class="hp">'+hpStr(p)+'</div><small>每天自然饿 −3%｜吃东西、过 Boss 关会回来</small></div>'+
-     '<div><small>能量</small><b>⚡ '+p.bones+'</b><small>1 颗星 = 10 ⚡</small></div></div>';
+     '<div><small>'+cT('健康','Health')+'</small><div class="hp">'+hpStr(p)+'</div><small>'+cT('每天自然饿 −3%｜吃东西、过 Boss 关会回来','−3% hunger each day | food and Boss wins bring it back')+'</small></div>'+
+     '<div><small>'+cT('能量','Energy')+'</small><b>⚡ '+p.bones+'</b><small>'+cT('1 颗星 = 10 ⚡','1 star = 10 ⚡')+'</small></div></div>';
   h+=petGrowthHTML(p);
   if(typeof bondBar==='function') h+=bondBar(p);
-  var tabs=BOT?[['food','🔋 能量'],['hat','📡 头部零件'],['neck','⚙️ 胸口'],['face','🥽 面罩'],['back','🚀 推进器'],['toy','🔧 工具']]
-              :[['food','🍖 食物'],['hat','🎩 帽子'],['neck','🎀 脖子'],['face','👓 脸'],['back','🦸 背后'],['toy','⚽ 玩具']];
-  var rtabs=BOT?[['paper','🧱 墙板'],['wall','🖥️ 墙上'],['furn','⚙️ 设备'],['bed','🔋 充电舱'],['rug','▧ 地板']]:[['paper','🧱 墙纸'],['wall','🖼️ 墙上'],['furn','🪴 家具'],['bed','🛏️ 小窝'],['rug','🟫 地毯']];
+  var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['hat','📡 '+cT('头部零件','Head')],['neck','⚙️ '+cT('胸口','Chest')],['face','🥽 '+cT('面罩','Visor')],['back','🚀 '+cT('推进器','Thrusters')],['toy','🔧 '+cT('工具','Tools')]]
+              :[['food','🍖 '+cT('食物','Food')],['hat','🎩 '+cT('帽子','Hats')],['neck','🎀 '+cT('脖子','Neck')],['face','👓 '+cT('脸','Face')],['back','🦸 '+cT('背后','Back')],['toy','⚽ '+cT('玩具','Toys')]];
+  var rtabs=BOT?[['paper','🧱 '+cT('墙板','Wall panels')],['wall','🖥️ '+cT('墙上','On the wall')],['furn','⚙️ '+cT('设备','Equipment')],['bed','🔋 '+cT('充电舱','Charging pod')],['rug','▧ '+cT('地板','Floor')]]:[['paper','🧱 '+cT('墙纸','Wallpaper')],['wall','🖼️ '+cT('墙上','On the wall')],['furn','🪴 '+cT('家具','Furniture')],['bed','🛏️ '+cT('小窝','Bed')],['rug','🟫 '+cT('地毯','Rugs')]];
   function tabBtn(x){ return '<button class="'+(PTAB===x[0]?'on':'')+'" onclick="PTAB=\''+x[0]+'\';petDraw()">'+x[1]+'</button>'; }
-  h+='<div class="tabs"><span class="tlab">🐾 装扮</span>'+tabs.map(tabBtn).join('')+'</div><div class="tabs roomtabs"><span class="tlab">🏠 布置房间</span>'+rtabs.map(tabBtn).join('')+'</div>';
-  if(ROOMSLOT[PTAB] && p.hospital) h+='<div class="rules" style="margin:0 0 10px">🏥 '+esc(p.name)+' 在住院，房间先看不到。东西还是可以买、可以换，接它回家就看得到。</div>';
-  if(ROOMFREE[PTAB]) h+='<div class="rules" style="margin:0 0 10px">🏠 这一类可以全部摆出来！买了会放进房间，再按房间下面的「✏️ 布置房间」拖到你喜欢的位置。</div>';
+  h+='<div class="tabs"><span class="tlab">🐾 '+cT('装扮','Outfits')+'</span>'+tabs.map(tabBtn).join('')+'</div><div class="tabs roomtabs"><span class="tlab">🏠 '+cT('布置房间','Room')+'</span>'+rtabs.map(tabBtn).join('')+'</div>';
+  if(ROOMSLOT[PTAB] && p.hospital) h+='<div class="rules" style="margin:0 0 10px">🏥 '+esc(p.name)+' '+cT('在住院，房间先看不到。东西还是可以买、可以换，接它回家就看得到。','is in hospital, so the room is hidden. You can still buy and swap things — you will see them when it comes home.')+'</div>';
+  if(ROOMFREE[PTAB]) h+='<div class="rules" style="margin:0 0 10px">🏠 '+cT('这一类可以全部摆出来！买了会放进房间，再按房间下面的「✏️ 布置房间」拖到你喜欢的位置。','You can put out everything in this group! New items go into the room — tap "✏️ Decorate" under the room to drag them where you like.')+'</div>';
   h+='<div class="shop">';
   var seasons=PD.seasons||[];
-  if(PD.season_names && PD.season_names.length) h+='<div class="rules" style="background:#fff1f2;border-color:#fecdd3;margin:0 0 10px;grid-column:1/-1">🎊 节日商店开张：'+PD.season_names.map(esc).join('、')+'！当前节日装扮。</div>';
+  if(PD.season_names && PD.season_names.length) h+='<div class="rules" style="background:#fff1f2;border-color:#fecdd3;margin:0 0 10px;grid-column:1/-1">🎊 '+cT('节日商店开张：','Festive shop is open: ')+PD.season_names.map(esc).join(cT('、',', '))+cT('！当前节日装扮。','! Seasonal outfits available now.')+'</div>';
   IOTPET.ITEMS.filter(function(it){ var own=(p.owned||[]).indexOf(it.id)>=0; return it.slot===PTAB && (!it.fam || it.fam===FAM || own) && (!it.season || seasons.indexOf(it.season)>=0 || own); }).forEach(function(it){
     var own=(p.owned||[]).indexOf(it.id)>=0, wearing=ROOMFREE[it.slot]?(p.room||[]).some(function(r){ return r.id===it.id; }):(p.wear||{})[it.slot]===it.id, btn;
-    if(ROOMFREE[it.slot] && wearing) btn='<button class="wear" onclick="petRoomPut(\''+it.id+'\',false)">✓ 在房间里，按一下收起来</button>';
-    else if(ROOMFREE[it.slot] && own) btn='<button onclick="petRoomPut(\''+it.id+'\',true)">摆进房间</button>';
-    else if(it.slot==='food') btn='<button '+(p.bones<salePrice(it)||p.hospital||p.hp>=p.max_hp?'class="off" disabled':'')+' onclick="petBuy(\''+it.id+'\')">'+(BOT?'充电':'喂它')+'（'+priceTxt(it)+' ⚡）</button>';
-    else if(wearing) btn='<button class="wear" onclick="petWear(\''+it.slot+'\',null)">'+(ROOMSLOT[it.slot]?'✓ 摆着，按一下收起来':'✓ 穿着，按一下脱掉')+'</button>';
-    else if(own) btn='<button onclick="petWear(\''+it.slot+'\',\''+it.id+'\')">'+(ROOMSLOT[it.slot]?'摆上':'穿上')+'</button>';
-    else if(it.stage) btn='<button class="off">'+(BOT?'升到':'长到')+'「'+IOTPET.stageName(p,it.stage)+'」送你</button>';
-    else if(it.earn) btn='<button class="off">🏅 买不到，只能赚</button>';
-    else btn='<button '+(p.bones<salePrice(it)?'class="off" disabled':'')+' onclick="petBuy(\''+it.id+'\')">买（'+priceTxt(it)+' ⚡）</button>';
-    var tag=it.earn?'🏅 专属 · ':(it.season?'🎊 限定 · ':'');
+    if(ROOMFREE[it.slot] && wearing) btn='<button class="wear" onclick="petRoomPut(\''+it.id+'\',false)">'+cT('✓ 在房间里，按一下收起来','✓ In the room — tap to put away')+'</button>';
+    else if(ROOMFREE[it.slot] && own) btn='<button onclick="petRoomPut(\''+it.id+'\',true)">'+cT('摆进房间','Put in room')+'</button>';
+    else if(it.slot==='food') btn='<button '+(p.bones<salePrice(it)||p.hospital||p.hp>=p.max_hp?'class="off" disabled':'')+' onclick="petBuy(\''+it.id+'\')">'+(BOT?cT('充电','Charge'):cT('喂它','Feed'))+cT('（',' (')+priceTxt(it)+cT(' ⚡）',' ⚡)')+'</button>';
+    else if(wearing) btn='<button class="wear" onclick="petWear(\''+it.slot+'\',null)">'+(ROOMSLOT[it.slot]?cT('✓ 摆着，按一下收起来','✓ Placed — tap to put away'):cT('✓ 穿着，按一下脱掉','✓ Wearing — tap to take off'))+'</button>';
+    else if(own) btn='<button onclick="petWear(\''+it.slot+'\',\''+it.id+'\')">'+(ROOMSLOT[it.slot]?cT('摆上','Place'):cT('穿上','Wear'))+'</button>';
+    else if(it.stage) btn='<button class="off">'+cT((BOT?'升到':'长到')+'「'+IOTPET.stageName(p,it.stage)+'」送你','Unlocks at "'+IOTPET.stageName(p,it.stage)+'"')+'</button>';
+    else if(it.earn) btn='<button class="off">🏅 '+cT('买不到，只能赚','Earn only, not for sale')+'</button>';
+    else btn='<button '+(p.bones<salePrice(it)?'class="off" disabled':'')+' onclick="petBuy(\''+it.id+'\')">'+cT('买（','Buy (')+priceTxt(it)+cT(' ⚡）',' ⚡)')+'</button>';
+    var tag=it.earn?cT('🏅 专属 · ','🏅 Exclusive · '):(it.season?cT('🎊 限定 · ','🎊 Limited · '):'');
     var preview=PetRoom4B.shopPreview(it,BOT,ROOMFREE[it.slot]?rmItem(it.id,!PetRoom4B.nightDefault(hr),p.name):'',it.slot==='paper'?rmPaper(it.id):'');
-    h+='<div class="item'+(wearing?' wearing':'')+'"'+(it.earn&&!own?' style="opacity:.75;border-style:dashed"':'')+'>'+(preview||'<span class="ic">'+it.ic+'</span>')+'<b>'+esc(it.nm)+'</b><small>'+esc(tag+(it.tip||(own?'已经有了':'')))+'</small>'+btn+'</div>';
+    h+='<div class="item'+(wearing?' wearing':'')+'"'+(it.earn&&!own?' style="opacity:.75;border-style:dashed"':'')+'>'+(preview||'<span class="ic">'+it.ic+'</span>')+'<b>'+esc(it.nm)+'</b><small>'+esc(tag+(it.tip||(own?cT('已经有了','Owned'):'')))+'</small>'+btn+'</div>';
   });
   h+='</div>';
-  h+='<div class="log"><b>📖 '+esc(p.name)+' 的日记</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(x.msg)+'</div>'; }).join('')+'</div>';
-  h+='<div class="rules"><b>怎样照顾它？</b><br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！</div>';
+  h+='<div class="log"><b>📖 '+cT(esc(p.name)+' 的日记',esc(p.name)+"'s diary")+'</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(petLogText(x.msg))+'</div>'; }).join('')+'</div>';
+  h+='<div class="rules">'+cT('<b>怎样照顾它？</b><br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！','<b>How to look after it</b><br>⚡ <b>Earn energy</b>: 📝 Daily 3 (+3 per right answer), 🕵️ detective / 🔌 wiring (+20 on first try), ✅ project check (basic +30, each challenge +20), 📝 class quiz (+3 per right answer), ⭐ mini games (1 star = 10)<br>❤️ <b>Health</b>: −3% hunger each day; food brings it back; beating a mini-game Boss +10%, passing a project challenge +10%<br>💔 Losing a mini-game Boss −10%; each wrong answer in a class Boss battle −3%, a Boss explosion −10%<br>🏥 At 0% health it goes to hospital: get 2 right in Daily 3, pass one detective / wiring challenge, or beat a mini-game Boss to bring it home<br>🏠 Energy also buys wallpaper, furniture, beds and rugs — decorate the room your way<br>😊 Mistakes in Daily 3, detective, wiring and practice never cost health — try freely!')+'</div>';
   v.innerHTML=h;
   if(!p.hospital)PetRoom4B.mount(v,p,ROOMFREE,petPoke,PEDIT?null:PetRoom4B.observeEvolution(p,typeof ME!=='undefined'&&ME?ME.id:null));
 }
 function petPoke(){
   var p=PD && PD.pet; if(!p || location.hash!=="#/s/pet") return;
   var fx=(typeof socPoke==='function' && !p.hospital && IOTPET.moodOf(p)!=='weak') ? socPoke(p) : null;
-  PSAY=p.hospital?'Zzz……':IOTPET.moodOf(p)==='weak'?'好累……':(fx&&fx.say)||PSOUND[p.species]; PMOOD=fx&&fx.mood||null;
+  PSAY=p.hospital?'Zzz……':IOTPET.moodOf(p)==='weak'?cT('好累……','So tired…'):(fx&&fx.say)||PSOUND[p.species]; PMOOD=fx&&fx.mood||null;
   var view=document.getElementById('petView'), el=document.getElementById('petEl'), room=view&&view.querySelector('.room'), epoch=SESSION_EPOCH;
   if(!room||!el)return;
   var say=room.querySelector('.say');if(!say){say=document.createElement('div');say.className='say';room.appendChild(say);}say.textContent=PSAY;
@@ -555,34 +659,34 @@ function petPoke(){
     for(var i=0;i<3;i++){var hh=document.createElement('div');hh.className='hearts-fly';hh.textContent='💛';hh.style.setProperty('--dx',((i-1)*50)+'px');hh.style.animationDelay=(i*0.12)+'s';room.appendChild(hh);setTimeout(function(x){return function(){x.remove();};}(hh),1500);}
   }
 }
-async function petAdopt(){var n=$("pname").value.trim();if(!n){toast("帮它取一个名字吧！");return;}return petAction("pet_adopt",{p_species:PPICK,p_name:n},null,function(){toast("欢迎 "+n+"！");});}
+async function petAdopt(){var n=$("pname").value.trim();if(!n){toast(cT("帮它取一个名字吧！","Give it a name!"));return;}return petAction("pet_adopt",{p_species:PPICK,p_name:n},null,function(){toast(cT("欢迎 "+n+"！","Welcome, "+n+"!"));});}
 async function petRename(){
   if(PET_ACTION || !PD || !PD.pet || PD.actionUnconfirmed)return;
-  var epoch=SESSION_EPOCH, model=PD, n=await ask({title:"新名字？",input:true,value:PD.pet.name,yes:"改"});
+  var epoch=SESSION_EPOCH, model=PD, n=await ask({title:cT("新名字？","New name?"),input:true,value:PD.pet.name,yes:cT("改","Rename")});
   if(!n || !sessionAlive(epoch) || PD!==model || location.hash!=="#/s/pet")return;
-  return petAction("pet_rename",{p_name:n},null,function(){toast("名字已更新");});
+  return petAction("pet_rename",{p_name:n},null,function(){toast(cT("名字已更新","Name updated"));});
 }
 async function petBuy(id){
   if(!PD || !PD.pet || PET_ACTION || PD.actionUnconfirmed)return;
   var it=itemOf(id), p=PD.pet;if(!it)return;
   var price=salePrice(it);
   if(p.bones<price || (it.slot==="food" && (p.hospital || p.hp>=p.max_hp)))return;
-  return petAction("pet_buy",{p_item:id},{title:"确认购买？ / Confirm purchase",text:it.nm+" · "+price+" ⚡ → "+(p.bones-price)+" ⚡ "+(LANG==="en"?"remaining":"剩余"),yes:LANG==="en"?"Buy":"确认购买"},function(){toast("✓ "+it.nm+" · "+(LANG==="en"?"Purchase confirmed":"购买成功"));});
+  return petAction("pet_buy",{p_item:id},{title:cT("确认购买？","Confirm purchase?"),text:it.nm+" · "+price+" ⚡ → "+(p.bones-price)+" ⚡ "+(LANG==="en"?"remaining":"剩余"),yes:LANG==="en"?"Buy":"确认购买"},function(){toast("✓ "+it.nm+" · "+(LANG==="en"?"Purchase confirmed":"购买成功"));});
 }
 async function petWear(slot,id){return petAction("pet_wear",{p_slot:slot,p_item:id},null);}
 /* ---------- ✏️ 布置房间（自由摆放） ---------- */
 function petEditRoom(){ PEDIT={room:JSON.parse(JSON.stringify(PD.pet.room||[])), sel:-1, bb:{}}; PSAY=null; petDraw(); var r=document.querySelector('.room'); if(r) r.scrollIntoView({behavior:'smooth',block:'start'}); }
 function petEditBar(){
   var room=PEDIT.room, r=room[PEDIT.sel], it=r?itemOf(r.id):null, h='<div class="editbar">';
-  h+='<div class="eb-tip">✏️ <b>布置模式</b>：用手指或滑鼠<b>按住东西拖</b>，或者先点一下，再用箭头慢慢调。墙上的东西只能挂在墙上，家具只能放在地上。</div>';
+  h+='<div class="eb-tip">'+cT('✏️ <b>布置模式</b>：用手指或滑鼠<b>按住东西拖</b>，或者先点一下，再用箭头慢慢调。墙上的东西只能挂在墙上，家具只能放在地上。','✏️ <b>Decorate mode</b>: <b>press and drag</b> an item with your finger or mouse, or tap it and nudge with the arrows. Wall items stay on the wall; furniture stays on the floor.')+'</div>';
   if(it){
     h+='<div class="eb-row"><span class="eb-name">'+it.ic+' '+esc(it.nm)+'</span>'+
-      '<button onclick="petNudge(-10,0)" title="往左">◀</button><button onclick="petNudge(10,0)" title="往右">▶</button><button onclick="petNudge(0,-10)" title="往上">▲</button><button onclick="petNudge(0,10)" title="往下">▼</button>'+
-      (it.slot==='wall'?'<button onclick="petToFront()">⬆ 放最前面</button>':'')+'<button onclick="petStash()">📦 收起来</button></div>';
-  } else h+='<div class="eb-row"><span class="eb-name" style="color:#9a7a50">👆 先点一下房间里的东西</span></div>';
+      '<button onclick="petNudge(-10,0)" title="'+cT('往左','Left')+'">◀</button><button onclick="petNudge(10,0)" title="'+cT('往右','Right')+'">▶</button><button onclick="petNudge(0,-10)" title="'+cT('往上','Up')+'">▲</button><button onclick="petNudge(0,10)" title="'+cT('往下','Down')+'">▼</button>'+
+      (it.slot==='wall'?'<button onclick="petToFront()">'+cT('⬆ 放最前面','⬆ Bring to front')+'</button>':'')+'<button onclick="petStash()">'+cT('📦 收起来','📦 Put away')+'</button></div>';
+  } else h+='<div class="eb-row"><span class="eb-name" style="color:#9a7a50">'+cT('👆 先点一下房间里的东西','👆 Tap something in the room first')+'</span></div>';
   var store=(PD.pet.owned||[]).filter(function(id){ return ROOMFREE[slotOf(id)] && !room.some(function(x){ return x.id===id; }); });
-  if(store.length) h+='<div class="eb-row"><span class="eb-name">📦 收着的：</span>'+store.map(function(id){ var x=itemOf(id); return '<button onclick="petPlace(\''+id+'\')">'+x.ic+' '+esc(x.nm)+'</button>'; }).join('')+'</div>';
-  h+='<div class="eb-row"><button class="eb-done" onclick="petSaveRoom()">✓ 完成，存起来</button><button onclick="if(!PET_ACTION){PEDIT=null;PDRAG=null;petDraw()}">取消</button></div></div>';
+  if(store.length) h+='<div class="eb-row"><span class="eb-name">'+cT('📦 收着的：','📦 Stored:')+'</span>'+store.map(function(id){ var x=itemOf(id); return '<button onclick="petPlace(\''+id+'\')">'+x.ic+' '+esc(x.nm)+'</button>'; }).join('')+'</div>';
+  h+='<div class="eb-row"><button class="eb-done" onclick="petSaveRoom()">'+cT('✓ 完成，存起来','✓ Done, save')+'</button><button onclick="if(!PET_ACTION){PEDIT=null;PDRAG=null;petDraw()}">'+cT('取消','Cancel')+'</button></div></div>';
   return h;
 }
 function petClampPos(id, x, y){
@@ -622,12 +726,12 @@ function petHookEdit(){
 function petNudge(dx,dy){ if(PET_ACTION||!PEDIT)return; var r=PEDIT.room[PEDIT.sel]; if(!r) return; var pos=PetRoom4B.layout(PEDIT.room,slotOf,IOTPET.isBot(PD.pet))[PEDIT.sel], q=petClampPos(r.id, pos.x+dx, pos.y+dy); if(!q){toast("位置已被占用 / Space occupied");return;} r.x=q[0]; r.y=q[1]; petDraw(); }
 function petToFront(){ if(PET_ACTION||!PEDIT)return; var r=PEDIT.room.splice(PEDIT.sel,1)[0]; PEDIT.room.push(r); PEDIT.sel=PEDIT.room.length-1; petDraw(); }
 function petStash(){ if(PET_ACTION||!PEDIT)return; PEDIT.room.splice(PEDIT.sel,1); PEDIT.sel=-1; petDraw(); }
-function petPlace(id){ if(PET_ACTION||!PEDIT)return; var q=spotFor(id, PEDIT.room); if(!q){toast("空间不足，请先收起家具 / Make some room first");return;} PEDIT.room.push({id:id, x:q[0], y:q[1]}); PEDIT.sel=PEDIT.room.length-1; petDraw(); }
-async function petSaveRoom(){if(!PEDIT)return;return petAction("pet_room",{p_room:JSON.parse(JSON.stringify(PEDIT.room))},null,function(){PEDIT=null;PDRAG=null;toast("🏠 房间布置好了！");});}
+function petPlace(id){ if(PET_ACTION||!PEDIT)return; var q=spotFor(id, PEDIT.room); if(!q){toast(cT("空间不足，请先收起家具","Not enough space — put some furniture away first"));return;} PEDIT.room.push({id:id, x:q[0], y:q[1]}); PEDIT.sel=PEDIT.room.length-1; petDraw(); }
+async function petSaveRoom(){if(!PEDIT)return;return petAction("pet_room",{p_room:JSON.parse(JSON.stringify(PEDIT.room))},null,function(){PEDIT=null;PDRAG=null;toast(cT("🏠 房间布置好了！","🏠 Room saved!"));});}
 async function petRoomPut(id,on){
   if(!PD || !PD.pet)return;
   var room=(PD.pet.room||[]).slice();
-  if(on){if(room.some(function(r){return r.id===id;}))return;var q=spotFor(id,room);if(!q){toast("空间不足，请先收起家具 / Make some room first");return;}room.push({id:id,x:q[0],y:q[1]});}
+  if(on){if(room.some(function(r){return r.id===id;}))return;var q=spotFor(id,room);if(!q){toast(cT("空间不足，请先收起家具","Not enough space — put some furniture away first"));return;}room.push({id:id,x:q[0],y:q[1]});}
   else room=room.filter(function(r){return r.id!==id;});
   return petAction("pet_room",{p_room:room},null);
 }

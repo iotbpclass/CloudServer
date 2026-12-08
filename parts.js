@@ -35,7 +35,7 @@ async function partsDefs() {
     + "@keyframes pholo{0%{background-position:150% 0}100%{background-position:-100% 0}}"
     + ".pbig{text-align:center;padding:16px 12px;border-radius:20px;border:2px solid var(--rc);background:linear-gradient(160deg,var(--panel),var(--panel2));box-shadow:0 0 22px var(--rc)}"
     + ".pbig{clear:both;margin-top:44px}.pbig .ic{font-size:60px;display:block}.pbig h2{margin:6px 0 0;text-align:center;float:none}.pbig .en{color:var(--ink3);font-size:13px}"
-    + ".pinfo{margin-top:12px;display:flex;flex-direction:column;gap:8px}.pinfo div{background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:9px 11px;font-size:14px}.pinfo b{display:block;font-size:12px;color:var(--ink3);margin-bottom:2px}"
+    + ".ptinfo{margin-top:12px;display:flex;flex-direction:column;gap:8px}.ptinfo div{background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:9px 11px;font-size:14px}.ptinfo b{display:block;font-size:12px;color:var(--ink3);margin-bottom:2px}"
     + ".pchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--rc);border-radius:999px;padding:2px 9px;font-size:13px;font-weight:800;background:var(--panel)}"
     + "@media (prefers-reduced-motion:reduce){.pcard.ready,.pcard.made:after{animation:none}}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -188,7 +188,7 @@ function partOpen(id) {
   var hv = (V.have || {})[id] || { n: 0 }, need = partNeed(d.r), rc = RARE[d.r];
   var wk = d.w[partWeekKey(V.level, d)];
   var h = '<div class="pbig" style="--rc:' + rc.c + '"><span class="ic">' + d.ic + "</span><h2>" + esc(d.nm) + '</h2><div class="en">' + esc(d.en) + '</div><span class="pill" style="margin-top:6px;border-color:' + rc.c + ";color:" + rc.c + '">' + esc(pT(rc.zh, rc.en)) + "</span></div>"
-    + '<div class="pinfo"><div><b>' + pT("它是干嘛的", "What it does") + "</b>" + esc(d.d) + "</div><div><b>" + pT("脚位", "Pins") + "</b>" + esc(d.pins) + "</div><div><b>" + pT("什么时候学", "When you learn it") + "</b>" + esc(d.set + " W" + wk + " · " + d.proj) + "</div>"
+    + '<div class="ptinfo"><div><b>' + pT("它是干嘛的", "What it does") + "</b>" + esc(d.d) + "</div><div><b>" + pT("脚位", "Pins") + "</b>" + esc(d.pins) + "</div><div><b>" + pT("什么时候学", "When you learn it") + "</b>" + esc(d.set + " W" + wk + " · " + d.proj) + "</div>"
     + "<div><b>" + pT("碎片", "Pieces") + "</b>" + (hv.card ? pT("✓ 卡已经合成 · 重复 ", "✓ Card built · spares ") + hv.n : hv.n + " / " + need) + "</div></div>"
     + '<div class="acts">' + (!hv.card && hv.n >= need ? '<button class="btn" id="pMake">✨ ' + pT("合成零件卡", "Build card") + "</button>" : "")
     + (hv.card && hv.n >= 3 ? '<button class="btn ghost" id="pRec">♻️ ' + pT("3 片换 1 片随机", "Trade 3 for 1 random") + "</button>" : "") + "</div>";
