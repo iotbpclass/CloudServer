@@ -124,6 +124,7 @@ function ccSlotHTML(s, code) {
     + '<button class="btn ghost sm" onclick="ccSearch(' + jsq(s.id) + ')" title="搜索（Ctrl+F）" aria-label="搜索">🔍</button>'
     + '<button class="btn ghost sm" onclick="ccFull(' + jsq(s.id) + ')" title="全屏阅读" aria-label="全屏">⛶</button>'
     + "</div>"
+    + ccFileLine(s)
     + (bf.why ? '<div class="cc-note">ℹ️ ' + esc(bf.why) + "</div>" : "")
     + '<div class="cc-editbn" hidden>✏️ <b>测试副本</b>：这里改的东西<b>不会</b>改到学生的原稿，也不会自动打勾。<span class="sp"></span><button class="btn ghost sm" onclick="ccReset(' + jsq(s.id) + ')">↺ 还原</button><button class="btn ghost sm" onclick="ccCopyDraft(this,' + jsq(s.id) + ')">📋 复制副本</button></div>'
     + '<div class="cc-ed"><pre class="codev">' + esc(code || "") + "</pre></div>"
@@ -131,6 +132,12 @@ function ccSlotHTML(s, code) {
     + '<div class="cc-hist"></div>'
     + '<div class="cc-rem"></div>'
     + "</div>";
+}
+// D02：这份是哪个文件、什么时候交的（学生重交会盖掉旧的，所以写「最后改」）
+function ccFileLine(s) {
+  var nm = (typeof sketchSafe === "function" ? sketchSafe(s.name) : "student") + "_" + s.week + "_" + ((typeof TASK_SUFFIX !== "undefined" && TASK_SUFFIX[s.task]) || "base") + ".ino";
+  var made = s.created_at ? fmtTime(s.created_at).slice(5, 16) : "", upd = s.updated_at && s.updated_at !== s.created_at ? fmtTime(s.updated_at).slice(5, 16) : "";
+  return '<div class="cc-file">' + (typeof ficon === "function" ? ficon("ino") : "") + '<span class="mono">' + esc(nm) + '</span><span class="muted">' + (made ? "交于 " + esc(made) : "") + (upd && upd !== made ? " · 最后改 " + esc(upd) : "") + "</span></div>";
 }
 async function ccMount(root, list, codes) {
   var slots = root.querySelectorAll(".cc[data-cc]");
@@ -194,10 +201,18 @@ async function ccCopyDraft(btn, id) { flash(btn, (await copyText(ccCode(id))) ? 
 function ccSearch(id) { var st = CC.eds[id]; if (st && st.ed) st.ed.openSearch(); }
 function ccFull(id) {
   var el = ccEl(id); if (!el) return;
-  var on = !el.classList.contains("full");
+  var on = !el.classList.contains("full"), sh = el.closest(".sheet");
+  if (on) CC.fullScroll = sh ? sh.scrollTop : window.scrollY;   // D02：记住原本卷到哪里
   el.classList.toggle("full", on);
   document.body.classList.toggle("cc-full-on", on);
-  if (on) { var esc1 = function (e) { if (e.key === "Escape") { ccFull(id); document.removeEventListener("keydown", esc1, true); e.stopPropagation(); } }; document.addEventListener("keydown", esc1, true); }
+  if (on) {
+    var esc1 = function (e) { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); document.removeEventListener("keydown", esc1, true); ccFull(id); } };
+    document.addEventListener("keydown", esc1, true);
+    var bx = el.querySelector(".cc-fullx"); if (!bx) { bx = document.createElement("button"); bx.type = "button"; bx.className = "btn sm cc-fullx"; bx.textContent = "✕ 离开全屏（Esc）"; bx.onclick = function () { document.removeEventListener("keydown", esc1, true); ccFull(id); }; el.insertBefore(bx, el.firstChild); }
+  } else {
+    var bx2 = el.querySelector(".cc-fullx"); if (bx2) bx2.remove();
+    var y = CC.fullScroll || 0; requestAnimationFrame(function () { if (sh) sh.scrollTop = y; else window.scrollTo(0, y); el.scrollIntoView({ block: "nearest" }); });
+  }
 }
 
 /* ---------------- Verify（F03–F09） ---------------- */
@@ -571,6 +586,7 @@ async function ccSettings() {
 /* ---------------- 样式 ---------------- */
 (function () {
   var css = ".cc{margin-top:8px}.cc [hidden]{display:none!important}.cc-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.cc-bar select{width:auto;padding:6px 8px;font-size:13px}"
+    + ".cc-file{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;font-size:13px}.cc-file .ficon{width:22px;height:26px}.cc-file .mono{font-weight:700}.cc-fullx{position:sticky;top:0;float:right;z-index:3;margin-bottom:6px}"
     + ".cc-note{font-size:12.5px;color:var(--muted);margin:0 0 6px}.cc-editbn{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:color-mix(in srgb,#f59e0b 16%,var(--panel));border:1px dashed #f59e0b;font-size:13px}"
     + ".cc.editing .cc-ed{outline:2px dashed #f59e0b;border-radius:10px}.cc-ed .cm-editor{border:1px solid var(--line);border-radius:10px}"
     + ".cc.full{position:fixed;inset:0;z-index:9500;background:var(--bg);padding:12px;overflow:auto;margin:0}.cc.full .cm-editor{max-height:calc(100vh - 140px)}body.cc-full-on{overflow:hidden}"

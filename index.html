@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=74">
+<link rel="stylesheet" href="ui-refresh.css?v=75">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1242,6 +1242,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
+<script src="uikit.js"></script>
 <script src="jump.js"></script>
 <script src="codecheck.js"></script>
 <script>
@@ -1448,12 +1449,13 @@ function toast(msg, bad) {
     el.classList.add("v54-out"); setTimeout(function () { el.remove(); }, 180);
   }, bad ? 4200 : 2400);
 }
-function openSheet(html, onClose) {
+function openSheet(html, onClose, opt) {
+  opt = opt || {};
   var back = document.createElement("div"), opener = document.activeElement, closed = false;
   back.className = "back";
   // 别的程序用 b.isConnected 判断「面板还开着吗」：关了（就算还在淡出）就当作已经不在
   Object.defineProperty(back, "isConnected", { configurable: true, get: function () { return !closed && document.contains(back); } });
-  back.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="x" type="button" aria-label="关掉">✕</button>' + html + "</div>";
+  back.innerHTML = '<div class="sheet' + (opt.wide ? " wide" : "") + '" role="dialog" aria-modal="true" tabindex="-1"><button class="x" type="button" aria-label="关掉">✕</button>' + html + "</div>";
   // V5.4：只关一次（双击 ✕ 不会跑两次 onClose）；关的时候先拿掉 id、搬出 #modals 再淡出，
   //       所以新开的面板不会跟旧的撞 id，别的程序检查「有没有面板开着」也不会被淡出中的旧面板骗到。
   //       close(true)：马上消失（换页、连续检查换下一份用）。
@@ -1473,19 +1475,47 @@ function openSheet(html, onClose) {
     if (opener && opener.isConnected && opener.focus && !document.querySelector("#modals .back")) { try { opener.focus({ preventScroll: true }); } catch (x) {} }
     if (onClose) onClose();
   }
+  // D07：老师 / 学生自己关（Esc、点外面、✕）的时候，如果有打了还没存的字，先问一下；程序自己关（存好以后）不问
+  async function userClose() {
+    if (closed) return;
+    if (sheetDirty(back) && !(await ask({ title: "还没存，确定关掉？", text: "你打的字还没存，关掉就没了。", yes: "关掉", no: "继续编辑", danger: true }))) return;
+    close();
+  }
   function esck(e) {
     if (!back.isConnected || closed) { document.removeEventListener("keydown", esck, true); return; }   // 被 ask() 直接移除的：不要再吃掉 Esc
-    if (e.key !== "Escape") return;
     var all = document.querySelectorAll("#modals .back");
-    if (all[all.length - 1] !== back) return;   // 叠了几层：Esc 只关最上面那一层
-    e.stopPropagation(); e.preventDefault(); close();
+    if (all[all.length - 1] !== back) return;   // 叠了几层：只管最上面那一层
+    if (e.key === "Tab") {   // D07：Tab 只在这个视窗里面转，不会跑到后面的页面
+      var f = Array.prototype.filter.call(back.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),.cm-content'), function (x) { return x.offsetParent !== null; });
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1], a = document.activeElement;
+      if (e.shiftKey && (a === first || !back.contains(a))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !back.contains(a))) { e.preventDefault(); first.focus(); }
+      return;
+    }
+    if (e.key !== "Escape") return;
+    e.stopPropagation(); e.preventDefault(); userClose();
   }
-  back.addEventListener("click", function (e) { if (e.target === back) close(); });
-  back.querySelector(".x").addEventListener("click", close);
+  back.addEventListener("click", function (e) { if (e.target === back) userClose(); });
+  back.querySelector(".x").addEventListener("click", userClose);
   document.addEventListener("keydown", esck, true);
   $("modals").appendChild(back);
   back.close = close;
+  // D07：焦点移进视窗（键盘、读屏软件才知道视窗开了）；关掉时回到原本按的按钮（原本就有）
+  if (!opt.noFocus) setTimeout(function () { if (!closed && back.isConnected && !back.contains(document.activeElement)) { var sh = back.querySelector(".sheet"); try { sh.focus({ preventScroll: true }); } catch (x) {} } }, 30);
   return back;
+}
+// D07：视窗里有没有「打了字但还没存」的东西（会自己存的输入框不算：有 onchange / oninput 的）
+function sheetDirty(back) {
+  var els = back.querySelectorAll("textarea, input");
+  for (var i = 0; i < els.length; i++) {
+    var el = els[i], ty = (el.type || "").toLowerCase();
+    if (el.readOnly || el.disabled || el.id === "askIn" || el.hasAttribute("data-nodirty")) continue;
+    if (["checkbox", "radio", "file", "hidden", "search", "button", "submit", "range", "color"].indexOf(ty) >= 0) continue;
+    if (el.hasAttribute("onchange") || el.hasAttribute("oninput")) continue;
+    if (el.value.trim() && el.value !== el.defaultValue) return true;
+  }
+  return false;
 }
 // V5.5：手机在面板里点输入框，键盘弹出来以后把输入框捲到看得到的地方（不会被键盘挡住）
 document.addEventListener("focusin", function (e) {
@@ -2110,7 +2140,7 @@ function pageClasses() {
   var help = helpCardHTML();
   h += help || '<section class="p52-help-empty' + (T.teacherDataStale ? ' p52-help-stale' : '') + '"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? 'refresh' : 'check') + ' aria-hidden=true></span><div><b>' + (T.teacherDataStale ? '等待更新' : '暂无举手等待') + '</b><p>' + (T.teacherDataStale ? '资料可能不是最新，请刷新确认。' : '所有班级的举手请求会显示在这里。') + '</p></div></section>';
   h += '</aside></div></section><section class="p52-class-list"><div class="p52-sectionhead"><h2 class="tc-list-title">班级管理</h2><span class="pill">' + active.length + ' 个班</span></div>';
-  if (!active.length) h += '<div class="card"><div class="empty">还没有班 → 按右上角「➕ 开新班」。</div></div>';
+  if (!active.length) h += '<div class="card">' + emptyState("none", "还没有班", "开了班以后，上课、交 Code、出席都在这里。", '<button class="btn" onclick="newClassSheet()">➕ 开新班</button>') + "</div>";
   h += '<div class="flist eq">';
   active.forEach(function (c, i) { h += classCardHTML(c, i === 0 && firstRank <= 2); });
   h += "</div>";
@@ -2465,7 +2495,7 @@ function pageTracker() {
   }).join("") + '<button class="chip warn' + (unb ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\')">⚠ 未绑班<small>' + unbound().length + " 人</small></button>" + (typeof leftChipHTML === "function" ? leftChipHTML(UI.trackerCls === "__left__") : "") + "</div></section>";
   if (unb) { app.innerHTML = h + unboundHTML(); return; }
   if (UI.trackerCls === "__left__" && typeof leftStudentsHTML === "function") { app.innerHTML = h + leftStudentsHTML(); return; }
-  if (!c) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班 → 先去「🏫 上课」开班。</div></div>'; return; }
+  if (!c) { app.innerHTML = h + '<div class="card">' + emptyState("none", "还没有班", "先开班，才能加学生。", '<button class="btn" onclick="go(\'#/t/classes\')">去开班</button>') + "</div>"; return; }
   if (!UI.week) UI.week = c.week || "W1";
   h += '<div class="p52-context-title"><div><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">' + studentsOf(c).length + ' 位学生</span></div><div class="seg p51-seg p52-tabs">'
     + [["students", "users", "名单"], ["progress", "chart", "完成度 + 出席"], ["today", "clipboard", "今天"], ["report", "file", "月报"]].map(function (t) { return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="setTrackerTab(\'' + t[0] + '\')">'  + '<span class=ui-glyph data-ui-icon=' + t[1] + ' aria-hidden=true></span> ' + t[2] + (t[0] === "report" && typeof repDueMonths === "function" && repDueMonths(c).length ? '<span class="segdot"></span>' : "") + "</button>"; }).join("")
@@ -2505,8 +2535,18 @@ function studentsHTML(c) {
     var n = Object.keys(UI.picks).filter(function (k) { return UI.picks[k]; }).length;
     h += '<div class="card flat" style="padding:10px 14px"><div class="row"><span>已选 <b>' + n + '</b> 位</span><span class="sp"></span><button class="btn red sm" onclick="deletePicked()"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除打勾的学生</button></div></div>';
   }
-  if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生 → 按「➕ 加学生」或「📥 导入名单」。</div></div>';
-  if (!UI.pickMode) h += '<div class="p52-roster-search"><label for="p52RosterSearch">查找本班学生</label><input id="p52RosterSearch" placeholder="姓名 / 年级 / 学校" oninput="filterTeacherRoster(this.value)"><span id="p52RosterCount" class="muted" role="status">显示 ' + list.length + ' 位</span></div>';
+  if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "按上面的「➕ 加学生」或「📥 导入名单」。") + "</div>";
+  if (!UI.pickMode) h += '<div class="p52-roster-search"><label for="p52RosterSearch">查找本班学生</label><input id="p52RosterSearch" type="search" placeholder="姓名 / 年级 / 学校" oninput="filterTeacherRoster(this.value)"><span id="p52RosterCount" class="muted" role="status">显示 ' + list.length + ' 位</span></div>';
+  // D06：排序 + 表头固定 + 紧凑模式
+  var rs = UI.rosterSort || "name", rd = UI.rosterDir || 1;
+  list = list.slice().sort(function (a, b) {
+    var x = rs === "start" ? (a.start_date || "9999") : rs === "grade" ? String(a.grade || "~") : String(a.name || "").toLowerCase();
+    var y = rs === "start" ? (b.start_date || "9999") : rs === "grade" ? String(b.grade || "~") : String(b.name || "").toLowerCase();
+    if (rs === "start" && !a.start_date !== !b.start_date) return a.start_date ? -1 : 1;   // 没填开课日期的永远排最后
+    return (x < y ? -1 : x > y ? 1 : 0) * rd;
+  });
+  var sortBtn = function (k, label) { var on = rs === k; return '<button type="button" class="rh-sort' + (on ? " on" : "") + '" aria-sort="' + (on ? (rd > 0 ? "ascending" : "descending") : "none") + '" onclick="rosterSort(\'' + k + '\')">' + label + " " + (on ? (rd > 0 ? "▲" : "▼") : "↕") + "</button>"; };
+  h += '<div class="p52-roster-head" role="row"><span class="muted">#</span>' + sortBtn("name", "姓名") + sortBtn("grade", "年级 / 学校") + sortBtn("start", "开课日期") + '<span class="sp"></span><label class="rh-compact"><input type="checkbox"' + (document.body.classList.contains("compact") ? " checked" : "") + ' onchange="setCompact(this.checked)"> 紧凑</label></div>';
   h += '<div class="llist p52-roster" id="p52Roster">';
   list.forEach(function (s, i) {
     h += '<div class="lrow" data-roster-search="' + esc([s.name,s.grade,s.school].filter(Boolean).join(" ")) + '" style="animation-delay:' + Math.min(i * 20, 300) + 'ms">'
@@ -2514,7 +2554,7 @@ function studentsHTML(c) {
       + '<div class="sp"><button type="button" class="nm p52-name" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + '</button><div class="muted" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([s.grade, s.school, s.start_date ? "开课 " + s.start_date : ""].filter(Boolean).join(" · ") || "—") + "</div></div>"
       + '<span class="pill acc mono">PIN ' + esc(s.pin) + "</span></div>";
   });
-  return h + '</div><div id="p52RosterEmpty" class="empty" hidden>没有符合的学生。</div>';
+  return h + '</div><div id="p52RosterEmpty" hidden>' + emptyState("search", "没有符合的学生", "换个名字试试，或清空搜索。") + "</div>";
 }
 function filterTeacherRoster(q) {
   var list = $("p52Roster"), count = $("p52RosterCount"), empty = $("p52RosterEmpty");
@@ -2570,20 +2610,59 @@ async function addStudent(level) {
   T.students.push(r.data); closeSheets(); pageTracker();
   toast("✅ 加好了：" + name + " · PIN " + r.data.pin);
 }
-function openStudent(sid) {
+function openStudent(sid, tab) {
   var s = findStudent(sid); if (!s) return;
-  var wa = waNumber(s.phone);
+  var wa = waNumber(s.phone), c = findClass(s.class_id);
   var f = function (key, label, type, ph) { return "<div><label>" + label + '</label><input id="e_' + key + '" type="' + (type || "text") + '" value="' + esc(s[key] || "") + '" placeholder="' + esc(ph || "") + '" onchange="saveStudentField(' + jsq(sid) + ",'" + key + "',this.value)\"></div>"; };
-  openSheet('<h2>👤 ' + esc(s.name) + ' <span class="lvl">' + esc(s.level) + "</span></h2>"
-    + '<div class="tile" style="text-align:center"><small>学生 PIN（登入用）</small><b class="mono" style="font-size:32px;letter-spacing:6px" id="pinShow">' + esc(s.pin) + '</b><button class="btn ghost sm" style="margin-top:6px" onclick="regenPin(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> 重设 PIN</button></div>'
+  // D04：分成四页；可以改的是输入框（改了马上存），只能看的放在「出席 / 成长」，要改去追踪表
+  var tabs = [["info", "👤 资料"], ["prog", "📊 出席 / 成长"], ["parent", "👪 家长"], ["acts", "⚙ 操作"]];
+  tab = tabs.some(function (t) { return t[0] === tab; }) ? tab : "info";
+  var seg = '<div class="seg sp-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" data-sptab="' + t[0] + '" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? "on" : "") + '" onclick="spTab(this,' + jsq(t[0]) + ')">' + t[1] + "</button>"; }).join("") + "</div>";
+  var pane = function (k, html) { return '<div class="sp-pane" role="tabpanel" data-sppane="' + k + '"' + (k === tab ? "" : " hidden") + ">" + html + "</div>"; };
+  var info = '<div class="tile" style="text-align:center"><small>学生 PIN（登入用）</small><b class="mono" style="font-size:32px;letter-spacing:6px" id="pinShow">' + esc(s.pin) + '</b><button class="btn ghost sm" style="margin-top:6px" onclick="regenPin(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> 重设 PIN</button></div>'
     + '<div class="grid2">' + f("name", "学生姓名") + "<div><label>班</label>" + classSelect("e_class", s.level, s.class_id || "").replace("<select ", '<select onchange="saveStudentField(' + jsq(sid) + ",'class_id',this.value)\" ") + "</div>"
-    + f("grade", "年级") + f("school", "学校") + f("parent", "家长姓名") + f("phone", "家长电话")
-    + f("join_date", "加入日期", "date") + f("start_date", "开课日期（自动算，可以改）", "date") + "</div>"
-    + (wa ? '<div style="margin-top:8px"><a class="btn wa sm" href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">💬 WhatsApp 家长</a></div>' : "")
+    + f("grade", "年级") + f("school", "学校") + f("join_date", "加入日期", "date") + f("start_date", "开课日期（自动算，可以改）", "date") + "</div>"
     + '<label>备注</label><input value="' + esc(s.note || "") + '" onchange="saveStudentField(' + jsq(sid) + ",'note',this.value)\">"
-    + (typeof navShortcutsHTML === "function" ? navShortcutsHTML(sid) : "")
-    + ''
-    + '<div class="acts"><button class="btn ghost" onclick="promoteSheet(null,' + jsq(sid) + ')">📈 升级 / 重读</button><button class="btn ghost" onclick="historySheet(' + jsq(sid) + ')">📜 历年纪录</button><button class="btn ghost" onclick="ccRemStudent(' + jsq(sid) + ')">📝 Code 备注</button><button class="btn ghost" onclick="leaveStudent(' + jsq(sid) + ',true)">🚪 设为已离开</button><button class="btn red" onclick="deleteStudent(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除这个学生</button></div>', function () { pageTracker(); });
+    + '<div class="muted sp-note">✎ 输入框改了会自动存。</div>';
+  // 出席 / 成长（只能看）
+  var prog = "";
+  if (!c) prog = emptyState("none", "还没有班", "先在「资料」选班。");
+  else {
+    var wkNow = c.week || "W1", nNow = weekNum(wkNow), att = 0, done = 0, rec = 0, chips = "";
+    WEEKS.forEach(function (w) {
+      if (weekNum(w) > nNow) return;
+      var p = cellOf(sid, w), rk = completeRank(p.complete);
+      if (p.attend || rk || p.pending) rec++;
+      if (isPresent(p.attend)) att++;
+      if (rk >= 1) done++;
+      if (weekNum(w) > nNow - 8) {
+        var cls = rk >= 2 ? "h-c" : rk === 1 ? "h-b" : p.pending ? "h-p" : p.attend === "缺" ? "h-x" : isPresent(p.attend) ? "h-a" : "";
+        chips += '<span class="sp-wk"><i class="' + cls + '"></i><small>' + weekNum(w) + "</small></span>";
+      }
+    });
+    prog = '<div class="muted sp-note">🔒 只能看。要改出席或完成度，按下面的按钮去追踪表。</div>'
+      + '<div class="tiles"><div class="tile"><small>出席</small><b>' + att + " / " + rec + '</b></div><div class="tile"><small>完成基础</small><b>' + done + " / " + rec + '</b></div><div class="tile"><small>现在</small><b>' + esc(wkNow) + "</b></div></div>"
+      + '<div class="sp-weeks" aria-label="最近 8 周">' + chips + "</div>"
+      + '<div class="muted" style="font-size:12px;margin-top:4px">最近 8 周：深绿 = 挑战、绿 = 基础、黄 = 待检查、浅蓝 = 有来还没完成、灰 = 缺席</div>'
+      + (typeof navShortcutsHTML === "function" ? navShortcutsHTML(sid) : "");
+  }
+  var parent = '<div class="grid2">' + f("parent", "家长姓名") + f("phone", "家长电话") + "</div>"
+    + (wa ? '<div style="margin-top:8px"><a class="btn wa sm" href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">💬 WhatsApp 家长</a></div>' : '<div class="muted sp-note">填了电话才会有 WhatsApp 按钮。</div>')
+    + (c ? '<div class="row" style="margin-top:10px;gap:6px"><button class="btn ghost sm" onclick="navStuReport(' + jsq(sid) + ')">📨 这个月的月报</button></div>' : "")
+    + '<div class="muted sp-note">✎ 改了会自动存。家长资料不会出现在学生端。</div>';
+  var acts = '<div class="acts" style="flex-wrap:wrap"><button class="btn ghost" onclick="promoteSheet(null,' + jsq(sid) + ')">📈 升级 / 重读</button><button class="btn ghost" onclick="historySheet(' + jsq(sid) + ')">📜 历年纪录</button><button class="btn ghost" onclick="ccRemStudent(' + jsq(sid) + ')">📝 Code 备注</button><button class="btn ghost" onclick="leaveStudent(' + jsq(sid) + ',true)">🚪 设为已离开</button></div>'
+    + '<div class="acts"><button class="btn red" onclick="deleteStudent(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除这个学生</button></div>';
+  openSheet('<h2>👤 ' + esc(s.name) + ' <span class="lvl">' + esc(s.level) + "</span>" + (c ? ' <span class="muted" style="font-size:14px;font-weight:600">' + esc(c.name) + "</span>" : "") + "</h2>" + seg
+    + pane("info", info) + pane("prog", prog) + pane("parent", parent) + pane("acts", acts), function () { pageTracker(); });
+}
+function rosterSort(k) { if (UI.rosterSort === k) UI.rosterDir = -(UI.rosterDir || 1); else { UI.rosterSort = k; UI.rosterDir = 1; } pageTracker(); }
+// D06：紧凑模式（老师端的列表、卡片变密一点；记在这台电脑）
+function setCompact(on) { document.body.classList.toggle("compact", !!on); try { localStorage.setItem("iot_compact", on ? "1" : ""); } catch (e) {} }
+try { if (localStorage.getItem("iot_compact") === "1") { if (document.body) document.body.classList.add("compact"); else document.addEventListener("DOMContentLoaded", function () { document.body.classList.add("compact"); }); } } catch (e) {}
+function spTab(btn, k) {
+  var sh = btn.closest(".sheet"); if (!sh) return;
+  sh.querySelectorAll("[data-sptab]").forEach(function (b) { var on = b.getAttribute("data-sptab") === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
+  sh.querySelectorAll("[data-sppane]").forEach(function (p) { p.hidden = p.getAttribute("data-sppane") !== k; });
 }
 async function saveStudentField(sid, field, value) {
   var s = findStudent(sid), patch = {};
@@ -2626,7 +2705,7 @@ function progressHTML(c) {
     + '<div class="statline"><span class="pill ' + (st.present === list.length && list.length ? "ok" : "") + '">✓ 出席 ' + st.present + "/" + list.length + '</span><span class="pill ' + (st.done === list.length && list.length ? "ok" : "acc") + '">完成 ' + st.done + "/" + list.length + "</span>"
     + (st.pend ? '<button type="button" class="pill warn" onclick="navPendingWeek(' + jsq(c.id) + "," + jsq(wk) + ')" title="去 Code 检查，只看这周待检查的">🟡 ' + st.pend + " 个待检查 · 去看 ›</button>" : "") + '<span class="sp" style="flex:1"></span></div>'
     + '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(st.done * 100 / n) + '%"></i></div></div>';
-  if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生，先去「👥 名单」加。</div></div>';
+  if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "先去名单加学生，这里才会有出席和完成度。", '<button class="btn ghost" onclick="UI.trackerTab=\'roster\';pageTracker()">去名单</button>') + "</div>";
   h += '<div style="margin-top:10px">' + foldHTML("trk:heat", true, "<b>🗺 全年热力图</b><span class=\"muted\">点格子改出席、完成度、写总结</span><span class=\"sp\"></span>", heatHTML(c, list, wk), "", false) + "</div>";
   h += '<div class="flist one">';
   list.forEach(function (s) {
@@ -2887,7 +2966,7 @@ function pageFiles() {
   var groups = {}, order = [];
   T.files.slice().sort(function (a, b) { var wa = a.week ? weekNum(a.week) : 0, wb = b.week ? weekNum(b.week) : 0; return wb - wa || String(b.created_at).localeCompare(String(a.created_at)); })
     .forEach(function (f) { var k = fileTargetName(f); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(f); });
-  if (!order.length) h += '<div class="card"><div class="empty">还没发过文件。</div></div>';
+  if (!order.length) h += '<div class="card">' + emptyState("none", "还没发过文件", "在上面的「发布资料」选班和周次，上传讲义、范例 Code。") + "</div>";
   order.forEach(function (k) {
     h += '<div class="sec">' + esc(k) + "</div>";
     groups[k].forEach(function (f) {
@@ -2913,10 +2992,7 @@ function fillFileWeeks() {
   if (wk === "" || wk == null) { wk = c ? (c.demo ? "" : c.week) : ""; if (!c && lvl) T.classes.forEach(function (x) { if (!wk && x.level === lvl && x.open) wk = x.week; }); }
   $("fWeek").innerHTML = weekOptions(lvl, wk, true);
 }
-function fileIcon(n) {
-  var e = String(n).split(".").pop().toLowerCase();
-  return { ino: "🧩", pdf: "📕", zip: "🗜", ppt: "📊", pptx: "📊", png: "🖼", jpg: "🖼", jpeg: "🖼", gif: "🖼", xlsx: "📗", xls: "📗", doc: "📘", docx: "📘", mp4: "🎬" }[e] || "📄";
-}
+function fileIcon(n) { return ficonFor(n); }   // D08：统一线条图示（uikit.js）
 function cleanFilename(n) { return String(n || "").replace(/\\/g, "/").split("/").pop().replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim().replace(/^\.+|\.+$/g, "").slice(0, 120); }
 async function storeFile(blob, filename) {
   var target = $("fTarget").value, week = $("fWeek").value, desc = $("fDesc").value.trim();
@@ -3258,13 +3334,16 @@ async function viewSubs(ids, review) {
     h += '<div class="card flat" style="padding:12px"><div class="row"><span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</span>" + (s.home ? '<span class="pill acc">🏠 在家交</span>' : "") + '<span class="muted">' + esc(s.week) + " · " + esc(fmtTime(s.created_at)) + (s.kind === "mblock" ? " · 🧩 mBlock" : " · " + esc(s.board)) + "</span></div>"
       + (s.partners && s.partners.length ? '<div class="muted">👥 跟 ' + esc(s.partners.join("、")) + " 共用电脑</div>" : "")
       + (s.problem ? '<div class="muted">卡在：' + esc(s.problem) + "</div>" : "")
-      + (s.kind === "mblock" ? '<div class="file"><span class="fi">🧩</span><div class="sp"><div class="fn">mBlock 作业</div><div class="muted">' + (s.photos && s.photos.length ? "🖼️ " + s.photos.length + " 张照片" : "没有照片") + '</div></div></div><div class="vsph" data-ph="' + esc(JSON.stringify(s.photos || [])) + '"></div>'
+      + (s.kind === "mblock" ? '<div class="file"><span class="fi">' + ficon("mblock") + '</span><div class="sp"><div class="fn">mBlock 作业</div><div class="muted">' + (s.photos && s.photos.length ? "🖼️ " + s.photos.length + " 张照片" : "没有照片") + '</div></div></div><div class="vsph" data-ph="' + esc(JSON.stringify(s.photos || [])) + '"></div>'
         : (typeof ccSlotHTML === "function" ? ccSlotHTML(s, c.code || "") : '<pre class="codev">' + esc(c.code || "") + "</pre>")) + (c.log ? '<div class="muted">串口 Log：</div><pre class="codev log">' + esc(c.log) + "</pre>" : "")
       + '<div class="row" style="gap:6px;margin-top:8px">' + (review ? "" : '<button class="btn ' + (s.checked ? "ghost" : "green") + ' sm" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ',true)">' + (s.checked ? "✓ 检查过了（取消）" : "✓ 检查过，算完成") + "</button>")
       + (s.kind === "mblock" ? '<button class="btn ghost sm" onclick="downloadIno([' + jsq(s.id) + '])">⬇ .mblock</button>' : '<button class="btn ghost sm" onclick="copyCodeOf(this,' + jsq(s.id) + ')">📋 复制代码</button><button class="btn ghost sm" onclick="downloadIno([' + jsq(s.id) + '])">⬇ .ino</button>') + "</div></div>";
   });
   if (review) h += reviewControls(review, true);
-  b.querySelector(".sheet").innerHTML = h;
+  var wide = review && window.innerWidth >= 1100;
+  b.querySelector(".sheet").classList.toggle("rv-wide", !!wide);
+  b.querySelector(".sheet").innerHTML = wide ? '<button class="x" type="button" onclick="closeSheets()">✕</button><div class="rv2">' + reviewQueueHTML(review) + '<div class="rv-main">' + h.replace('<button class="x" type="button" onclick="closeSheets()">✕</button>', "") + "</div></div>" : h;
+  if (wide) { var on = b.querySelector(".rv-qi.on"); if (on) on.scrollIntoView({ block: "nearest" }); }
   b.querySelectorAll(".vsph").forEach(function (el) { var ps = JSON.parse(el.getAttribute("data-ph") || "[]"); if (ps.length) photosHTML(ps).then(function (x) { if (el.isConnected) el.innerHTML = x; }).catch(function () { if (el.isConnected) el.textContent = "照片载入失败，请重新打开作品。"; }); });
   b._codes = codes;
   window._lastCodes = codes;
@@ -3316,7 +3395,7 @@ function reviewHeader(q) {
   return '<div class="tc-review-head"><div class="tc-kicker">连续检查 · ' + (q.index + 1) + ' / ' + q.items.length + '</div><b>' + esc(x.className) + ' · ' + esc(x.week) + ' · ' + esc(x.date) + '</b><div class="tc-progress"><i style="width:' + ((q.index + 1) / q.items.length * 100) + '%"></i></div><div class="muted">已通过 ' + q.approved + ' · 跳过 ' + q.skipped + '（跳过不会标为完成）</div></div>';
 }
 function reviewControls(q, canApprove) {
-  return '<div class="tc-review-actions"><div id="reviewMsg" role="status" aria-live="polite"></div><div class="tc-actions">' + (canApprove ? '<button class="btn green" data-review-action onclick="reviewApprove()">✓ 通过并检查下一份</button>' : '') + '<button class="btn ghost" data-review-action onclick="reviewAdvance(false)">暂时跳过</button><button class="btn ghost" data-review-action onclick="reviewExit()">结束检查</button></div></div>';
+  return '<div class="tc-review-actions"><div id="reviewMsg" role="status" aria-live="polite"></div><div class="tc-actions">' + (canApprove ? '<button class="btn green" data-review-action data-review-approve onclick="reviewApprove()">✓ 通过并检查下一份</button>' : '') + '<button class="btn ghost" data-review-action data-review-skip onclick="reviewAdvance(false)">暂时跳过</button><button class="btn ghost" data-review-action onclick="reviewExit()">结束检查</button><span class="kbhint"><kbd>A</kbd> 通过 · <kbd>S</kbd> 跳过 · <kbd>←</kbd><kbd>→</kbd> 上下一份 · <kbd>V</kbd> Verify · <kbd>N</kbd> 备注 · <kbd>?</kbd></span></div></div>';
 }
 var REVIEW_AUTO_BUSY = false;
 async function startReviewQueue() {
@@ -3347,7 +3426,11 @@ function reviewOpen(q) {
   if (REVIEW !== q || !sessionAlive(q.epoch)) return;
   var x = q.items[q.index], s = subById(x.id);
   if (!s || s.checked || reviewVersion(s) !== x.version) {
-    var b = openSheet('<h2>作品状态已变化 · ' + esc(x.name) + '</h2>' + reviewHeader(q) + '<p class="muted">请跳过并重新载入队列。</p>' + reviewControls(q, false), function () { if (REVIEW === q && !q.moving) { REVIEW = null; liveRefresh(true); } });
+    var done = q.marks && q.marks[x.id] === "ok";
+    var body = (done ? '<h2>✓ 这份已经通过了 · ' + esc(x.name) + '</h2>' : '<h2>作品状态已变化 · ' + esc(x.name) + '</h2>') + reviewHeader(q) + (done ? '<p class="muted">按 <kbd>→</kbd> 或「暂时跳过」看下一份。</p>' : '<p class="muted">请跳过并重新载入队列。</p>') + reviewControls(q, false);
+    var wide = window.innerWidth >= 1100;
+    var b = openSheet(wide ? '<div class="rv2">' + reviewQueueHTML(q) + '<div class="rv-main">' + body + "</div></div>" : body, function () { if (REVIEW === q && !q.moving) { REVIEW = null; liveRefresh(true); } });
+    if (wide) b.querySelector(".sheet").classList.add("rv-wide");
     q.sheet = b; return;
   }
   viewSubs([x.id], q);
@@ -3358,14 +3441,37 @@ function reviewExit() {
 }
 function reviewAdvance(approved) {
   var q = REVIEW; if (!q || q.busy) return;
-  if (approved) q.approved++; else q.skipped++;
+  q.marks = q.marks || {};
+  var cur = q.items[q.index]; if (cur && !q.marks[cur.id]) { if (approved) q.approved++; else q.skipped++; }
+  if (cur) q.marks[cur.id] = approved ? "ok" : (q.marks[cur.id] === "ok" ? "ok" : "skip");
   q.moving = true; if (q.sheet && q.sheet.isConnected) q.sheet.close(true); q.moving = false;
   q.index++;
   if (approved && q.index < q.items.length) toast("✓ 已通过 · 下一份（" + (q.index + 1) + " / " + q.items.length + "）");
+  while (q.index < q.items.length && q.marks[q.items[q.index].id] === "ok") q.index++;   // 已经通过的不用再看
   if (q.index >= q.items.length) {
     REVIEW = null; openSheet('<h2>检查队列结束</h2><div class="tiles"><div class="tile"><small>已通过</small><b>' + q.approved + '</b></div><div class="tile"><small>已跳过</small><b>' + q.skipped + '</b></div></div><p class="muted">跳过的及新提交的作品仍可在待检查列表找到。</p><button class="btn" onclick="closeSheets();liveRefresh(true)">返回 Code 列表</button>'); liveRefresh(true); return;
   }
   reviewOpen(q);
+}
+// D03：← → 和左边队列跳到某一份（不改任何状态）
+function reviewGoto(i) {
+  var q = REVIEW; if (!q || q.busy || i < 0 || i >= q.items.length || i === q.index) return;
+  q.moving = true; if (q.sheet && q.sheet.isConnected) q.sheet.close(true); q.moving = false;
+  q.index = i; reviewOpen(q);
+}
+function reviewMove(d) {
+  var q = REVIEW; if (!q) return;
+  var i = q.index + d;
+  if (i < 0 || i >= q.items.length) { toast(d > 0 ? "已经是最后一份" : "已经是第一份"); return; }
+  reviewGoto(i);
+}
+function reviewQueueHTML(q) {
+  q.marks = q.marks || {};
+  return '<aside class="rv-q" aria-label="检查队列"><div class="rv-qh"><b>队列</b><span class="muted">' + (q.index + 1) + " / " + q.items.length + '</span></div><div class="rv-ql">' + q.items.map(function (x, i) {
+    var m = q.marks[x.id], s = subById(x.id), pre = typeof CC !== "undefined" && CC.pre && CC.pre[x.id];
+    var tag = m === "ok" ? '<span class="rv-st ok">✓</span>' : m === "skip" ? '<span class="rv-st skip">跳过</span>' : pre && pre.ok && pre.status === "fail" ? '<span class="rv-st err">✗ ' + pre.diagnostics.filter(function (d) { return d.severity === "error"; }).length + "</span>" : s && s.kind === "mblock" ? '<span class="rv-st">🧩</span>' : "";
+    return '<button type="button" class="rv-qi' + (i === q.index ? " on" : "") + (m ? " done" : "") + '"' + (i === q.index ? ' aria-current="true"' : "") + ' onclick="reviewGoto(' + i + ')"><span class="rv-n">' + esc(x.name) + '</span><span class="rv-sub">' + esc((s ? subTaskName(s) + " · " : "") + x.week) + "</span>" + tag + "</button>";
+  }).join("") + "</div></aside>";
 }
 async function reviewApprove() {
   var q = REVIEW; if (!q || q.busy || !sessionAlive(q.epoch)) return;
@@ -3573,7 +3679,7 @@ function pageCode() {
     + '<label class="p52-filter-check"><input type="checkbox"' + (F.todo ? " checked" : "") + ' onchange="codeSetFilter(\'todo\',this.checked)"> 只看待检查</label></div>' + (typeof navCodeChipsHTML === "function" ? navCodeChipsHTML() : "") + '</div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">资料可能未更新，请刷新后再开始检查。</div>';
   h += '<section class="tc-review-launch p52-review"><div><div class="tc-kicker">CODE REVIEW · 连续检查</div><h2>待检查 ' + queueCount + ' 组 / 单人作品 ' + tipI("按当前筛选逐份检查；同组作品只排一次。跳过不改变任何状态。") + '</h2></div><div class="tc-actions"><button class="btn" onclick="startReviewQueue()"' + (queueCount && !T.teacherDataStale ? "" : " disabled") + '>▶ 开始连续检查</button><button class="btn ghost" onclick="codeResetFilters()">清除筛选</button></div></section>';
-  if (!groups.length) h += '<div class="card"><div class="empty">' + (F.q.trim() ? "没有找到符合的学生提交，请试试其他名字。" : "当前筛选没有符合的提交，可清除筛选查看全部。") + '</div></div>';
+  if (!groups.length) h += '<div class="card">' + (F.q.trim() || F.cls || F.wk || F.date || F.task || F.todo || F.src || F.sid ? emptyState("search", F.q.trim() ? "没有找到「" + F.q.trim() + "」的提交" : "这个筛选没有提交", "试试别的名字，或放宽筛选。", '<button class="btn ghost" onclick="codeResetFilters()">清除筛选</button>') : emptyState("none", "还没有学生交 Code", "学生在上课时交了 Code，就会出现在这里。")) + "</div>";
   if (groups.length) h += '<div class="p52-sectionhead"><h2>提交记录</h2><span class="muted">按课堂展开 / 收起</span></div>';
   groups.forEach(function (g, gi) {
     var live = groupIsLive(g), todo = g.items.filter(function (s) { return !s.checked; }).length;
@@ -3718,7 +3824,7 @@ function pageTakehome() {
   var h = moreSeg("takehome") + '<div class="tc-shortcuts"><span class="tc-kicker">运营</span><button class="btn ghost sm" onclick="teacherReportFor()" style="position:relative">📨 家长月报' + (typeof repDueAny === "function" && repDueAny() ? '<span class="segdot"></span>' : '') + '</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">OPERATIONS / 运营管理</div><h1>作品带回家</h1><p>管理挑选记录、免费名额与付款状态</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box;
   var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
   h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
-  if (!c) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班。先去「🏫 上课」开班。</div></div>'; return; }
+  if (!c) { app.innerHTML = h + '<div class="card">' + emptyState("none", "还没有班", "", '<button class="btn" onclick="go(\'#/t/classes\')">去开班</button>') + "</div>"; return; }
   var rule = takeRule(c.level), periods = rule.mode === "year" ? ["全年"] : ["上学期", "下学期"];
   var sem = periods.indexOf(UI.th.sem) >= 0 ? UI.th.sem : periodOf(c.level, c.week || "W1"); UI.th.sem = sem;
   var year = thYear(c), free = Number(rule.free || 1);
@@ -3740,7 +3846,7 @@ function pageTakehome() {
     + (thF ? '<div class="navchips"><button type="button" class="chip on" onclick="navThFilter(\'\')">只看：' + ({ free: "还有免费名额", unpaid: "自费还没付", nopick: "成品化还没挑" })[thF] + " ✕ 显示全部</button></div>" : "")
     + (c.finishing && !inClassToday(c) ? '<div class="row" style="margin-top:6px;gap:6px"><span class="pill warn">⚠ 今天没在上课</span>' + tipI("这个班今天没在上课，学生要等你按「开始上课」才挑得到。") + "</div>" : "") + "</div>";
   h += takeFreeAlertHTML();
-  if (!students.length) { app.innerHTML = h + '<div class="card"><div class="empty">这个班还没有学生。</div></div>'; return; }
+  if (!students.length) { app.innerHTML = h + '<div class="card">' + emptyState("none", "这个班还没有学生") + "</div>"; return; }
   h += '<div class="grid">';
   students.forEach(function (s, i) {
     var recs = thRecords(c, s.id, year, sem), frees = recs.filter(function (r) { return r.fee === "免费"; }), hasPaid = recs.some(function (r) { return r.fee === "自费" || r.refunded_at; });
@@ -3816,7 +3922,7 @@ function invoiceData(sid) {
 }
 function pageInvoice(sid) {
   var d = invoiceData(sid);
-  if (!d) { $("app").innerHTML = '<div class="card"><div class="empty">找不到这个学生</div></div>'; return; }
+  if (!d) { $("app").innerHTML = '<div class="card">' + emptyState("denied", "找不到这个学生", "可能已经删掉，或你没有权限看。") + "</div>"; return; }
   document.title = "单据 · " + d.s.name;
   var total = 0, paid = 0, blank = 0;
   d.list.forEach(function (r) { if (r.refunded_at && r.fee !== "自费") return; var a = Number(r.amount) || 0; if (r.amount == null) blank++; total += a; if (r.paid) paid += a; });
@@ -4394,8 +4500,8 @@ var TX3 = {
 };
 function t3(k) { return (TX3[LANG] && TX3[LANG][k] != null) ? TX3[LANG][k] : (TX3.zh[k] || k); }
 var LOGIN_TAB = "stu", DEMO_PREFILL = "";
-function loginTabs() {
-  return '<div class="seg" style="margin-bottom:6px"><button class="' + (LOGIN_TAB === "stu" ? "on" : "") + '" onclick="LOGIN_TAB=\'stu\';route()">' + esc(t3("tab_stu")) + '</button><button class="' + (LOGIN_TAB === "demo" ? "on" : "") + '" onclick="LOGIN_TAB=\'demo\';route()">' + esc(t3("tab_demo")) + "</button></div>";
+function loginTabs() {   // D01：身份卡（学生 / 体验班），下面一行说要准备什么
+  return '<div class="seg lg-roles" role="tablist" style="margin-bottom:6px"><button role="tab" aria-selected="' + (LOGIN_TAB === "stu") + '" class="' + (LOGIN_TAB === "stu" ? "on" : "") + '" onclick="LOGIN_TAB=\'stu\';route()"><span>' + esc(t3("tab_stu")) + "</span><small>" + esc(studentText("名字 + PIN", "Name + PIN")) + '</small></button><button role="tab" aria-selected="' + (LOGIN_TAB === "demo") + '" class="' + (LOGIN_TAB === "demo" ? "on" : "") + '" onclick="LOGIN_TAB=\'demo\';route()"><span>' + esc(t3("tab_demo")) + "</span><small>" + esc(studentText("班级 Code + 名字", "Class code + name")) + "</small></button></div>";
 }
 function renderDemoLogin() {
   $("app").innerHTML = '<div class="hero">' + chipSVG() + "<h1>" + esc(tx("title")) + '</h1><div class="muted mono">IoT · ARDUINO · ESP32</div></div>'
@@ -4935,7 +5041,7 @@ function stuProgress() {
   h += '<section class="p53-growth-stats" aria-label="'+studentText("学习记录概览","Learning record overview")+'">' + [
     ["chart",att,tx("attended")],["check",done,tx("done")],["puzzle",chal,studentText("挑战完成","Challenges checked")],["clipboard",streak,studentText("连续出席（周）","Consecutive weeks attended")]
   ].map(function(x){return '<div><span class="ui-glyph" data-ui-icon="'+x[0]+'" aria-hidden="true"></span><b>'+x[1]+'</b><small>'+esc(x[2])+'</small></div>';}).join("")+'</section>'+growthMapHTML(P,cur);
-  if (!rows.length) h += '<div class="card"><div class="empty">' + esc(tx("no_rec")) + "</div></div>";
+  if (!rows.length) h += '<div class="card">' + emptyState("none", tx("no_rec"), studentText("上课交了 Code、老师记了出席，这里就会有。", "It fills up once you hand in code in class.")) + "</div>";
   h += '<div id="repStu"></div><div class="flist one">';
   rows.slice().reverse().forEach(function (w, i) {
     var p = P[w], rk = completeRank(p.complete);
@@ -4981,7 +5087,7 @@ function stuFiles() {
   });
   var weeks=Array.from(new Set(list.map(function(f){return f.week||"";})));
   var h=whoHTML()+'<div class="p53-pagehead"><div><div class="st-kicker">RESOURCES · '+studentText("课堂资料","CLASS MATERIALS")+'</div><h1>'+esc(tx("files"))+'</h1><p>'+studentText("找范例程序、讲义和课堂文件。","Find examples, slides and class files.")+'</p></div><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')"><span class="ui-glyph" data-ui-icon="refresh" aria-hidden="true"></span> '+studentText("刷新资料","Refresh files")+'</button></div>';
-  if(!list.length){STU.filesWeek="";$("app").innerHTML=h+'<div class="card"><div class="empty">'+esc(tx("no_files"))+'</div></div>';return;}
+  if(!list.length){STU.filesWeek="";$("app").innerHTML=h+'<div class="card">'+emptyState("none",tx("no_files"),studentText("老师发了讲义或范例，就会出现在这里。","Your teacher's slides and examples will show up here."))+'</div>';return;}
   h+='<section class="card p53-resource-filter"><div class="p53-resource-controls"><label>'+studentText("搜索资料","Search files")+'<input id="p53FileSearch" type="search" placeholder="'+studentText("文件名、主题、说明","Name, topic, description")+'" oninput="studentResourceFilter()"></label><label>'+studentText("周次","Week")+'<select id="p53FileWeek" onchange="studentResourceFilter()"><option value="">'+studentText("全部周次","All weeks")+'</option>'+weeks.map(function(w){return '<option value="'+esc(w||"__general__")+'">'+esc(w?(w+(w===cur?studentText(" · 本周"," · Current week"):"")):tx("general"))+'</option>';}).join("")+'</select></label><button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filters")+'</button></div><p id="p53FileCount" role="status">'+studentText("显示 ","Showing ")+list.length+studentText(" 份资料"," files")+'</p></section><div id="p53Resources">';
   var last=null;
   list.forEach(function(f){
@@ -4990,7 +5096,7 @@ function stuFiles() {
     var searchable=[f.filename,f.description,wk,topic,wk?"":tx("general"),f.for_all?tx("for_all"):""].filter(Boolean).join(" ");
     h+='<div class="file" data-p53-file-search="'+esc(searchable)+'" data-p53-file-week="'+esc(wk||"__general__")+'"><span class="fi">'+fileIcon(f.filename)+'</span><div class="sp"><div class="fn">'+esc(f.filename)+'</div><div class="muted">'+(f.description?esc(f.description)+" · ":"")+(f.for_all?esc(tx("for_all"))+" · ":"")+esc(fmtTime(f.created_at).slice(0,10))+'</div></div><button class="btn sm" onclick="downloadFile('+jsq(f.id)+',S.files)"><span class="ui-glyph" data-ui-icon="download" aria-hidden="true"></span> '+esc(tx("download"))+'</button></div>';
   });
-  h+='</section></div><div class="card empty" id="p53FileEmpty" hidden>'+studentText("没有符合筛选的资料。","No matching files.")+'</div>';
+  h+='</section></div><div class="card" id="p53FileEmpty" hidden>'+emptyState("search",studentText("没有符合筛选的资料","No matching files"),studentText("换个关键字，或清除筛选。","Try another word or clear the filter."),'<button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filter")+'</button>')+'</div>';
   $("app").innerHTML=h;
   if(STU.filesWeek){var fw=STU.filesWeek,sel=$("p53FileWeek");STU.filesWeek="";if(sel){if(![].some.call(sel.options,function(o){return o.value===fw;})){toast(studentText(fw+" 还没有资料",fw+": no files yet"));}else{sel.value=fw;studentResourceFilter();}}}
 }
@@ -5086,7 +5192,7 @@ function fileDlName(f) { var b = safeTitle(f.title); return b + "." + (f.kind ==
 var NAME_OK = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 function safeTitle(n) { var t = String(n || "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/_+/g, "_").replace(/^[_-]+|[_-]+$/g, ""); return (t || "code").slice(0, 60); }
 function wkTitle(week, task) { return String(week).replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[task] || "base"); }
-function kindIcon(k) { return k === "mblock" ? "🧩" : (k === "photo" ? "🖼️" : "📄"); }
+function kindIcon(k) { return ficonKind(k); }   // D08
 function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
 async function photosHTML(paths) {
   if (!paths || !paths.length) return "";
@@ -5133,7 +5239,7 @@ async function stuCode() {
   var app=$("app"), epoch=SESSION_EPOCH;
   app.innerHTML=whoHTML()+progSeg("c")+'<div class="loading"><i></i><i></i><i></i></div>';
   try{await clLoad();}
-  catch(e){if(sessionAlive(epoch)&&location.hash==="#/s/code")app.innerHTML=whoHTML()+progSeg("c")+'<div class="card"><div class="err">'+esc(friendlyDbError(e))+'</div><button class="btn" onclick="stuCode()">'+studentText("重试","Retry")+'</button></div>';return;}
+  catch(e){if(sessionAlive(epoch)&&location.hash==="#/s/code")app.innerHTML=whoHTML()+progSeg("c")+'<div class="card">'+emptyState("error",studentText("读不到你的作品","Couldn't load your work"),esc(friendlyDbError(e)),'<button class="btn" onclick="stuCode()">'+studentText("重试","Retry")+'</button>')+'</div>';return;}
   if(sessionAlive(epoch)&&location.hash==="#/s/code")studentLibraryRender();
 }
 function studentLibraryBody(app,L,files,subs,nf,np,filters) {
