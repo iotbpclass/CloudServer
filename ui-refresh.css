@@ -812,3 +812,22 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .fp-warn{color:#b45309;font-weight:700}
 .fp-today{margin-top:10px;flex-wrap:wrap;gap:10px}
 @media (max-width:480px){.fp-row{grid-template-columns:24px minmax(0,1fr) auto}.fp-row small{grid-column:2/-1;grid-row:2}}
+/* 自动上课 / 行事历 */
+.sch-toggle{display:flex;gap:8px;align-items:center;font-weight:700;margin:10px 0 0;cursor:pointer}
+.sch-toggle input{width:18px;height:18px;margin:0}
+.sch-now{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
+.sch-h{margin:14px 0 6px;font-size:14px}
+.sch-list,.cal-list{display:grid;gap:6px}
+.sch-row,.cal-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.sch-row .sch-d{min-width:86px;font-weight:800;font-variant-numeric:tabular-nums}
+.sch-row .sch-k,.cal-row>span:first-child{flex:1;min-width:0}
+.sch-row:not(.k-lesson){background:var(--panel2);opacity:.85}
+.sch-row.k-fin,.sch-row.k-review{opacity:1;border-color:var(--accent,#0e7490)}
+.sch-row.k-cancel{border-style:dashed}
+.cal-row.wk{border-color:#f59e0b}
+.cal-off{display:flex;gap:6px;align-items:center;margin:0;font-weight:700;font-size:13px;white-space:nowrap}
+.sch-extra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.sch-extra input{flex:1 1 130px;min-width:0;margin:0}
+.sch-oc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--accent-soft,#e0f2f1);border:1px solid color-mix(in srgb,var(--accent,#0e7490) 30%,transparent);font-size:13.5px}
+.sch-oc.off{background:var(--panel2);border-color:var(--line);justify-content:space-between}
+@media (max-width:480px){.sch-row{flex-wrap:wrap}.sch-row .sch-k{flex-basis:100%;order:3}}

@@ -26,6 +26,9 @@ function fpDefaultDays(y) {
   return [3, 7, 11].map(function (m) {
     var d = new Date(Date.UTC(y, m, 0));   // 这个月最后一天
     d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 1) % 7));   // 往回找星期六
+    // 第五个星期六不上课的话，往前一个（「最后一个会上课的星期六」，例如 2027 年 7 月是 7/24 不是 7/31）
+    var cal = typeof schCal === "function" ? schCal() : null;
+    if ((!cal || cal.fifth_off !== false) && d.getUTCDate() >= 29) d.setUTCDate(d.getUTCDate() - 7);
     return fpIso(d);
   });
 }
@@ -82,7 +85,8 @@ function fpSheet(year) {
   var rows = b.querySelector("#fpRows"), list = cur.slice();
   function paint() {
     rows.innerHTML = list.map(function (d, i) {
-      var wd = weekdayOf(d), warn = d && d.slice(0, 4) !== String(y) ? "不是 " + y + " 年" : (wd !== null && wd !== 5 ? "不是星期六（星期" + WD[wd] + "）" : "");
+      var cal = typeof schCal === "function" ? schCal() : null, fifth = d && Number(d.slice(8, 10)) >= 29 && (!cal || cal.fifth_off !== false);
+      var wd = weekdayOf(d), warn = d && d.slice(0, 4) !== String(y) ? "不是 " + y + " 年" : (wd !== null && wd !== 5 ? "不是星期六（星期" + WD[wd] + "）" : (fifth ? "这天是第五个星期六（平常不上课），成品化照样会做" : ""));
       return '<div class="fp-row"><span class="fp-n">' + "①②③④⑤⑥⑦⑧"[i] + '</span><input type="date" value="' + esc(d) + '" min="' + y + '-01-01" max="' + y + '-12-31" data-i="' + i + '" aria-label="成品化周 ' + (i + 1) + '">'
         + (warn ? '<small class="fp-warn">⚠ ' + esc(warn) + "</small>" : '<small class="muted">' + (d ? "星期" + WD[wd] : "") + "</small>")
         + '<button class="btn ghost sm" type="button" data-del="' + i + '" aria-label="删掉这个">✕</button></div>';

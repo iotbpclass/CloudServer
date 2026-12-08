@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=80">
+<link rel="stylesheet" href="ui-refresh.css?v=81">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1241,6 +1241,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="parts.js"></script>
 <script src="petplus.js"></script>
 <script src="finplan.js"></script>
+<script src="sched.js"></script>
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
@@ -1792,7 +1793,7 @@ function teacherClassPending() {
   });
   cs.forEach(function (c) {
     var finToday = typeof fpIsFinDayFor === "function" && fpIsFinDayFor(c, todayMYT());   // 今天是成品化日：不提醒换周
-    if (needWeek(c) && !finToday) out.push({ kind:"week", cid:c.id, name:c.name, week:c.week, date:(c.sessions || {})[c.week] });
+    if (needWeek(c) && !finToday && !(typeof schIsAuto === "function" && schIsAuto(c))) out.push({ kind:"week", cid:c.id, name:c.name, week:c.week, date:(c.sessions || {})[c.week] });
     if (typeof promoteDue === "function" && promoteDue(c)) out.push({ kind:"promote", cid:c.id, name:c.name, week:c.week, count:studentsOf(c).length });
   });
   if (typeof fpPending === "function") out = out.concat(fpPending(cs.filter(function (c) { return !c.archived && !c.demo; })));
@@ -2087,6 +2088,7 @@ async function loadTeacher() {
     var ok = await loadTeacherP2();
     if (typeof repLoad === "function") await repLoad();
     if (typeof fpLoad === "function") await fpLoad();   // 成品化日期设定
+    if (typeof schCalLoad === "function") { await schCalLoad(); schTickStart(); }   // 行事历 + 自动开课的备用检查
     return ok !== false;
   } catch (e) {
     toast("载入失败：" + friendlyDbError(e), true);
@@ -2309,7 +2311,7 @@ function classCardHTML(c, isNow) {
     + (isNow && !c.open ? '<span class="pill acc">现在这班</span>' : "") + '<span class="sp"></span>' + chips;
   var one = 'style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"';
   var body = '<div class="muted" ' + one + ">" + (demo ? "🎪 体验班 · Code " + esc(c.code) + " · " + demoTaskNames(c.demo_tasks).length + " 样任务" : esc(topicOf(c.level, c.week))) + "</div>"
-    + '<div class="muted" ' + one + ">🕘 " + esc(timeText(c)) + (c.open ? ' · <b style="color:var(--ok)">上课中</b>' : "") + (c.finishing ? ' · <b style="color:var(--warn)">' + (c.fin_day ? "成品化日（不算课程周）" : "成品化中") + "</b>" : "") + "</div>";
+    + '<div class="muted" ' + one + ">🕘 " + esc(timeText(c)) + (c.open ? ' · <b style="color:var(--ok)">上课中</b>' : "") + (c.finishing ? ' · <b style="color:var(--warn)">' + (c.fin_day ? "成品化日（不算课程周）" : "成品化中") + "</b>" : "") + (c.special === "review" && c.open ? ' · <b style="color:var(--warn)">复习周（不算课程周）</b>' : "") + (typeof schIsAuto === "function" && schIsAuto(c) ? ' · <span class="pill" title="时间到自动开课、下课，自动换周">🤖 自动 ' + esc(c.t_start) + "–" + esc(c.t_end) + "</span>" : "") + "</div>";
   // 第三行 + 进度条：每种班都有，卡片才一样高
   var line = "", pct = 0;
   if (live) {
@@ -2342,7 +2344,8 @@ function newClassSheet() {
   openSheet("<h2>➕ 开一个新班 " + ip2.btn + "</h2>" + ip2.box
     + '<div class="grid2"><div><label>班名</label><input id="ncName" placeholder="例如：星期六 10am"></div>'
     + '<div><label>Level</label><select id="ncLevel">' + LEVELS.map(function (l) { return "<option>" + l + "</option>"; }).join("") + "</select></div></div>"
-    + '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:12px"><input type="checkbox" id="ncDemo" onchange="$(\'ncLevel\').disabled=this.checked"> 🎪 体验班（不用 PIN，不算进追踪表）</label>'
+    + '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:12px"><input type="checkbox" id="ncDemo" onchange="$(\'ncLevel\').disabled=this.checked;if($(\'ncSchBox\'))$(\'ncSchBox\').hidden=this.checked"> 🎪 体验班（不用 PIN，不算进追踪表）</label>'
+    + (typeof schNewClassFields === "function" ? schNewClassFields() : "")
     + '<div class="acts"><button class="btn" onclick="createClass()">开这个班</button></div>');
   setTimeout(function () { var el = $("ncName"); if (el) { el.focus(); el.addEventListener("keydown", function (e) { if (e.key === "Enter") createClass(); }); } }, 60);
 }
@@ -2417,7 +2420,10 @@ async function refreshTeacher(quiet) {
 async function createClass() {
   var name = cleanName($("ncName").value), level = $("ncLevel").value, demo = $("ncDemo") && $("ncDemo").checked;
   if (!name) { alertBox("先填班名，例如：星期六 10am"); return; }
-  var r = await sb.from("classes").insert(demo ? { name: name, level: "体验班", demo: true, demo_tasks: ["任务 1"] } : { name: name, level: level }).select().single();
+  var sch = !demo && typeof schNewClassValues === "function" ? schNewClassValues() : {};
+  if (sch.error) { alertBox(sch.error); return; }
+  var row = demo ? { name: name, level: "体验班", demo: true, demo_tasks: ["任务 1"] } : Object.assign({ name: name, level: level }, sch);
+  var r = await sb.from("classes").insert(row).select().single();
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   T.classes.push(r.data);
   closeSheets();
@@ -2438,7 +2444,8 @@ function openClass(id) {
   if (c.open && !c.fin_day) h += '<div class="okbox">● 上课中 · ' + esc(c.week) + " · " + esc(c.date || "") + " " + esc(c.time || "") + "</div>";
   else if (!c.open) h += '<div class="muted" style="margin-top:6px">没在上课</div>';
   h += fpH;   // 成品化日：主按钮是「开始成品化」（不算课程周）
-  if (needWeek(c) && !fpH) h += '<div class="pill warn" style="margin-top:8px">上次已经上过 ' + esc(c.week) + "，帮你选了 " + esc(wk) + "</div>";
+  if (!isDemoCls(c)) h += '<div id="schOcBox"></div>';   // 自动上课：今天第几周、下一堂、时间表
+  if (needWeek(c) && !fpH && !(typeof schIsAuto === "function" && schIsAuto(c))) h += '<div class="pill warn" style="margin-top:8px">上次已经上过 ' + esc(c.week) + "，帮你选了 " + esc(wk) + "</div>";
   h += (isDemoCls(c) ? "" : '<div class="tiles"><div class="tile"><small>学生</small><b>' + st.total + '</b></div><div class="tile"><small>' + esc(c.week) + ' 出席</small><b>' + st.present + '/' + st.total + '</b></div><div class="tile"><small>' + esc(c.week) + ' 完成</small><b>' + st.done + "/" + st.total + "</b></div></div>")
     + (inClassToday(c) ? (function () { var ss = sessionStats(c); return '<div class="muted" style="margin-top:8px">📥 交了 <b>' + ss.submitted + (isDemoCls(c) ? " 人</b>" : "/" + ss.total + "</b>" + (ss.missing.length ? " · 还没交：" + ss.missing.map(esc).join("、") : " · 全部交了 ✅")) + "</div>"; })() : "")
     + (isDemoCls(c) ? demoClassSheetHTML(c) + '<input type="hidden" id="cWeek" value="W1">' : "<label>今天第几周</label><select id=\"cWeek\">" + weekOptions(c.level, wk) + "</select>")
@@ -2451,6 +2458,7 @@ function openClass(id) {
     + dots(c.name, [["✏️ 改班名", function () { renameClass(id); }], ["📦 归档", function () { archiveClass(id, true); }, "", "学期结束不用了。学生还可以下载文件。"], ["🗑 删除这个班", function () { deleteClass(id); }, "red"]]) + "</div>"
     + (isDemoCls(c) ? "" : quizRowHTML(c));
   openSheet(h);
+  if (!isDemoCls(c) && typeof schOpenClassFill === "function") schOpenClassFill(c);
 }
 function trackerFor(id) { UI.trackerCls = id; try { localStorage.setItem("iot_tracker_cls", id); } catch (e) {} UI.week = ""; go("#/t/tracker"); }
 async function startClass(id) {
@@ -3278,6 +3286,7 @@ async function pageSettings() {
     + '<div class="acts">' + (CFG.GOOGLE_CLIENT_ID ? '<button class="btn" onclick="connectDrive()">' + (st.connected ? "↻ 重新连接" : "🔗 连接 Google Drive") + "</button>" : '<div class="err">config.js 还没填 GOOGLE_CLIENT_ID（设定步骤第 5 步）</div>')
     + (st.connected ? '<button class="btn ghost" onclick="backupNow(this)"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 马上备份</button><button class="btn ghost" onclick="disconnectDrive()">断开</button>' : "") + "</div>"
     + "</div>"
+    + (typeof schSettingsCard === "function" ? schSettingsCard() : "")
     + (typeof fpSettingsCard === "function" ? fpSettingsCard() : "")
     + '<div class="card"><h2>🧪 Arduino 编译服务 ' + tipI("老师检查 Code 时按「Verify」用的。服务装在<b>你自己的电脑</b>（Docker），只有本机连得到，学生看不到也用不到。<br>开机后要先开 Docker Desktop；没开的话 Verify 会提示，其他检查功能照常。<br>换电脑：装 Docker Desktop → 复制编译服务资料夹 → 双击「START.bat」。") + '</h2><div id="ccSetSt" class="muted">检查中…</div><div class="acts"><button class="btn ghost" onclick="ccSettings()">⚙ 网址 / 状态</button></div></div>'
     + '<div class="card"><h2>🔔 6 天没登入提醒 ' + ipP.btn + "</h2>" + ipP.box
