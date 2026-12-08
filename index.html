@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=71">
+<link rel="stylesheet" href="ui-refresh.css?v=72">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1542,6 +1542,7 @@ function ask(opts) {
     var done = false;
     var html = "<h2>" + esc(opts.title || "确认") + "</h2>"
       + '<div class="sub" style="white-space:pre-wrap">' + esc(opts.text || "") + "</div>"
+      + (opts.html ? '<div style="margin-top:8px">' + opts.html + "</div>" : "")
       + (opts.input ? '<input id="askIn" style="margin-top:12px" value="' + esc(opts.value || "") + '" placeholder="' + esc(opts.placeholder || "") + '">' : "")
       + '<div class="acts">' + (opts.alert ? "" : '<button class="btn ghost" id="askNo">' + esc(opts.no || "取消") + "</button>")
       + '<button class="btn ' + (opts.danger ? "red" : "") + '" id="askYes">' + esc(opts.yes || "好") + "</button></div>";
@@ -3315,11 +3316,29 @@ function reviewHeader(q) {
 function reviewControls(q, canApprove) {
   return '<div class="tc-review-actions"><div id="reviewMsg" role="status" aria-live="polite"></div><div class="tc-actions">' + (canApprove ? '<button class="btn green" data-review-action onclick="reviewApprove()">✓ 通过并检查下一份</button>' : '') + '<button class="btn ghost" data-review-action onclick="reviewAdvance(false)">暂时跳过</button><button class="btn ghost" data-review-action onclick="reviewExit()">结束检查</button></div></div>';
 }
-function startReviewQueue() {
-  if (REVIEW) return;
+var REVIEW_AUTO_BUSY = false;
+async function startReviewQueue() {
+  if (REVIEW || REVIEW_AUTO_BUSY) return;
   if (T.teacherDataStale) { toast("先刷新课堂资料，再开始连续检查", true); return; }
   var items = reviewItems(); if (!items.length) { toast("当前筛选没有待检查作品"); return; }
-  REVIEW = { items: items, index: 0, approved: 0, skipped: 0, busy: false, moving: false, epoch: SESSION_EPOCH, sheet: null };
+  var epoch = SESSION_EPOCH, auto = null;
+  // F 组：先自动 Verify，编译通过的直接算通过；剩下有问题的才一份一份看
+  if (typeof ccAutoReview === "function") {
+    REVIEW_AUTO_BUSY = true;
+    try { auto = await ccAutoReview(items); } finally { REVIEW_AUTO_BUSY = false; }
+    if (!sessionAlive(epoch)) return;
+    if (auto) {
+      liveRefresh(true);
+      items = auto.left;
+      var sum = '<div class="tiles"><div class="tile"><small>✓ 编译通过，已自动通过</small><b>' + auto.auto + '</b></div><div class="tile"><small>要你看</small><b>' + items.length + "</b></div></div>"
+        + (auto.fail ? '<div class="muted">✗ 有编译错误：' + auto.fail + " 份</div>" : "") + (auto.other ? '<div class="muted">🧩 mBlock / 空白 / 编译服务出问题：' + auto.other + " 份</div>" : "")
+        + (auto.failedSave ? '<div class="err">⚠ 有 ' + auto.failedSave + " 份编译通过但没存成功，已放进要你看的</div>" : "") + (auto.stopped ? '<div class="muted">你按了停止，没编到的也放进要你看的。</div>' : "");
+      if (!items.length) { openSheet("<h2>⚡ 全部编译通过</h2>" + sum + '<p class="muted">没有要你一份一份看的了。</p>'); return; }
+      if (!await ask({ title: "⚡ 自动 Verify 完成", html: sum, text: auto.auto + " 份已自动通过，剩下 " + items.length + " 份要你看。", yes: "开始看这 " + items.length + " 份" })) return;
+      if (!sessionAlive(epoch) || REVIEW) return;
+    }
+  }
+  REVIEW = { items: items, index: 0, approved: 0, skipped: 0, busy: false, moving: false, epoch: epoch, sheet: null, auto: auto ? auto.auto : 0 };
   reviewOpen(REVIEW);
 }
 function reviewOpen(q) {

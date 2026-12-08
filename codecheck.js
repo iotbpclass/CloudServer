@@ -145,6 +145,14 @@ async function ccMount(root, list, codes) {
     st.ed = CV.create(box, { doc: CC.drafts[id] != null ? CC.drafts[id] : c, readOnly: true, dark: ccDark(), onChange: function (t) { if (st.editing) { CC.drafts[id] = t; ccStale(id); } } });
     CC.eds[id] = st;
     if (CC.drafts[id] != null && CC.drafts[id] !== c) ccEditToggle(id, true);
+    var pre = CC.pre[id];
+    if (pre && pre.ok) {   // 连续检查先编好的结果
+      st.result = pre;
+      var sel = el.querySelector(".cc-board"); if (sel && pre.board) { sel.value = pre.board; st.board = pre.board; }
+      el.querySelector(".cc-res").innerHTML = ccResultHTML(id, pre, {});
+      st.ed.setDiagnostics((pre.diagnostics || []).filter(function (d) { return d.main; }));
+      ccStale(id);
+    }
   });
   ccHealthChip(root);
   ccLoadHist(Array.prototype.map.call(slots, function (el) { return el.getAttribute("data-cc"); }));
@@ -264,19 +272,22 @@ async function ccSaveResult(id, r, isCopy) {
 }
 async function ccLoadHist(ids) {
   if (CC.noTable || !ids.length) return;
-  var r = await sb.from("compile_results").select("id,submission_id,board,status,errors,warnings,is_copy,memory,seconds,created_at,sub_version").in("submission_id", ids).order("created_at", { ascending: false });
+  var r = await sb.from("compile_results").select("id,submission_id,board,status,errors,warnings,is_copy,memory,seconds,created_at,sub_version,source_hash").in("submission_id", ids).order("created_at", { ascending: false });
   if (r.error) { if (/compile_results/.test(r.error.message || "") || r.error.code === "42P01") CC.noTable = true; return; }
   var by = {}; (r.data || []).forEach(function (x) { (by[x.submission_id] = by[x.submission_id] || []).push(x); });
-  ids.forEach(function (id) {
+  for (var ii = 0; ii < ids.length; ii++) {
+    var id = ids[ii];
     CC.hist[id] = by[id] || [];
-    var el = ccEl(id); if (!el) return;
-    var s = subById(id), ver = s ? String(s.created_at || "") + "|" + String(s.updated_at || "") : "";
+    var el = ccEl(id); if (!el) continue;
+    // 「旧版」= 编译当时的 Code 跟现在学生的原稿不一样（学生后来重交了）
+    var cur = CC.eds[id] ? CC.eds[id].orig : ((window._lastCodes || {})[id] || {}).code;
+    var hs = cur != null ? [await ccSha("uno\n" + cur), await ccSha("esp32\n" + cur)] : null;
     var L = CC.hist[id];
     el.querySelector(".cc-hist").innerHTML = L.length ? '<div class="cc-hl"><span class="muted">🕘 编译记录：</span>' + L.map(function (x) {
-      var old = x.sub_version && x.sub_version !== ver;
+      var old = !x.is_copy && hs && x.source_hash && hs.indexOf(x.source_hash) < 0;
       return '<span class="cc-hc ' + x.status + (old ? " old" : "") + '" title="' + esc(fmtTime(x.created_at)) + (old ? "（学生后来重交了，这是旧版本的结果）" : "") + '">' + (x.status === "pass" ? "✓" : x.status === "fail" ? "✗ " + x.errors : "⚠") + " " + esc(CC_BOARD_NM[x.board] || x.board) + (x.is_copy ? " · 副本" : "") + (old ? " · 旧版" : "") + " · " + esc(fmtTime(x.created_at).slice(5, 16)) + "</span>";
     }).join("") + "</div>" : "";
-  });
+  }
 }
 
 /* ---------------- F13 对比 ---------------- */
@@ -377,6 +388,62 @@ function ccBatchOpen(id) {
   closeSheets(true);
   var ids = T.subs.filter(function (x) { return x.student_id === s.student_id && x.week === s.week; }).map(function (x) { return x.id; });
   viewSubs(ids);
+}
+
+/* ---------------- 连续检查 = 先自动 Verify ----------------
+   编译通过（只有警告也算）→ 自动「通过」（跟老师按通过走同一条路 applyCheck）
+   有错误 / mBlock / 空白模板 / 服务出问题 → 留下来给老师一份一份看（打开时直接显示编译结果） */
+CC.pre = {};   // submission id → 编译结果（连续检查时先编好的）
+function ccIsEmptyTemplate(code) {
+  var t = String(code || "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\s+/g, "");
+  return !t || /^voidsetup\(\)\{\}voidloop\(\)\{\}$/.test(t) || t.length < 40;
+}
+async function ccAutoReview(items) {
+  // 回传：{ left: [...要老师看的 items], auto: n } ；服务没开回传 null（照旧手动检查）
+  var h = await ccHealth(true);
+  if (!h.ok) { toast("编译服务没开，改成一份一份手动检查", true); return null; }
+  var subs = items.map(function (x) { return subById(x.id); });
+  var codes; try { codes = await fetchCode(items.map(function (x) { return x.id; })); } catch (e) { toast(friendlyDbError(e), true); return null; }
+  var st = { stop: false, userStop: false, finished: false, ctl: new AbortController(), done: 0, pass: 0, fail: 0, other: 0 };
+  var b = openSheet('<h2>⚡ 自动 Verify 中 ' + tipI("编译通过的直接算「通过」；有错误、mBlock、空白的留给你一份一份看。<br>编译通过 ≠ 接线对、逻辑对。") + '</h2><div id="carMsg" class="muted">准备中…</div><div class="tc-progress" style="margin:10px 0"><i id="carBar" style="width:0%"></i></div><button class="btn ghost" onclick="CC.carStop&&CC.carStop()">■ 停止，剩下的手动看</button>', function () { if (st.finished) return; st.stop = true; st.userStop = true; st.ctl.abort(); });
+  CC.carStop = function () { st.stop = true; st.userStop = true; st.ctl.abort(); };
+  var draw = function () { var m = $("carMsg"), bar = $("carBar"); if (m) m.innerHTML = "已编 " + st.done + " / " + items.length + "　✓ 自动通过 " + st.pass + "　✗ 有错误 " + st.fail + (st.other ? "　🧩/⚠ 要看 " + st.other : ""); if (bar) bar.style.width = Math.round(st.done * 100 / items.length) + "%"; };
+  var verdict = {}, cache = {}, idx = 0;
+  var worker = async function () {
+    while (!st.stop && idx < items.length) {
+      var i = idx++, x = items[i], s = subs[i], c = (codes[x.id] || {}), code = c.code || "";
+      if (!s || s.kind === "mblock") { verdict[x.id] = "manual"; st.other++; st.done++; draw(); continue; }
+      if (!code.trim() || ccIsEmptyTemplate(code)) { verdict[x.id] = "manual"; st.other++; st.done++; draw(); continue; }
+      var bf = ccBoardFor(s, code), key = bf.board + "|" + code, r;
+      if (cache[key]) r = await cache[key];
+      else { cache[key] = ccCompile(code, bf.board, st.ctl.signal); r = await cache[key]; if (r.ok) ccSaveResult(x.id, r, false); }
+      if (st.stop) break;
+      if (r.ok) CC.pre[x.id] = r;
+      if (r.ok && r.status === "pass") { verdict[x.id] = { pass: true, version: x.version }; st.pass++; }
+      else { verdict[x.id] = "manual"; if (r.ok && r.status === "fail") st.fail++; else st.other++; if (!r.ok && r.status === "offline") st.stop = true; }
+      st.done++; draw();
+    }
+  };
+  draw();
+  await Promise.all([worker(), worker()]);
+  // 编译通过的 → 确认版本没变才通过（跟 reviewApprove 一样小心）
+  var auto = 0, failedSave = 0;
+  var passIds = items.filter(function (x) { return verdict[x.id] && verdict[x.id].pass; });
+  if (passIds.length) {
+    var m = $("carMsg"); if (m) m.innerHTML = "正在把 " + passIds.length + " 份编译通过的标成「通过」…";
+    var fresh = {}; try { fresh = await fetchCode(passIds.map(function (x) { return x.id; })); } catch (e) {}
+    for (var k = 0; k < passIds.length; k++) {
+      var x = passIds[k], f = fresh[x.id];
+      if (!f || f.checked || reviewVersion(f) !== x.version) { verdict[x.id] = "manual"; continue; }   // 学生刚好重交 → 留给老师
+      try { await applyCheck(x.id, true); auto++; } catch (e) { failedSave++; verdict[x.id] = "manual"; }
+    }
+  }
+  CC.carStop = null;
+  st.finished = true;
+  if (b.isConnected) b.close(true);
+  var left = items.filter(function (x) { return !(verdict[x.id] && verdict[x.id].pass) || verdict[x.id] === "manual"; })
+    .filter(function (x) { var s = subById(x.id); return s && !s.checked; });
+  return { left: left, auto: auto, fail: st.fail, other: st.other, failedSave: failedSave, stopped: st.userStop };
 }
 
 /* ---------------- 设定：编译服务网址 ---------------- */
