@@ -209,7 +209,7 @@ async function ccVerify(id) {
 }
 function ccResultHTML(id, r, o) {
   if (!r.ok) {
-    if (r.status === "offline") return '<div class="cc-off"><b>🔌 编译服务没开</b> ' + tipI("Verify 要用你电脑上的编译服务：<br>1. 打开 Docker Desktop<br>2. 双击「启动编译服务.bat」<br>3. 回来再按 Verify<br>用手机或别的电脑检查时没办法编译，其他功能照常。") + '<div class="muted">只在你自己的电脑上才能编译。打开 Docker Desktop → 双击「启动编译服务.bat」→ 再按一次。</div><button class="btn ghost sm" onclick="ccRetry(' + jsq(id) + ')">↻ 重试</button></div>';
+    if (r.status === "offline") return '<div class="cc-off"><b>🔌 编译服务没开</b> ' + tipI("Verify 要用你电脑上的编译服务：<br>1. 打开 Docker Desktop<br>2. 双击「START.bat」<br>3. 回来再按 Verify<br>用手机或别的电脑检查时没办法编译，其他功能照常。") + '<div class="muted">只在你自己的电脑上才能编译。打开 Docker Desktop → 双击「START.bat」→ 再按一次。</div><button class="btn ghost sm" onclick="ccRetry(' + jsq(id) + ')">↻ 重试</button></div>';
     if (r.status === "busy") return '<div class="cc-off"><b>⏳ 编译服务正在忙</b><div class="muted">等几秒再按一次。</div></div>';
     if (r.status === "cancelled") return "";
     return '<div class="cc-off"><b>⚠ 编译服务出错</b><div class="muted">' + esc(r.error || "") + "</div></div>";
@@ -312,7 +312,7 @@ async function ccBatch(ids) {
   subs = subs.filter(function (s) { return s.kind !== "mblock"; });
   if (!subs.length) { toast(skipped ? "选到的都是 mBlock，没有 Code 可以编译" : "没有选到作品", true); return; }
   var h = await ccHealth(true);
-  if (!h.ok) { alertBox("🔌 编译服务没开。\n\n打开 Docker Desktop → 双击「启动编译服务.bat」→ 再按一次。\n（只在你自己的电脑上才能编译）"); return; }
+  if (!h.ok) { alertBox("🔌 编译服务没开。\n\n打开 Docker Desktop → 双击「START.bat」→ 再按一次。\n（只在你自己的电脑上才能编译）"); return; }
   var codes; try { codes = await fetchCode(subs.map(function (s) { return s.id; })); } catch (e) { alertBox(friendlyDbError(e)); return; }
   // 同组 / 一样的 Code 只编一次
   var jobs = [], byKey = {};
@@ -377,7 +377,7 @@ function ccBatchOpen(id) {
 /* ---------------- 设定：编译服务网址 ---------------- */
 async function ccSettings() {
   var h = await ccHealth(true);
-  var v = await ask({ title: "编译服务网址", text: (h.ok ? "✅ 连得上。" + (h.cores ? "\n开发板：" + Object.keys(h.cores).map(function (k) { return k + " " + h.cores[k]; }).join("、") : "") + (h.lib_failed && h.lib_failed.length ? "\n⚠ 没装到的 Library：" + h.lib_failed.join("、") : "") : "❌ 连不上。确认 Docker Desktop 开着，双击过「启动编译服务.bat」。") + "\n\n一般不用改。", input: true, value: CC.url, yes: "存" });
+  var v = await ask({ title: "编译服务网址", text: (h.ok ? "✅ 连得上。" + (h.cores ? "\n开发板：" + Object.keys(h.cores).map(function (k) { return k + " " + h.cores[k]; }).join("、") : "") + (h.lib_failed && h.lib_failed.length ? "\n⚠ 没装到的 Library：" + h.lib_failed.join("、") : "") : "❌ 连不上。确认 Docker Desktop 开着，双击过「START.bat」。") + "\n\n一般不用改。", input: true, value: CC.url, yes: "存" });
   if (!v) return;
   v = String(v).trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[^\s]+$/.test(v)) { toast("网址格式不对", true); return; }
