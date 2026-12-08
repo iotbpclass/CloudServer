@@ -59,6 +59,7 @@ async function stuChal() {
   if (now && now.det) h += chalCard("det", now.week, now.det, true);
   if (now && now.wire) h += chalCard("wire", now.week, now.wire, true);
   if (!now) h += '<div class="card"><div class="empty">' + cT("这一周没有侦探和接线题。下面可以补做之前的周。", "No new puzzles this week. Catch up on earlier weeks below.") + "</div></div>";
+  h += chalGamesBtn();   // 小游戏放在「补做旧周」上面：旧周展开很长，放下面会被挤到看不见
   var old = ws.filter(function (w) { return w.week !== cur; }).reverse();
   if (old.length) {
     var left = 0; old.forEach(function (w) { if (w.det && !w.det.done) left++; if (w.wire && !w.wire.done) left++; });
@@ -67,7 +68,7 @@ async function stuChal() {
         return '<div class="wk"><b>' + w.week + "</b>" + chalMini("det", w.week, w.det) + chalMini("wire", w.week, w.wire) + "</div>";
       }).join(""));
   }
-  el.innerHTML = h + chalGamesBtn();
+  el.innerHTML = h;
 }
 function chalGamesBtn() {
   return '<div class="card ccard" onclick="go(\'#/s/games\')"><span class="ic">🎮</span><div class="sp"><b>' + cT("语法小游戏", "Syntax games") + '</b><div class="muted">' + cT("老师开给你班的游戏", "Games your teacher opened for your class") + "</div></div><span>›</span></div>";
