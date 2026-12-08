@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=75">
+<link rel="stylesheet" href="ui-refresh.css?v=76">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1245,6 +1245,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="uikit.js"></script>
 <script src="jump.js"></script>
 <script src="codecheck.js"></script>
+<script src="bulk.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -1940,7 +1941,7 @@ async function teacherLogin() {
   } finally { AUTH_BUSY = false; btn.disabled = false; btn.textContent = "登入"; }
 }
 function clearSessionState() {
-  SESSION_EPOCH++;
+  SESSION_EPOCH++; if (typeof bkResetAll === "function") bkResetAll();
   if(window.PetRoom4B)PetRoom4B.stop(true);
   stopRealtime(); clearTimeout(_rtTimer); clearTimeout(_chkTimer); clearTimeout(window._cq);
   clearTimeout(STU.helpTimer); clearInterval(STU.meTimer);
@@ -1959,7 +1960,7 @@ function finishLogout(msg, target) {
 async function logout(msg, target) {
   if (LOGGING_OUT) return;
   LOGGING_OUT = true;
-  SESSION_EPOCH++; // invalidate unfinished student callbacks immediately
+  SESSION_EPOCH++; if (typeof bkResetAll === "function") bkResetAll(); // invalidate unfinished student callbacks immediately
   var app = $("app");
   if (ME && /#\/s\/submit/.test(location.hash) && !STU.busy) saveDraft();
   closeSheets();
@@ -2479,8 +2480,8 @@ function trackerClass() {
   }
   return c;
 }
-function setTrackerCls(id) { UI.trackerCls = id; UI.week = ""; UI.picks = {}; UI.pickMode = false; try { localStorage.setItem("iot_tracker_cls", id); } catch (e) {} pageTracker(); }
-function setTrackerTab(t) { UI.trackerTab = t; pageTracker(); }
+function setTrackerCls(id) { UI.trackerCls = id; UI.week = ""; UI.picks = {}; UI.pickMode = false; UI.bulk = false; UI.ubPicks = {}; UI.rosterQ = ""; try { localStorage.setItem("iot_tracker_cls", id); } catch (e) {} pageTracker(); }
+function setTrackerTab(t) { UI.trackerTab = t; UI.picks = {}; UI.pickMode = false; UI.bulk = false; pageTracker(); }
 function pageTracker() {
   var app = $("app");
   var c = trackerClass();
@@ -2493,7 +2494,7 @@ function pageTracker() {
   h += '<section class="p52-context"><div class="p52-sectionhead"><h2>选择班级</h2><span class="muted">' + act.length + ' 个活动班</span></div><div class="chips">' + act.concat(arc).map(function (x) {
     return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="setTrackerCls(' + jsq(x.id) + ')">' + esc(x.name) + "<small>" + esc(x.level) + " · " + studentsOf(x).length + " 人</small>" + (typeof repDueMonths === "function" && repDueMonths(x).length ? '<span class="cdot"></span>' : "") + "</button>";
   }).join("") + '<button class="chip warn' + (unb ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\')">⚠ 未绑班<small>' + unbound().length + " 人</small></button>" + (typeof leftChipHTML === "function" ? leftChipHTML(UI.trackerCls === "__left__") : "") + "</div></section>";
-  if (unb) { app.innerHTML = h + unboundHTML(); return; }
+  if (unb) { app.innerHTML = h + unboundHTML(); ubBarPaint(); return; }
   if (UI.trackerCls === "__left__" && typeof leftStudentsHTML === "function") { app.innerHTML = h + leftStudentsHTML(); return; }
   if (!c) { app.innerHTML = h + '<div class="card">' + emptyState("none", "还没有班", "先开班，才能加学生。", '<button class="btn" onclick="go(\'#/t/classes\')">去开班</button>') + "</div>"; return; }
   if (!UI.week) UI.week = c.week || "W1";
@@ -2505,18 +2506,27 @@ function pageTracker() {
   else if (UI.trackerTab === "report" && typeof repTabHTML === "function") h += repTabHTML(c);
   else h += progressHTML(c);
   app.innerHTML = h;
+  if (UI.pickMode && UI.trackerTab === "students") rosterBarPaint();
+  if (UI.bulk && UI.trackerTab === "progress") bkTrkPaint();
   countUp(app);
 }
 
 /* ---------- 未绑班 ---------- */
 function unboundHTML() {
   var list = unbound();
-  if (!list.length) return '<div class="card"><div class="empty">✅ 全部学生都绑好班了。</div></div>';
-  return '<div class="card"><h2>⚠ 还没绑班的学生 ' + tipI("没绑班的学生不会出现在任何班的名单里。帮他选好班就会搬过去。") + '</h2><div class="grid">'
-    + list.map(function (s) {
+  if (!list.length) return '<div class="card">' + emptyState("none", "全部学生都绑好班了", "新加的学生没选班，才会出现在这里。") + "</div>";
+  UI.ubPicks = UI.ubPicks || {};
+  var lv = {}, order = []; list.forEach(function (s) { if (!lv[s.level]) { lv[s.level] = []; order.push(s.level); } lv[s.level].push(s); });
+  // B03：同一个 Level 可以一起勾，再一次绑到同一个班（跟名单的「换班」同一套检查）
+  var h = '<div class="card"><h2>⚠ 还没绑班的学生 ' + tipI("没绑班的学生不会出现在任何班的名单里。可以一个一个选班，也可以把同一个 Level 的勾起来，一次绑到同一个班。") + "</h2>";
+  order.forEach(function (l) {
+    h += '<div class="row" style="margin:12px 0 6px"><b>' + esc(l) + '</b><span class="muted">' + lv[l].length + ' 位</span><span class="sp"></span><button class="btn ghost sm" type="button" onclick="ubPickLevel(' + jsq(l) + ',true)">☑ 全选 ' + esc(l) + "</button></div>";
+    h += '<div class="grid">' + lv[l].map(function (s) {
       var opts = '<option value="">⚠ 还没绑班</option>' + T.classes.filter(function (c) { return c.level === s.level && !c.archived; }).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>"; }).join("");
-      return '<div class="stu"><div class="row"><span class="nm" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="lvl">' + esc(s.level) + '</span></div><div class="muted">' + esc([s.grade, s.school].filter(Boolean).join(" · ")) + '</div><select style="margin-top:8px" onchange="bindStudent(' + jsq(s.id) + ',this.value)">' + opts + "</select></div>";
-    }).join("") + "</div></div>";
+      return '<div class="stu" style="position:relative"><input type="checkbox" class="pickbox bk-ub-cb" value="' + esc(s.id) + '" aria-label="选 ' + esc(s.name) + '"' + (UI.ubPicks[s.id] ? " checked" : "") + ' onchange="ubPick(this.value,this.checked)"><div class="row" style="padding-right:28px"><span class="nm" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="lvl">' + esc(s.level) + '</span></div><div class="muted">' + esc([s.grade, s.school].filter(Boolean).join(" · ")) + '</div><select style="margin-top:8px" aria-label="' + esc(s.name) + ' 绑到哪个班" onchange="bindStudent(' + jsq(s.id) + ',this.value)">' + opts + "</select></div>";
+    }).join("") + "</div>";
+  });
+  return h + '</div><div class="pickbar" id="bkUbBar" hidden><b>已选 <span id="bkUbN">0</span> 位</b><span class="muted" id="bkUbWarn" hidden>⚠ 选了不同 Level，一次只能绑同一个 Level</span><button class="btn sm" id="bkUbGo" type="button" onclick="bkMoveSheet(bkIds(UI.ubPicks),ubAfterMove)">🔀 绑到班…</button><button class="btn ghost sm" type="button" onclick="ubPickLevel(\'\',false)">取消</button></div>';
 }
 async function bindStudent(sid, cid) {
   if (!cid) return;
@@ -2531,12 +2541,11 @@ function studentsHTML(c) {
   var h = '<div class="row p52-roster-toolbar"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">共 ' + list.length + ' 位</span><span class="sp"></span>'
     + '<button class="btn ghost sm" onclick="togglePick()">' + (UI.pickMode ? "完成选择" : "☑ 选择") + "</button>"
     + '<button class="btn ghost sm" onclick="openImport()" title="Excel / 复制贴上 / 报名表 CSV"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 导入名单</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 加学生</button></div>';
-  if (UI.pickMode) {
-    var n = Object.keys(UI.picks).filter(function (k) { return UI.picks[k]; }).length;
-    h += '<div class="card flat" style="padding:10px 14px"><div class="row"><span>已选 <b>' + n + '</b> 位</span><span class="sp"></span><button class="btn red sm" onclick="deletePicked()"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除打勾的学生</button></div></div>';
-  }
+  if (UI.pickMode) h += rosterBarHTML();   // B01：勾选列（全选 / 取消 / 换班 / 导出 / 删除）
   if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "按上面的「➕ 加学生」或「📥 导入名单」。") + "</div>";
-  if (!UI.pickMode) h += '<div class="p52-roster-search"><label for="p52RosterSearch">查找本班学生</label><input id="p52RosterSearch" type="search" placeholder="姓名 / 年级 / 学校" oninput="filterTeacherRoster(this.value)"><span id="p52RosterCount" class="muted" role="status">显示 ' + list.length + ' 位</span></div>';
+  var rq = String(UI.rosterQ || "").trim().toLowerCase(), rmatch = function (s) { return !rq || [s.name, s.grade, s.school].filter(Boolean).join(" ").toLowerCase().includes(rq); };
+  var nShow = list.filter(rmatch).length;
+  h += '<div class="p52-roster-search"><label for="p52RosterSearch">查找本班学生</label><input id="p52RosterSearch" type="search" placeholder="姓名 / 年级 / 学校" value="' + esc(UI.rosterQ || "") + '" oninput="filterTeacherRoster(this.value)"><span id="p52RosterCount" class="muted" role="status">显示 ' + nShow + ' 位</span></div>';
   // D06：排序 + 表头固定 + 紧凑模式
   var rs = UI.rosterSort || "name", rd = UI.rosterDir || 1;
   list = list.slice().sort(function (a, b) {
@@ -2549,16 +2558,17 @@ function studentsHTML(c) {
   h += '<div class="p52-roster-head" role="row"><span class="muted">#</span>' + sortBtn("name", "姓名") + sortBtn("grade", "年级 / 学校") + sortBtn("start", "开课日期") + '<span class="sp"></span><label class="rh-compact"><input type="checkbox"' + (document.body.classList.contains("compact") ? " checked" : "") + ' onchange="setCompact(this.checked)"> 紧凑</label></div>';
   h += '<div class="llist p52-roster" id="p52Roster">';
   list.forEach(function (s, i) {
-    h += '<div class="lrow" data-roster-search="' + esc([s.name,s.grade,s.school].filter(Boolean).join(" ")) + '" style="animation-delay:' + Math.min(i * 20, 300) + 'ms">'
-      + (UI.pickMode ? '<input type="checkbox" class="pickbox"' + (UI.picks[s.id] ? " checked" : "") + ' onchange="UI.picks[' + jsq(s.id) + ']=this.checked;pageTracker()">' : '<span class="muted mono">' + (i + 1) + "</span>")
+    h += '<div class="lrow" data-sid="' + esc(s.id) + '"' + (rmatch(s) ? "" : " hidden") + ' data-roster-search="' + esc([s.name,s.grade,s.school].filter(Boolean).join(" ")) + '" style="animation-delay:' + Math.min(i * 20, 300) + 'ms">'
+      + (UI.pickMode ? '<input type="checkbox" class="pickbox" aria-label="选 ' + esc(s.name) + '"' + (UI.picks[s.id] ? " checked" : "") + ' onchange="rosterPick(' + jsq(s.id) + ',this.checked)">' : '<span class="muted mono">' + (i + 1) + "</span>")
       + '<div class="sp"><button type="button" class="nm p52-name" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + '</button><div class="muted" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([s.grade, s.school, s.start_date ? "开课 " + s.start_date : ""].filter(Boolean).join(" · ") || "—") + "</div></div>"
       + '<span class="pill acc mono">PIN ' + esc(s.pin) + "</span></div>";
   });
-  return h + '</div><div id="p52RosterEmpty" hidden>' + emptyState("search", "没有符合的学生", "换个名字试试，或清空搜索。") + "</div>";
+  return h + '</div><div id="p52RosterEmpty"' + (nShow ? " hidden" : "") + '>' + emptyState("search", "没有符合的学生", "换个名字试试，或清空搜索。", '<button class="btn ghost" type="button" onclick="filterTeacherRoster(\'\');$(\'p52RosterSearch\').value=\'\'">清空搜索</button>') + "</div>";
 }
 function filterTeacherRoster(q) {
   var list = $("p52Roster"), count = $("p52RosterCount"), empty = $("p52RosterEmpty");
-  if (!list || !count || UI.pickMode) return;
+  UI.rosterQ = String(q || "");
+  if (!list || !count) return;
   var query = String(q || "").trim().toLowerCase(), shown = 0;
   list.querySelectorAll("[data-roster-search]").forEach(function (row) {
     row.hidden = !String(row.dataset.rosterSearch || "").toLowerCase().includes(query);
@@ -2566,6 +2576,7 @@ function filterTeacherRoster(q) {
   });
   count.textContent = "显示 " + shown + " 位";
   if (empty) empty.hidden = shown > 0;
+  if (UI.pickMode) rosterBarPaint();
 }
 function togglePick() { UI.pickMode = !UI.pickMode; UI.picks = {}; pageTracker(); }
 async function deletePicked() {
@@ -2692,7 +2703,7 @@ async function deleteStudent(sid) {
 }
 
 /* ---------- 完成度 + 出席 ---------- */
-function setWeek(w) { UI.week = w; pageTracker(); }
+function setWeek(w) { if (UI.week !== w) UI.picks = {}; UI.week = w; pageTracker(); }   // B04：换周就清掉勾选，不会写错周
 function progressHTML(c) {
   var list = studentsOf(c), wk = UI.week;
   var chs = challengesOf(c.level, wk);
@@ -2700,12 +2711,13 @@ function progressHTML(c) {
   list.forEach(function (s) { var p = cellOf(s.id, wk); if (isPresent(p.attend)) st.present++; if (completeRank(p.complete) >= 1) st.done++; if (p.pending) st.pend++; });
   var n = list.length || 1;
   var h = '<div class="card"><div class="row"><select style="width:auto;min-width:220px;flex:1" onchange="setWeek(this.value)" aria-label="看哪一周">' + weekOptions(c.level, wk) + "</select>"
-    + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (UI.onlyTodo ? " checked" : "") + ' onchange="UI.onlyTodo=this.checked;pageTracker()"> 只看未完成</label></div>'
+    + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (UI.onlyTodo ? " checked" : "") + ' onchange="UI.onlyTodo=this.checked;UI.picks={};pageTracker()"> 只看未完成</label>'
+    + (list.length ? '<button class="btn ' + (UI.bulk ? "" : "ghost ") + 'sm" type="button" onclick="bkTrkToggle()" title="一次改很多位的出席 / 完成度">' + (UI.bulk ? "✓ 完成批量" : "☑ 批量") + "</button>" : "") + '</div>'
     + (chs.length ? '<div class="muted" style="margin-top:8px">' + chs.map(function (x, i) { return "★ 挑战 " + (i + 1) + "：" + esc(x); }).join(" · ") + "</div>" : "")
     + '<div class="statline"><span class="pill ' + (st.present === list.length && list.length ? "ok" : "") + '">✓ 出席 ' + st.present + "/" + list.length + '</span><span class="pill ' + (st.done === list.length && list.length ? "ok" : "acc") + '">完成 ' + st.done + "/" + list.length + "</span>"
     + (st.pend ? '<button type="button" class="pill warn" onclick="navPendingWeek(' + jsq(c.id) + "," + jsq(wk) + ')" title="去 Code 检查，只看这周待检查的">🟡 ' + st.pend + " 个待检查 · 去看 ›</button>" : "") + '<span class="sp" style="flex:1"></span></div>'
     + '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(st.done * 100 / n) + '%"></i></div></div>';
-  if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "先去名单加学生，这里才会有出席和完成度。", '<button class="btn ghost" onclick="UI.trackerTab=\'roster\';pageTracker()">去名单</button>') + "</div>";
+  if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "先去名单加学生，这里才会有出席和完成度。", '<button class="btn ghost" onclick="setTrackerTab(\'students\')">去名单</button>') + "</div>";
   h += '<div style="margin-top:10px">' + foldHTML("trk:heat", true, "<b>🗺 全年热力图</b><span class=\"muted\">点格子改出席、完成度、写总结</span><span class=\"sp\"></span>", heatHTML(c, list, wk), "", false) + "</div>";
   h += '<div class="flist one">';
   list.forEach(function (s) {
@@ -2714,6 +2726,7 @@ function progressHTML(c) {
     h += trackRowHTML(s, p, wk);
   });
   h += "</div>";
+  if (UI.bulk) h += bkTrkBarHTML(c, wk);
   return h;
 }
 // 这一周的状态，只显示一个小胶囊（要改就点热力图的格子）
@@ -2734,7 +2747,7 @@ function trackRowHTML(s, p, wk) {
     var k = i + 1, on = rk >= k, pend = !on && pr === k;
     return '<button class="tk' + (on ? " on" : "") + (pend ? " pend" : "") + '" title="' + (pend ? "待检查：点一下确认" : TASK_LABEL[TASKS[i]] + (on ? " ✓（再点一下取消）" : "")) + '" onclick="' + (pend ? "confirmPending(" + sid + ")" : "setRank(" + sid + "," + k + ")") + '">' + lab + "</button>";
   }).join("") + "</span>";
-  var head = '<span class="nm">' + esc(s.name) + "</span>" + pinTag(s)
+  var head = (UI.bulk ? bkTrkCB(s) : "") + '<span class="nm">' + esc(s.name) + "</span>" + pinTag(s)
     + (homeSub(s.id, wk) ? '<span class="pill acc" title="在家交的">🏠</span>' : "")
     + (p.stuck ? '<span class="stk" title="' + esc(p.stuck) + '">卡：' + esc(p.stuck) + "</span>" : "")
     + (p.ai_summary ? '<span class="pill ok" title="总结写好了">📝</span>' : "")
@@ -2904,16 +2917,19 @@ function loadScript(src) {
     document.head.appendChild(s);
   });
 }
-async function exportExcel() {
+// B13：exportExcel(ids) = 只导出勾选的学生（不放 PIN）；不带参数 = 原本的全部导出
+async function exportExcel(onlyIds) {
+  var only = Array.isArray(onlyIds) ? onlyIds.filter(function (id) { return findStudent(id); }) : null;
+  if (only && !only.length) { alertBox("先打勾要导出的学生。"); return; }
   try {
-    toast("准备 Excel…");
+    toast(only ? "准备 Excel（" + only.length + " 位）…" : "准备 Excel…");
     await loadScript("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js");
     var names = {}; T.classes.forEach(function (c) { names[c.id] = c.name; });
-    var overview = [["Level", "班", "学生姓名", "年级", "学校", "家长姓名", "家长电话", "学生 PIN", "开课日期", "有记录的周数", "出席次数", "完成次数（基础/挑战）", "最新总结"]];
+    var overview = [["Level", "班", "学生姓名", "年级", "学校", "家长姓名", "家长电话"].concat(only ? [] : ["学生 PIN"]).concat(["开课日期", "有记录的周数", "出席次数", "完成次数（基础/挑战）", "最新总结"])];
     var wb = window.XLSX.utils.book_new(), sheets = [];
     LEVELS.forEach(function (level) {
       var rows = [["学生姓名", "班", "Level", "Week", "日期", "主题", "出席", "完成度", "待检查", "卡在哪里", "总结（给家长）", "老师备注"]];
-      T.students.filter(function (s) { return s.level === level; }).forEach(function (s) {
+      T.students.filter(function (s) { return s.level === level && (!only || only.indexOf(s.id) >= 0); }).forEach(function (s) {
         var cn = names[s.class_id] || "（未绑班）", wk = 0, att = 0, done = 0, latest = "";
         WEEKS.forEach(function (w) {
           var p = cellOf(s.id, w);
@@ -2922,13 +2938,19 @@ async function exportExcel() {
             rows.push([s.name, names[p.class_id] || cn, level, w, p.date || "", topicOf(level, w), p.attend || "", p.complete || "", p.pending || "", p.stuck || "", p.ai_summary || "", p.teacher_note || ""]);
           }
         });
-        overview.push([level, cn, s.name, s.grade, s.school, s.parent, s.phone, s.pin, s.start_date || "", wk, att, done, latest]);
+        overview.push([level, cn, s.name, s.grade, s.school, s.parent, s.phone].concat(only ? [] : [s.pin]).concat([s.start_date || "", wk, att, done, latest]));
       });
-      sheets.push([level, rows]);
+      if (!only || rows.length > 1) sheets.push([level, rows]);
     });
-    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(overview), "总览");
-    sheets.forEach(function (x) { window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(x[1]), x[0]); });
-    window.XLSX.writeFile(wb, "自动工程实作课_进度_" + todayMYT() + ".xlsx");
+    // 全部当纯文字写进去：名字、总结里有 = + - @ 开头的字，Excel 也不会当公式跑
+    var safeSheet = function (aoa) {
+      var ws = window.XLSX.utils.aoa_to_sheet(aoa.map(function (r) { return r.map(function (v) { return v == null ? "" : v; }); }));
+      Object.keys(ws).forEach(function (k) { if (k[0] !== "!" && ws[k].t === "s") { delete ws[k].f; } });
+      return ws;
+    };
+    window.XLSX.utils.book_append_sheet(wb, safeSheet(overview), "总览");
+    sheets.forEach(function (x) { window.XLSX.utils.book_append_sheet(wb, safeSheet(x[1]), x[0]); });
+    window.XLSX.writeFile(wb, "自动工程实作课_进度_" + (only ? "勾选" + only.length + "位_" : "") + todayMYT() + ".xlsx");
   } catch (e) { alertBox("导出失败：" + errText(e)); }
 }
 
@@ -2955,13 +2977,13 @@ function pageFiles() {
   if (!opts) opts = '<option value="">（先开一个班）</option>';
   var ip = infoPair("选发给哪个班（或某个 Level 的全部班）、第几周。学生登入后在「文件」看得到他们班<b>整年</b>所有周的文件。<br>同一个班、同一周、同一个文件名再发一次，会换成新的。单个文件最多 30 MB。");
   var h = '<div class="tc-shortcuts"><span class="tc-kicker">教学资源</span><button class="btn ghost sm" onclick="go(\'#/t/quiz\')">📝 问答 / 题库</button><button class="btn ghost sm" onclick="go(\'#/t/chal\')">🧩 挑战</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">TEACHING RESOURCES / 教学资源</div><h1>教学资源</h1><p>发放本周资料，管理已发布文件</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box
-    + '<div class="p52-files-grid"><section class="p52-publish card"><div class="p52-sectionhead"><h2>发布资料</h2><span class="pill">最多 30 MB / 文件</span></div><div class="grid2"><div><label for="fTarget">发给哪个班</label><select id="fTarget" onchange="UI.filesTarget=this.value;fillFileWeeks()">' + opts + "</select></div>"
+    + '<div class="p52-files-grid"><section class="p52-publish card"><div class="p52-sectionhead"><h2>发布资料</h2><span class="pill">最多 30 MB / 文件</span></div><div class="grid2"><div><label for="fTarget">发给哪个班</label><select id="fTarget" onchange="UI.filesTarget=this.value;fillFileWeeks()">' + opts + '</select><div id="fExtra" class="bk-xcls"></div></div>'
     + '<div><label for="fWeek">第几周</label><select id="fWeek" onchange="UI.filesWeek=this.value"></select></div>'
     + '<div><label for="fName">文件名（例如 W05_FL.ino）</label><input id="fName"></div><div><label for="fDesc">说明（可选）</label><input id="fDesc" placeholder="例如：今天的范例程序"></div></div>'
     + '<div class="seg" style="margin-top:12px"><button class="' + (UI.filesMode === "code" ? "on" : "") + '" onclick="UI.filesMode=\'code\';pageFiles()">📋 贴 Code</button><button class="' + (UI.filesMode === "file" ? "on" : "") + '" onclick="UI.filesMode=\'file\';pageFiles()">📎 上传文件</button></div>'
     + (UI.filesMode === "code" ? '<label for="fCode">Code（会存成 .ino）</label><textarea class="code" id="fCode" placeholder="把要给学生的 code 贴在这里"></textarea><button class="btn" style="margin-top:10px" onclick="publishCode()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 发这份 Code</button>'
-      : '<label for="fFile">选文件（PDF / ZIP / 图片 / .ino / PPT…）</label><input type="file" id="fFile"><button class="btn" style="margin-top:10px" onclick="uploadFile()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传</button>')
-    + '<div id="fMsg"></div></section>'
+      : '<label for="fFile">选文件（PDF / ZIP / 图片 / .ino / PPT…，可以一次选很多个）</label><input type="file" id="fFile" multiple onchange="bkUpPicked(this)"><button class="btn" style="margin-top:10px" onclick="uploadFile()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传</button>')
+    + '<div id="fQueue">' + bkUpQueueHTML() + '</div><div id="fMsg"></div></section>'
     + '<section class="p52-library"><div class="p52-sectionhead"><h2>已发布文件</h2><span class="pill">' + T.files.length + ' 份</span></div><div class="card"><div class="row"><b>储存空间</b><span class="sp"></span><span class="mono muted">' + sizeText(used) + " / 1 GB</span></div><div class=\"bar\" style=\"margin-top:8px\"><i style=\"width:" + pct.toFixed(1) + '%"></i></div></div>';
   var groups = {}, order = [];
   T.files.slice().sort(function (a, b) { var wa = a.week ? weekNum(a.week) : 0, wb = b.week ? weekNum(b.week) : 0; return wb - wa || String(b.created_at).localeCompare(String(a.created_at)); })
@@ -2970,11 +2992,13 @@ function pageFiles() {
   order.forEach(function (k) {
     h += '<div class="sec">' + esc(k) + "</div>";
     groups[k].forEach(function (f) {
-      h += '<div class="file"><span class="fi">' + fileIcon(f.filename) + '</span><div class="sp"><div class="fn">' + esc(f.filename) + '</div><div class="muted">' + esc(f.week || "通用") + (f.description ? " · " + esc(f.description) : "") + " · " + esc(fmtTime(f.updated_at || f.created_at)) + " · " + sizeText(f.size) + "</div></div>"
+      h += '<div class="file"><input type="checkbox" class="bk-fcb" value="' + esc(f.id) + '" aria-label="选 ' + esc(f.filename) + '"' + ((UI.filePicks || {})[f.id] ? " checked" : "") + ' onchange="bkFilePick(this.value,this.checked)"><span class="fi">' + fileIcon(f.filename) + '</span><div class="sp"><div class="fn">' + esc(f.filename) + '</div><div class="muted">' + esc(f.week || "通用") + (f.description ? " · " + esc(f.description) : "") + " · " + esc(fmtTime(f.updated_at || f.created_at)) + " · " + sizeText(f.size) + "</div></div>"
         + '<button class="btn ghost sm" onclick="downloadFile(' + jsq(f.id) + ')" aria-label="下载"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span></button><button class="btn red sm" onclick="deleteFile(' + jsq(f.id) + ')" aria-label="删除"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span></button></div>';
     });
   });
+  if (order.length) h += '<div class="pickbar" id="bkFileBar" hidden><b>已选 <span id="bkFileN">0</span> 份</b><button class="btn sm" type="button" onclick="bkFileZip()"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 下载 ZIP</button><button class="btn ghost sm" type="button" onclick="bkFilePickAll(true)">全选</button><button class="btn ghost sm" type="button" onclick="bkFilePickAll(false)">取消</button></div>';
   app.innerHTML = h + "</section></div>";
+  bkFileBarPaint();
   var sel = $("fTarget");
   if (UI.filesTarget && Array.prototype.some.call(sel.options, function (o) { return o.value === UI.filesTarget; })) sel.value = UI.filesTarget;
   UI.filesTarget = sel.value;
@@ -2991,37 +3015,63 @@ function fillFileWeeks() {
   var wk = UI.filesWeek;
   if (wk === "" || wk == null) { wk = c ? (c.demo ? "" : c.week) : ""; if (!c && lvl) T.classes.forEach(function (x) { if (!wk && x.level === lvl && x.open) wk = x.week; }); }
   $("fWeek").innerHTML = weekOptions(lvl, wk, true);
+  // B08：选了某个班 → 可以顺便勾同 Level 的其他班（每个班各自一笔，不会变成「全部 Level」）
+  var ex = $("fExtra"); if (!ex) return;
+  var others = c && !c.demo ? T.classes.filter(function (x) { return x.id !== c.id && x.level === c.level && !x.archived && !x.demo; }) : [];
+  UI.filesExtra = (UI.filesExtra || []).filter(function (id) { return others.some(function (x) { return x.id === id; }); });
+  ex.innerHTML = others.length ? '<div class="muted" style="margin-top:6px">也发给同 Level 的其他班：</div><div class="chips">' + others.map(function (x) {
+    return '<label class="chip' + (UI.filesExtra.indexOf(x.id) >= 0 ? " on" : "") + '"><input type="checkbox" value="' + esc(x.id) + '"' + (UI.filesExtra.indexOf(x.id) >= 0 ? " checked" : "") + ' onchange="bkExtraPick(this)" style="margin-right:4px">' + esc(x.name) + "</label>";
+  }).join("") + "</div>" : "";
 }
+function bkExtraPick(cb) { UI.filesExtra = UI.filesExtra || []; var i = UI.filesExtra.indexOf(cb.value); if (cb.checked && i < 0) UI.filesExtra.push(cb.value); if (!cb.checked && i >= 0) UI.filesExtra.splice(i, 1); cb.parentNode.classList.toggle("on", cb.checked); }
+// 现在选的发布对象：{ level, classes: [班…], all: 是不是「全部 Level」}
+function fileTargets() {
+  var v = $("fTarget") && $("fTarget").value; if (!v) return null;
+  if (v.indexOf("level:") === 0) return { level: v.slice(6), classes: [], all: true };
+  var c = findClass(v.slice(6)); if (!c) return null;
+  var extra = (UI.filesExtra || []).map(findClass).filter(function (x) { return x && x.level === c.level && !x.archived && !x.demo && x.id !== c.id; });
+  return { level: c.level, classes: [c].concat(extra), all: false };
+}
+function fileTargetsText(tg) { return tg.all ? "全部 " + tg.level + " 班" : tg.classes.map(function (c) { return c.name; }).join("、"); }
+function fileSameTarget(f, tg) { return tg.all ? (!f.class_id && !f.class_code && f.level === tg.level) : tg.classes.some(function (c) { return f.class_id === c.id; }); }
 function fileIcon(n) { return ficonFor(n); }   // D08：统一线条图示（uikit.js）
 function cleanFilename(n) { return String(n || "").replace(/\\/g, "/").split("/").pop().replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim().replace(/^\.+|\.+$/g, "").slice(0, 120); }
-async function storeFile(blob, filename) {
-  var target = $("fTarget").value, week = $("fWeek").value, desc = $("fDesc").value.trim();
-  if (!target) { alertBox("先开一个班。"); return false; }
+// B07 / B08：发给一个或几个班。每个班各一笔记录、各一份储存文件（资料库规定一个储存文件只对一笔记录）。
+// 不弹窗，出错就 throw；中途失败会把这次上传的全部清掉，不会留下一半。
+async function storeOne(blob, filename, tg, week, desc) {
   filename = cleanFilename(filename);
-  if (!filename) { alertBox("文件名不对"); return false; }
-  if (blob.size > MAX_FILE) { alertBox("文件超过 30 MB，太大了。"); return false; }
-  var cls = target.indexOf("class:") === 0 ? findClass(target.slice(6)) : null, lvl = targetLevel(target);
-  var old = T.files.filter(function (f) {
-    return f.filename === filename && (f.week || "") === week && (cls ? f.class_id === cls.id : (!f.class_id && !f.class_code && f.level === lvl));
-  });
-  $("fMsg").innerHTML = '<div class="muted" style="margin-top:8px">上传中… ' + esc(filename) + "</div>";
-  var path = "f/" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "_" + Math.random().toString(36).slice(2));
-  var up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || "application/octet-stream", upsert: false });
-  if (up.error) { $("fMsg").innerHTML = ""; alertBox("上传失败：" + friendlyDbError(up.error)); return false; }
-  var row = { filename: filename, stored: path, class_id: cls ? cls.id : null, class_code: cls ? cls.code : null, level: lvl, week: week, description: desc, size: blob.size };
-  var r = await sb.from("teacher_files").insert(row).select().single();
-  if (r.error) { await sb.storage.from(BUCKET).remove([path]); $("fMsg").innerHTML = ""; alertBox(friendlyDbError(r.error)); return false; }
-  for (var i = 0; i < old.length; i++) {
-    await sb.storage.from(BUCKET).remove([old[i].stored]);
-    await sb.from("teacher_files").delete().eq("id", old[i].id);
+  if (!filename) throw Error("文件名不对");
+  if (blob.size > MAX_FILE) throw Error("超过 30 MB");
+  var old = T.files.filter(function (f) { return f.filename === filename && (f.week || "") === week && fileSameTarget(f, tg); });
+  var targets = tg.all ? [{ class_id: null, class_code: null }] : tg.classes.map(function (c) { return { class_id: c.id, class_code: c.code }; });
+  var paths = [];
+  for (var i = 0; i < targets.length; i++) {
+    var path = "f/" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2));
+    var up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || "application/octet-stream", upsert: false });
+    if (up.error) { if (paths.length) await sb.storage.from(BUCKET).remove(paths); throw Error("上传失败：" + friendlyDbError(up.error)); }
+    paths.push(path);
   }
+  var rows = targets.map(function (t, i) { return { filename: filename, stored: paths[i], class_id: t.class_id, class_code: t.class_code, level: tg.level, week: week, description: desc, size: blob.size }; });
+  var r = await sb.from("teacher_files").insert(rows).select();
+  if (r.error) { await sb.storage.from(BUCKET).remove(paths); throw Error(friendlyDbError(r.error)); }
   var oldIds = old.map(function (f) { return f.id; });
+  if (oldIds.length) await sb.from("teacher_files").delete().in("id", oldIds);
   T.files = T.files.filter(function (f) { return oldIds.indexOf(f.id) < 0; });
-  T.files.unshift(r.data);
-  UI.filesWeek = week;
-  pageFiles();
-  $("fMsg").innerHTML = '<div class="okbox">✅ ' + (old.length ? "更新了" : "发好了") + "：" + esc(filename) + " → " + esc(fileTargetName(r.data)) + "</div>";
-  return true;
+  var gone = old.map(function (f) { return f.stored; }).filter(function (st) { return !T.files.some(function (x) { return x.stored === st; }); });
+  if (gone.length) await sb.storage.from(BUCKET).remove(gone);
+  (r.data || []).slice().reverse().forEach(function (x) { T.files.unshift(x); });
+  return { filename: filename, rows: r.data || [], replaced: old.length };
+}
+async function storeFile(blob, filename) {
+  var tg = fileTargets(), week = $("fWeek").value, desc = $("fDesc").value.trim();
+  if (!tg) { alertBox("先开一个班。"); return false; }
+  $("fMsg").innerHTML = '<div class="muted" style="margin-top:8px">上传中… ' + esc(cleanFilename(filename)) + "</div>";
+  try {
+    var res = await storeOne(blob, filename, tg, week, desc);
+    UI.filesWeek = week; pageFiles();
+    $("fMsg").innerHTML = '<div class="okbox">✅ ' + (res.replaced ? "更新了" : "发好了") + "：" + esc(res.filename) + " → " + esc(fileTargetsText(tg)) + "</div>";
+    return true;
+  } catch (e) { $("fMsg").innerHTML = ""; alertBox(errText(e)); return false; }
 }
 async function publishCode() {
   var fn = $("fName").value.trim(), code = $("fCode").value;
@@ -3030,10 +3080,63 @@ async function publishCode() {
   if (!code.trim()) { alertBox("Code 是空的。"); return; }
   await storeFile(new Blob([code], { type: "text/plain;charset=utf-8" }), fn);
 }
-async function uploadFile() {
-  var inp = $("fFile"); if (!inp.files.length) { alertBox("先选一个文件"); return; }
-  var file = inp.files[0];
-  await storeFile(file, $("fName").value.trim() || file.name);
+// B07：一次选很多个文件，每个文件自己检查、自己显示进度，失败的可以只重试失败的
+function bkUpPicked(inp) {
+  var files = [].slice.call(inp.files || []);
+  UI.upQ = files.length > 1 ? { items: files.map(function (f) { return { file: f, name: cleanFilename(f.name), st: "wait", err: "" }; }), running: false } : null;
+  var q = $("fQueue"); if (q) q.innerHTML = bkUpQueueHTML();
+  var fn = $("fName"); if (fn) { fn.disabled = files.length > 1; fn.placeholder = files.length > 1 ? "选了很多个文件：用各自原本的名字" : ""; }
+}
+function bkUpQueueHTML() {
+  var Q = UI.upQ; if (!Q || !Q.items.length) return "";
+  var ic = { wait: "⏳", up: "⬆️", ok: "✅", fail: "❌", skip: "⏭" };
+  var nf = Q.items.filter(function (x) { return x.st === "fail"; }).length;
+  return '<div class="bk-upq">' + Q.items.map(function (x) {
+    return '<div class="bk-upi ' + x.st + '"><span>' + ic[x.st] + '</span><span class="sp">' + esc(x.name) + ' <small class="muted">' + fmtSize(x.file.size) + "</small>" + (x.err ? '<div class="muted">' + esc(x.err) + "</div>" : "") + "</span></div>";
+  }).join("") + (nf && !Q.running ? '<button class="btn sm" type="button" style="margin-top:8px" onclick="uploadFile(true)">↻ 只重试失败的 ' + nf + " 个</button>" : "") + "</div>";
+}
+async function uploadFile(retryOnly) {
+  var inp = $("fFile");
+  if (!UI.upQ) {   // 只选一个：跟以前一样
+    if (!inp || !inp.files.length) { alertBox("先选文件"); return; }
+    var file = inp.files[0];
+    await storeFile(file, $("fName").value.trim() || file.name);
+    return;
+  }
+  var Q = UI.upQ; if (Q.running) return;
+  var tg = fileTargets(); if (!tg) { alertBox("先开一个班。"); return; }
+  var week = $("fWeek").value, desc = $("fDesc").value.trim();
+  var todo = Q.items.filter(function (x) { return retryOnly ? x.st === "fail" : x.st !== "ok"; });
+  if (!todo.length) return;
+  // 先检查：太大、空名字、这次选的文件里同名、跟已经发过的同名
+  var seen = {};
+  Q.items.forEach(function (x) { if (x.st === "ok") seen[x.name.toLowerCase()] = 1; });
+  todo.forEach(function (x) {
+    x.err = ""; x.st = "wait";
+    if (!x.name) { x.st = "fail"; x.err = "文件名不对"; }
+    else if (x.file.size > MAX_FILE) { x.st = "fail"; x.err = "超过 30 MB"; }
+    else if (seen[x.name.toLowerCase()]) { x.st = "skip"; x.err = "这次选的文件里有同名的，跳过这个"; }
+    seen[x.name.toLowerCase()] = 1;
+  });
+  var go = todo.filter(function (x) { return x.st === "wait"; });
+  var clash = go.filter(function (x) { return T.files.some(function (f) { return f.filename === x.name && (f.week || "") === week && fileSameTarget(f, tg); }); });
+  $("fQueue").innerHTML = bkUpQueueHTML();
+  if (!go.length) return;
+  if (clash.length && !(await ask({ title: "有同名的文件", text: clash.length + " 个文件在「" + fileTargetsText(tg) + " · " + (week || "通用") + "」已经有同名的，上传会换成新的：\n· " + clash.map(function (x) { return x.name; }).join("\n· "), yes: "换成新的", no: "先不要" }))) return;
+  Q.running = true;
+  var epoch = SESSION_EPOCH;
+  for (var i = 0; i < go.length; i++) {
+    if (!sessionAlive(epoch) || UI.upQ !== Q) return;
+    go[i].st = "up"; if ($("fQueue")) $("fQueue").innerHTML = bkUpQueueHTML();
+    try { await storeOne(go[i].file, go[i].name, tg, week, desc); go[i].st = "ok"; }
+    catch (e) { go[i].st = "fail"; go[i].err = errText(e); }
+  }
+  Q.running = false;
+  if (!sessionAlive(epoch)) return;
+  var ok = Q.items.filter(function (x) { return x.st === "ok"; }).length, nf = Q.items.filter(function (x) { return x.st === "fail"; }).length;
+  UI.filesWeek = week; pageFiles();
+  $("fMsg").innerHTML = '<div class="' + (nf ? "err" : "okbox") + '">' + (nf ? "⚠ " + ok + " 个发好了，" + nf + " 个失败（下面可以只重试失败的）" : "✅ " + ok + " 个文件都发好了 → " + esc(fileTargetsText(tg))) + "</div>";
+  if (!nf) UI.upQ = null;
 }
 async function downloadFile(id, list) {
   var f = (list || (T && T.files) || []).filter(function (x) { return x.id === id; })[0];
@@ -3045,10 +3148,12 @@ async function downloadFile(id, list) {
 async function deleteFile(id) {
   var f = T.files.filter(function (x) { return x.id === id; })[0]; if (!f) return;
   if (!await ask({ title: "删掉文件？", text: "删掉 " + f.filename + "？学生就下载不到了。", yes: "🗑 删掉", danger: true })) return;
-  var a = await sb.storage.from(BUCKET).remove([f.stored]);
   var b = await sb.from("teacher_files").delete().eq("id", id);
   if (b.error) { alertBox(friendlyDbError(b.error)); return; }
   T.files = T.files.filter(function (x) { return x.id !== id; });
+  // 保险：万一有别的记录也指着同一个储存文件，就不删
+  if (!T.files.some(function (x) { return x.stored === f.stored; })) await sb.storage.from(BUCKET).remove([f.stored]);
+  if (UI.filePicks) delete UI.filePicks[id];
   toast("🗑 删掉了"); pageFiles();
 }
 
@@ -3680,7 +3785,7 @@ function pageCode() {
   if (T.teacherDataStale) h += '<div class="tc-group-note">资料可能未更新，请刷新后再开始检查。</div>';
   h += '<section class="tc-review-launch p52-review"><div><div class="tc-kicker">CODE REVIEW · 连续检查</div><h2>待检查 ' + queueCount + ' 组 / 单人作品 ' + tipI("按当前筛选逐份检查；同组作品只排一次。跳过不改变任何状态。") + '</h2></div><div class="tc-actions"><button class="btn" onclick="startReviewQueue()"' + (queueCount && !T.teacherDataStale ? "" : " disabled") + '>▶ 开始连续检查</button><button class="btn ghost" onclick="codeResetFilters()">清除筛选</button></div></section>';
   if (!groups.length) h += '<div class="card">' + (F.q.trim() || F.cls || F.wk || F.date || F.task || F.todo || F.src || F.sid ? emptyState("search", F.q.trim() ? "没有找到「" + F.q.trim() + "」的提交" : "这个筛选没有提交", "试试别的名字，或放宽筛选。", '<button class="btn ghost" onclick="codeResetFilters()">清除筛选</button>') : emptyState("none", "还没有学生交 Code", "学生在上课时交了 Code，就会出现在这里。")) + "</div>";
-  if (groups.length) h += '<div class="p52-sectionhead"><h2>提交记录</h2><span class="muted">按课堂展开 / 收起</span></div>';
+  if (groups.length) h += '<div class="p52-sectionhead"><h2>提交记录</h2><span class="muted">按课堂展开 / 收起</span><span class="sp" style="flex:1"></span><button class="btn ghost sm" type="button" onclick="codePickAll()" title="照上面的筛选，把全部符合的学生勾起来（收起来的课堂也算）">☑ 全选筛选结果</button><button class="btn ghost sm" type="button" onclick="codePickInvert()">⇄ 反选</button></div>';
   groups.forEach(function (g, gi) {
     var live = groupIsLive(g), todo = g.items.filter(function (s) { return !s.checked; }).length;
     var allHome = g.items.every(function (s) { return s.home; });
@@ -3694,7 +3799,7 @@ function pageCode() {
     if (open) {
       var c = findClass(g.class_id);
       if (live && c) { var st = sessionStats(c); h += '<div class="muted" style="margin-bottom:8px">交了 <b>' + st.submitted + "/" + st.total + "</b>" + (st.missing.length ? " · 还没交：" + st.missing.map(esc).join("、") : " · 全部交了 ✅") + "</div>"; }
-      h += '<div class="row" style="gap:6px;margin-bottom:10px">' + (c && !isDemoCls(c) ? '<button class="btn ghost sm" onclick="navWeekFiles(' + jsq(g.class_id) + "," + jsq(g.week) + ')">📚 这周资料</button><button class="btn ghost sm" onclick="navWeekTrack(' + jsq(g.class_id) + "," + jsq(g.week) + ')">📊 这周完成度</button>' : "") + '<button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 存这堂到资料夹</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 这堂全部检查过</button><button class="btn ghost sm p52-danger" onclick="deleteGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这一堂</button></div>';
+      h += '<div class="row" style="gap:6px;margin-bottom:10px">' + (c && !isDemoCls(c) ? '<button class="btn ghost sm" onclick="navWeekFiles(' + jsq(g.class_id) + "," + jsq(g.week) + ')">📚 这周资料</button><button class="btn ghost sm" onclick="navWeekTrack(' + jsq(g.class_id) + "," + jsq(g.week) + ')">📊 这周完成度</button>' : "") + '<button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 存这堂到资料夹</button><button class="btn ghost sm" type="button" onclick="codePickGroup(' + jsq(g.key) + ')">☑ 选这堂</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 这堂全部检查过</button><button class="btn ghost sm p52-danger" onclick="deleteGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这一堂</button></div>';
       if (!cards.length) h += '<div class="empty">没有符合的提交。</div>';
       h += '<div class="grid">';
       cards.forEach(function (st) {
@@ -3717,7 +3822,7 @@ function pageCode() {
     h += "</div></details>";
   });
   var picks = Object.keys(F.picks);
-  if (picks.length) h += '<div class="pickbar"><b>已选 ' + picks.length + ' 位</b><button class="btn sm" onclick="zipPicked()">⬇ zip</button><button class="btn ghost sm" onclick="checkPicked()">✓ 全部检查过</button><button class="btn ghost sm" onclick="ccBatch(pickedIds())">▶ 批量 Verify</button><button class="btn ghost sm" onclick="UI.code.picks={};pageCode()">取消</button></div>';
+  if (picks.length) h += '<div class="pickbar"><b>已选 ' + picks.length + ' 位</b><span class="muted">' + pickedUnits().length + ' 份作品（同组只算一次）</span><button class="btn sm" onclick="zipPicked()">⬇ zip</button><button class="btn ghost sm" onclick="checkPicked()">✓ 全部检查过</button><button class="btn ghost sm" onclick="ccBatch(pickedIds())">▶ 批量 Verify</button><button class="btn ghost sm" onclick="UI.code.picks={};pageCode()">取消</button></div>';
   app.innerHTML = h;
   if (selection && $("codeSearch")) { var input = $("codeSearch"); input.focus({preventScroll:true}); input.setSelectionRange(selection[0], selection[1], selection[2]); }
 }
@@ -3728,18 +3833,26 @@ function codeToggle(el, key) {
   if (el.open) pageCode();
 }
 function pickSubs(key, idsJson, on) { if (on) UI.code.picks[key] = JSON.parse(idsJson); else delete UI.code.picks[key]; pageCode(); }
-function pickedIds() { var ids = []; Object.keys(UI.code.picks).forEach(function (k) { ids = ids.concat(UI.code.picks[k]); }); return ids; }
+function pickedIds() { var ids = [], seen = {}; Object.keys(UI.code.picks).forEach(function (k) { UI.code.picks[k].forEach(function (id) { if (!seen[id]) { seen[id] = 1; ids.push(id); } }); }); return ids; }
+// B06：同一组（共用电脑）只算一份
+function subUnitKey(id) { var s = subById(id); return s && s.group_id ? "g:" + s.group_id : "s:" + id; }
+function pickedUnits() { var seen = {}, out = []; pickedIds().forEach(function (id) { var k = subUnitKey(id); if (!seen[k]) { seen[k] = 1; out.push(id); } }); return out; }
+function codeAllCards(onlyKey) { var out = []; codeFilteredGroups().forEach(function (g) { if (onlyKey && g.key !== onlyKey) return; studentCards(g).forEach(function (st) { out.push({ key: st.key, ids: st.list.map(function (s) { return s.id; }) }); }); }); return out; }
+function codePickAll() { codeAllCards().forEach(function (c) { UI.code.picks[c.key] = c.ids; }); pageCode(); }
+function codePickInvert() { codeAllCards().forEach(function (c) { if (UI.code.picks[c.key]) delete UI.code.picks[c.key]; else UI.code.picks[c.key] = c.ids; }); pageCode(); }
+function codePickGroup(key) { var cs = codeAllCards(key), all = cs.length && cs.every(function (c) { return UI.code.picks[c.key]; }); cs.forEach(function (c) { if (all) delete UI.code.picks[c.key]; else UI.code.picks[c.key] = c.ids; }); pageCode(); }
 async function zipPicked() { await downloadZip(pickedIds()); }
 var BATCH_CHECK_BUSY = false;
 async function batchCheck(ids) {
   if (T.teacherDataStale) { toast("请刷新课堂资料后再批量检查", true); return false; }
   if (BATCH_CHECK_BUSY) { toast("正在批量检查，请稍候"); return false; }
   BATCH_CHECK_BUSY = true;
-  var n = 0, epoch = SESSION_EPOCH;
+  var n = 0, epoch = SESSION_EPOCH, doneUnits = {};
   try {
     for (var i = 0; i < ids.length; i++) {
       if (!sessionAlive(epoch)) throw Error("登入状态已改变");
       var s = subById(ids[i]); if (!s || s.checked) continue;
+      var uk = subUnitKey(s.id); if (doneUnits[uk]) continue; doneUnits[uk] = 1;   // B06：同组只确认一次
       await applyCheck(s.id, true); n++;
     }
     toast("✅ 已确认检查 " + n + " 组 / 单人作品"); return true;
@@ -3747,7 +3860,7 @@ async function batchCheck(ids) {
   finally { BATCH_CHECK_BUSY = false; }
 }
 async function checkPicked() {
-  var ids = pickedIds().filter(function (id) { var s = subById(id); return s && !s.checked; });
+  var ids = pickedUnits().filter(function (id) { var s = subById(id); return s && !s.checked; });
   if (!ids.length) { toast("没有待检查的所选作品"); return; }
   if (!await ask({ title: "检查所选作品？", text: "将所选 " + ids.length + " 条待检查记录及其同组作品标为检查过。", yes: "确认" })) return;
   if (await batchCheck(ids)) UI.code.picks = {};
@@ -5086,7 +5199,7 @@ function stuFiles() {
     return Number(!!cur&&b.week===cur)-Number(!!cur&&a.week===cur) || (b.week?weekNum(b.week):0)-(a.week?weekNum(a.week):0) || String(b.created_at).localeCompare(String(a.created_at));
   });
   var weeks=Array.from(new Set(list.map(function(f){return f.week||"";})));
-  var h=whoHTML()+'<div class="p53-pagehead"><div><div class="st-kicker">RESOURCES · '+studentText("课堂资料","CLASS MATERIALS")+'</div><h1>'+esc(tx("files"))+'</h1><p>'+studentText("找范例程序、讲义和课堂文件。","Find examples, slides and class files.")+'</p></div><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')"><span class="ui-glyph" data-ui-icon="refresh" aria-hidden="true"></span> '+studentText("刷新资料","Refresh files")+'</button></div>';
+  var h=whoHTML()+'<div class="p53-pagehead"><div><div class="st-kicker">RESOURCES · '+studentText("课堂资料","CLASS MATERIALS")+'</div><h1>'+esc(tx("files"))+'</h1><p>'+studentText("找范例程序、讲义和课堂文件。","Find examples, slides and class files.")+'</p></div><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')"><span class="ui-glyph" data-ui-icon="refresh" aria-hidden="true"></span> '+studentText("刷新资料","Refresh files")+'</button>'+((S.files||[]).length?'<button class="btn '+(STU.filePick?'':'ghost ')+'sm" type="button" onclick="stuFilePickToggle()">'+(STU.filePick?studentText("✓ 完成选择","✓ Done"):studentText("☑ 选多个下载","☑ Select to download"))+'</button>':'')+'</div>';
   if(!list.length){STU.filesWeek="";$("app").innerHTML=h+'<div class="card">'+emptyState("none",tx("no_files"),studentText("老师发了讲义或范例，就会出现在这里。","Your teacher's slides and examples will show up here."))+'</div>';return;}
   h+='<section class="card p53-resource-filter"><div class="p53-resource-controls"><label>'+studentText("搜索资料","Search files")+'<input id="p53FileSearch" type="search" placeholder="'+studentText("文件名、主题、说明","Name, topic, description")+'" oninput="studentResourceFilter()"></label><label>'+studentText("周次","Week")+'<select id="p53FileWeek" onchange="studentResourceFilter()"><option value="">'+studentText("全部周次","All weeks")+'</option>'+weeks.map(function(w){return '<option value="'+esc(w||"__general__")+'">'+esc(w?(w+(w===cur?studentText(" · 本周"," · Current week"):"")):tx("general"))+'</option>';}).join("")+'</select></label><button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filters")+'</button></div><p id="p53FileCount" role="status">'+studentText("显示 ","Showing ")+list.length+studentText(" 份资料"," files")+'</p></section><div id="p53Resources">';
   var last=null;
@@ -5094,10 +5207,12 @@ function stuFiles() {
     var wk=f.week||"", topic=wk?(topicOf(ME.level,wk)||""):"";
     if(wk!==last){if(last!==null)h+='</section>';h+='<section class="p53-file-group" data-p53-file-group><div class="p52-sectionhead"><h2>'+esc(wk?wk+(topic?" · "+topic:""):tx("general"))+'</h2>'+(wk&&ME.role==="student"?'<button class="btn ghost sm" onclick="navStuWeekProgress('+jsq(wk)+')">📊 '+studentText("这周进度","Week progress")+'</button>':"")+(wk&&wk===cur?'<span class="pill acc">'+studentText("本周","Current week")+'</span>':"")+'</div>';last=wk;}
     var searchable=[f.filename,f.description,wk,topic,wk?"":tx("general"),f.for_all?tx("for_all"):""].filter(Boolean).join(" ");
-    h+='<div class="file" data-p53-file-search="'+esc(searchable)+'" data-p53-file-week="'+esc(wk||"__general__")+'"><span class="fi">'+fileIcon(f.filename)+'</span><div class="sp"><div class="fn">'+esc(f.filename)+'</div><div class="muted">'+(f.description?esc(f.description)+" · ":"")+(f.for_all?esc(tx("for_all"))+" · ":"")+esc(fmtTime(f.created_at).slice(0,10))+'</div></div><button class="btn sm" onclick="downloadFile('+jsq(f.id)+',S.files)"><span class="ui-glyph" data-ui-icon="download" aria-hidden="true"></span> '+esc(tx("download"))+'</button></div>';
+    h+='<div class="file" data-p53-file-search="'+esc(searchable)+'" data-p53-file-week="'+esc(wk||"__general__")+'">'+(STU.filePick?'<input type="checkbox" class="bk-sfcb" value="'+esc(f.id)+'" aria-label="'+esc(f.filename)+'"'+((STU.filePicks||{})[f.id]?' checked':'')+' onchange="stuFilePick(this.value,this.checked)">':'')+'<span class="fi">'+fileIcon(f.filename)+'</span><div class="sp"><div class="fn">'+esc(f.filename)+'</div><div class="muted">'+(f.description?esc(f.description)+" · ":"")+(f.for_all?esc(tx("for_all"))+" · ":"")+esc(fmtTime(f.created_at).slice(0,10))+'</div></div><button class="btn sm" onclick="downloadFile('+jsq(f.id)+',S.files)"><span class="ui-glyph" data-ui-icon="download" aria-hidden="true"></span> '+esc(tx("download"))+'</button></div>';
   });
   h+='</section></div><div class="card" id="p53FileEmpty" hidden>'+emptyState("search",studentText("没有符合筛选的资料","No matching files"),studentText("换个关键字，或清除筛选。","Try another word or clear the filter."),'<button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filter")+'</button>')+'</div>';
+  if(STU.filePick)h+='<div class="pickbar"><b>'+studentText("已选 ","Selected ")+'<span id="bkSfN">0</span></b><button class="btn ghost sm" type="button" onclick="stuFilePickAll(true)">'+studentText("全选显示中的","Select shown")+'</button><button class="btn ghost sm" type="button" onclick="stuFilePickAll(false)">'+studentText("取消","Clear")+'</button><button class="btn sm" id="bkSfGo" type="button" onclick="stuFileZip()">⬇ '+studentText("下载 ZIP","Download ZIP")+'</button></div>';
   $("app").innerHTML=h;
+  if(STU.filePick)stuFileBarPaint();
   if(STU.filesWeek){var fw=STU.filesWeek,sel=$("p53FileWeek");STU.filesWeek="";if(sel){if(![].some.call(sel.options,function(o){return o.value===fw;})){toast(studentText(fw+" 还没有资料",fw+": no files yet"));}else{sel.value=fw;studentResourceFilter();}}}
 }
 /* =================================================================
@@ -5245,8 +5360,9 @@ async function stuCode() {
 function studentLibraryBody(app,L,files,subs,nf,np,filters) {
   var ip = infoPair(t4("code_tip"));
   var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box;
-  h += '<div class="row p53-code-actions"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button><span class="muted droph">' + esc(t4("drop")) + "</span></div>" + filters;
+  h += '<div class="row p53-code-actions"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button>' + ((L.subs || []).length || (L.files || []).length ? '<button class="btn ' + (STU.codePick ? "" : "ghost ") + '" type="button" onclick="stuCodePickToggle()">' + (STU.codePick ? studentText("✓ 完成选择", "✓ Done") : studentText("☑ 选多个下载", "☑ Select to download")) + "</button>" : "") + '<span class="muted droph">' + esc(t4("drop")) + "</span></div>" + filters;
   var mine = files.length ? '<div class="llist">' + files.map(function (f) {
+    if (STU.codePick) return stuCodeCB("f:" + f.id, kindIcon(f.kind) + " <b>" + esc(f.title) + '</b> <small class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16)) + "</small>");
     return '<button type="button" class="lrow clrow" onclick="clOpenFile(' + jsq(f.id) + ')"><span class="fi">' + kindIcon(f.kind) + '</span><span class="sp"><b>' + esc(f.title) + '</b><small class="muted">' + esc(fmtTime(f.updated_at).slice(0, 16))
       + (f.kind !== "ino" && f.size ? " · " + fmtSize(f.size) : "") + (f.nver ? " · " + esc(t4("ver_n").replace("{N}", f.nver)) : "") + "</small></span><span class=\"chev\">›</span></button>";
   }).join("") + "</div>" : '<div class="empty">' + esc(Object.values(STU.libraryFilter||{}).some(Boolean)?studentText("没有符合筛选的保存作品。","No matching saved work."):t4("none_mine")) + "</div>";
@@ -5260,12 +5376,15 @@ function studentLibraryBody(app,L,files,subs,nf,np,filters) {
     var head = '<span class="wk">' + g.w + '</span><span class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(topicOf(g.items[0].level || ME.level, g.w)) + "</span>"
       + g.items.map(function (s) { return '<span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.kind === "mblock" ? "🧩 " : "") + esc(taskLabelS(s.task)) + "</span>"; }).join("");
     var body = '<div class="llist">' + g.items.map(function (s) {
+      if (STU.codePick) return stuCodeCB("s:" + s.id, kindIcon(s.kind) + " <b>" + esc(taskLabelS(s.task)) + '</b> <small class="muted">' + esc(fmtTime(s.created_at).slice(0, 16)) + (s.photos && s.photos.length ? " · 🖼️ " + s.photos.length : "") + "</small>");
       return '<button type="button" class="lrow clrow" onclick="clOpenSub(' + jsq(s.id) + ')"><span class="fi">' + kindIcon(s.kind) + '</span><span class="sp"><b>' + esc(taskLabelS(s.task)) + '</b><small class="muted">'
         + esc(fmtTime(s.created_at).slice(0, 16)) + " · " + esc(s.checked ? t4("checked") : t4("pending")) + (s.photos && s.photos.length ? " · 🖼️ " + s.photos.length : "") + '</small></span><span class="chev">›</span></button>';
     }).join("") + "</div>";
-    return foldHTML("cl:w:" + g.w, gi === 0, head, body, "", filtering);
+    return foldHTML("cl:w:" + g.w, gi === 0, head, body, "", filtering || STU.codePick);
   }).join("") + "</div>";
+  if (STU.codePick) h += '<div class="pickbar"><b>' + studentText("已选 ", "Selected ") + '<span id="bkScN">0</span></b><button class="btn ghost sm" type="button" onclick="stuCodePickAll(true)">' + studentText("全选", "Select all") + '</button><button class="btn ghost sm" type="button" onclick="stuCodePickAll(false)">' + studentText("取消", "Clear") + '</button><button class="btn sm" id="bkScGo" type="button" onclick="stuCodeZip()">⬇ ' + studentText("下载 ZIP", "Download ZIP") + "</button></div>";
   app.innerHTML = h;
+  if (STU.codePick) stuCodeBarPaint();
 }
 function clSub(id) { return ((CL.lib || {}).subs || []).filter(function (s) { return s.id === id; })[0]; }
 function clFile(id) { return ((CL.lib || {}).files || []).filter(function (f) { return f.id === id; })[0]; }

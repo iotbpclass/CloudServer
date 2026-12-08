@@ -687,3 +687,32 @@ body:not([data-p51-role]):not(.printpage){background-image:radial-gradient(circl
 .card.login .err::before{content:"⚠";font-weight:900}
 @keyframes lgshake{0%,100%{transform:none}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 @media (prefers-reduced-motion:reduce){.card.login .err{animation:none}.card.login .btn.wide:disabled::before{animation:none}}
+/* B 组：多选 + 批量 */
+.bk-bar{padding:10px 14px}.bk-bar .row{gap:8px;flex-wrap:wrap}
+.bk-prev{margin-top:12px}
+.bk-sum{font-weight:700;margin-bottom:8px}
+.bk-tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.bk-tbl th{text-align:left;font-size:12px;color:var(--muted);font-weight:800;padding:6px 8px;border-bottom:1px solid var(--line)}
+.bk-tbl td{padding:7px 8px;border-bottom:1px solid var(--line)}
+.bk-tbl tr.skip td{opacity:.55}
+.bk-cb{width:18px;height:18px;margin:0 4px 0 0;flex:none;accent-color:var(--accent,#0e7490)}
+.bk-trkbar{flex-wrap:wrap;row-gap:6px}
+.bk-sep{font-size:12px;font-weight:800;color:var(--muted);margin-left:6px}
+.file .bk-fcb,.file .bk-sfcb{width:18px;height:18px;margin:0 2px 0 0;flex:none;accent-color:var(--accent,#0e7490)}
+.bk-xcls .chips{margin-top:4px}.bk-xcls .chip{cursor:pointer;display:inline-flex;align-items:center}
+.bk-upq{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;max-height:260px;overflow:auto}
+.bk-upi{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.bk-upi:last-child{border-bottom:0}.bk-upi.fail{color:#b91c1c}.bk-upi.skip{opacity:.65}
+.bk-pickrow{cursor:pointer;gap:10px}.bk-pickrow input{width:18px;height:18px;flex:none;accent-color:var(--accent,#0e7490)}
+label.rp-q{cursor:pointer;gap:10px}label.rp-q input{width:18px;height:18px;flex:none}
+.bk-zipui{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:9999;display:flex;align-items:center;gap:10px;width:min(460px,calc(100vw - 24px));padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:13.5px}
+.bk-zipbar{width:90px;height:6px;border-radius:4px;background:var(--panel2);overflow:hidden;flex:none}.bk-zipbar i{display:block;height:100%;background:var(--accent,#0e7490)}
+/* B 组：批量列在手机上占满宽度、横向一行可以左右滑，不会挤成一团盖住名单 */
+.pickbar.bk-trkbar{max-width:calc(100vw - 24px);width:max-content;flex-wrap:nowrap}
+body:has(.pickbar) #app{padding-bottom:140px}
+@media (max-width:700px){
+  .pickbar.bk-trkbar{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:8px 10px;border-radius:14px}
+  .pickbar.bk-trkbar>*{flex:none}
+  .pickbar.bk-trkbar .btn.sm{padding:6px 10px}
+  .pickbar.bk-trkbar{width:calc(100vw - 24px)}
+}

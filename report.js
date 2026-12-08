@@ -486,13 +486,36 @@ function repSendAll(cid, m) {
   var c = findClass(cid);
   var q = repEligible(c, m).map(function (s) { return repRow(s.id, m); }).filter(function (r) { return r && r.status === "ok"; });
   if (!q.length) { toast("没有审核好、还没发的月报"); return; }
-  REP.q = { cid: cid, m: m, ids: q.map(function (r) { return r.id; }), done: {} };
+  // B12：先选这次要发给谁（默认全选），确认月份，再开始一个一个发
+  REP.q = { cid: cid, m: m, ids: q.map(function (r) { return r.id; }), done: {}, pick: true, sel: {} };
+  REP.q.ids.forEach(function (id) { REP.q.sel[id] = true; });
   var b = openSheet('<div id="repQ"></div>', function () { REP.q = null; repRefreshPage(); });
   b.querySelector(".sheet").style.maxWidth = "520px";
   repQDraw();
 }
+function repQPickHTML(Q) {
+  var c = findClass(Q.cid), rows = Q.ids.map(function (id) { return REP.rows.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+  var n = rows.filter(function (r) { return Q.sel[r.id]; }).length;
+  return "<h2>📨 选要发的月报</h2>"
+    + '<div class="nextbar"><div class="sp"><b>' + esc(c ? c.name : "") + " · " + esc(repMonthLabel(Q.m, "zh")) + '</b><div class="muted">只列出<b>已审核、还没发</b>的。已经发过的不会出现在这里，不会重发。</div></div></div>'
+    + '<div class="row" style="margin:10px 0 6px"><b>已选 ' + n + " / " + rows.length + '</b><span class="sp"></span><button class="btn ghost sm" type="button" onclick="repQPickAll(true)">全选</button><button class="btn ghost sm" type="button" onclick="repQPickAll(false)">全不选</button></div>'
+    + rows.map(function (r) {
+      var s = findStudent(r.student_id), ph = s && waNumber(s.phone);
+      return '<label class="rp-q"><input type="checkbox"' + (Q.sel[r.id] ? " checked" : "") + ' onchange="repQPick(' + jsq(r.id) + ',this.checked)"><span class="sp">' + esc(s ? s.name : "?") + ' <small class="muted">' + esc((s && s.parent) || "") + " " + (ph ? esc(s.phone) : "⚠ 没有家长电话") + "</small></span></label>";
+    }).join("")
+    + '<div class="acts"><button class="btn wa" type="button"' + (n ? "" : " disabled") + ' onclick="repQStart()">开始发送（' + n + " 位）</button></div>";
+}
+function repQPick(id, on) { var Q = REP.q; if (!Q) return; Q.sel[id] = !!on; repQDraw(); }
+function repQPickAll(on) { var Q = REP.q; if (!Q) return; Q.ids.forEach(function (id) { Q.sel[id] = !!on; }); repQDraw(); }
+function repQStart() {
+  var Q = REP.q; if (!Q) return;
+  var ids = Q.ids.filter(function (id) { return Q.sel[id]; });
+  if (!ids.length) return;
+  Q.ids = ids; Q.pick = false; repQDraw();
+}
 function repQDraw() {
   var Q = REP.q, el = $("repQ"); if (!Q || !el) return;
+  if (Q.pick) { el.innerHTML = repQPickHTML(Q); return; }
   var rows = Q.ids.map(function (id) { return REP.rows.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
   var withPh = rows.filter(function (r) { var s = findStudent(r.student_id); return s && waNumber(s.phone); });
   var noPh = rows.filter(function (r) { return withPh.indexOf(r) < 0; });
