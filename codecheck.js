@@ -129,6 +129,7 @@ function ccSlotHTML(s, code) {
     + '<div class="cc-ed"><pre class="codev">' + esc(code || "") + "</pre></div>"
     + '<div class="cc-res" aria-live="polite"></div>'
     + '<div class="cc-hist"></div>'
+    + '<div class="cc-rem"></div>'
     + "</div>";
 }
 async function ccMount(root, list, codes) {
@@ -150,12 +151,15 @@ async function ccMount(root, list, codes) {
       st.result = pre;
       var sel = el.querySelector(".cc-board"); if (sel && pre.board) { sel.value = pre.board; st.board = pre.board; }
       el.querySelector(".cc-res").innerHTML = ccResultHTML(id, pre, {});
+      ccRemDraw(id);
       st.ed.setDiagnostics((pre.diagnostics || []).filter(function (d) { return d.main; }));
       ccStale(id);
     }
   });
   ccHealthChip(root);
-  ccLoadHist(Array.prototype.map.call(slots, function (el) { return el.getAttribute("data-cc"); }));
+  var ids = Array.prototype.map.call(slots, function (el) { return el.getAttribute("data-cc"); });
+  ccLoadHist(ids);
+  ccRemLoad(ids);
 }
 async function ccHealthChip(root) {
   var h = await ccHealth();
@@ -219,6 +223,7 @@ async function ccVerify(id) {
   res.innerHTML = ccResultHTML(id, r, { copy: !!(st && st.editing && code !== st.orig) });
   if (st && st.ed) st.ed.setDiagnostics(r.ok ? (r.diagnostics || []).filter(function (d) { return d.main; }) : []);
   if (r.ok) ccSaveResult(id, r, !!(st && st.editing && code !== st.orig));
+  ccRemDraw(id);
 }
 function ccResultHTML(id, r, o) {
   if (!r.ok) {
@@ -390,6 +395,112 @@ function ccBatchOpen(id) {
   viewSubs(ids);
 }
 
+/* ---------------- Code 备注（setup3t.sql，只有老师看得到） ----------------
+   写这份 Code 有什么问题；学生重交、作品删掉，备注都还在 */
+CC.rem = {}; CC.noRem = false;
+var CC_REM_CHIPS = ["漏分号", "名字拼错 / 大小写", "括号没配对", "缺 #include / 库", "写在 setup/loop 外面", "板子选错", "if 里用了 =", "接线脚位跟 Code 不一样", "跟别人一样（抄？）", "已经口头讲过", "下堂课再检查"];
+function ccRemOf(s) {   // 这份作品的备注：同一个作品，或同一个学生同一周同一任务（重交前写的）
+  return (CC.rem["s:" + s.student_id] || []).filter(function (r) { return r.submission_id === s.id || (r.week === s.week && r.task === s.task); });
+}
+async function ccRemLoad(ids) {
+  if (CC.noRem) return;
+  var subs = ids.map(subById).filter(Boolean); if (!subs.length) return;
+  var sids = Array.from(new Set(subs.map(function (s) { return s.student_id; }).filter(Boolean)));
+  if (sids.length) {
+    var r = await sb.from("code_remarks").select("*").in("student_id", sids).order("created_at", { ascending: false });
+    if (r.error) { if (/code_remarks/.test(r.error.message || "") || r.error.code === "42P01") { CC.noRem = true; subs.forEach(function (s) { ccRemDraw(s.id); }); } return; }
+    sids.forEach(function (sid) { CC.rem["s:" + sid] = []; });
+    (r.data || []).forEach(function (x) { (CC.rem["s:" + x.student_id] = CC.rem["s:" + x.student_id] || []).push(x); });
+  }
+  subs.forEach(function (s) { ccRemDraw(s.id); });
+}
+function ccRemDraw(id) {
+  var el = ccEl(id), s = subById(id); if (!el || !s) return;
+  var box = el.querySelector(".cc-rem"); if (!box) return;
+  if (CC.noRem) { box.innerHTML = '<div class="muted cc-remoff">📝 备注功能要先在 Supabase 跑 setup3t.sql</div>'; return; }
+  var L = ccRemOf(s), keep = box.querySelector("textarea") ? box.querySelector("textarea").value : "";
+  var st = CC.eds[id], res = st && st.result;
+  box.innerHTML = '<div class="cc-remh"><b>📝 备注</b> ' + tipI("写这份 Code 有什么问题，给自己以后看。<b>只有你看得到</b>，学生和家长看不到。<br>学生重交以后，之前的备注还会留着。<br>想看一个学生全部的备注：学生资料 →「📝 Code 备注」。") + (L.length ? '<span class="muted">' + L.length + " 条</span>" : "") + "</div>"
+    + (L.length ? '<div class="cc-reml">' + L.map(function (r) { return ccRemItemHTML(r, id); }).join("") + "</div>" : "")
+    + '<div class="cc-chips">' + (res && res.ok && res.diagnostics && res.diagnostics.some(function (d) { return d.severity === "error"; }) ? '<button type="button" class="chip hot" onclick="ccRemFromErr(' + jsq(id) + ')">＋ 用编译错误</button>' : "")
+    + CC_REM_CHIPS.map(function (c) { return '<button type="button" class="chip" onclick="ccRemAdd(' + jsq(id) + ',this.textContent)">' + esc(c) + "</button>"; }).join("") + "</div>"
+    + '<textarea class="cc-remt" rows="2" maxlength="2000" placeholder="例如：第 4 行漏分号；ledPin 拼成 ledpin。已经跟他讲了。">' + esc(keep) + "</textarea>"
+    + '<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" onclick="ccRemSave(' + jsq(id) + ',this)">💾 存备注</button></div>';
+}
+function ccRemItemHTML(r, id) {
+  var c = r.compile || {}, tag = c.status === "pass" ? '<span class="cc-hc pass">✓ 编译过</span>' : c.status === "fail" ? '<span class="cc-hc fail">✗ ' + (c.errors || 0) + " 错</span>" : "";
+  var older = id && r.submission_id !== id ? '<span class="muted">（重交前）</span>' : "";
+  return '<div class="cc-remi"><div class="cc-remm"><span class="muted">' + esc(fmtTime(r.created_at).slice(5, 16)) + "</span>" + tag + older + '<span class="sp"></span>'
+    + '<button class="btn ghost sm" onclick="ccRemEdit(' + r.id + ')" aria-label="改">✏️</button><button class="btn ghost sm" onclick="ccRemDel(' + r.id + ')" aria-label="删">🗑</button></div>'
+    + '<div class="cc-remb">' + esc(r.body) + "</div></div>";
+}
+function ccRemAdd(id, text) {
+  var el = ccEl(id), t = el && el.querySelector(".cc-remt"); if (!t) return;
+  t.value = t.value.trim() ? t.value.replace(/[；;，,\s]*$/, "") + "；" + text : text;
+  t.focus();
+}
+function ccRemFromErr(id) {
+  var st = CC.eds[id], r = st && st.result; if (!r || !r.ok) return;
+  var parts = r.diagnostics.filter(function (d) { return d.severity === "error"; }).slice(0, 4).map(function (d) {
+    var ex = ccExplain(d.message), short = ex ? ex.split(/[：:]/)[0] : d.message;
+    return (d.main && d.line ? "第 " + d.line + " 行 " : "") + short;
+  });
+  ccRemAdd(id, parts.join("；"));
+}
+async function ccRemSave(id, btn) {
+  var el = ccEl(id), s = subById(id), t = el && el.querySelector(".cc-remt"); if (!t || !s) return;
+  var body = t.value.trim(); if (!body) { toast("先写点东西", true); t.focus(); return; }
+  var st = CC.eds[id], r = st && st.result && st.result.ok ? st.result : null;
+  var row = { submission_id: id, student_id: s.student_id, name: s.name, class_name: s.class_name, level: s.level, week: s.week, task: s.task, body: body,
+    compile: r ? { status: r.status, errors: countSev(r, "error"), warnings: countSev(r, "warning"), board: r.board } : {} };
+  btn.disabled = true;
+  var x = await sb.from("code_remarks").insert(row);
+  btn.disabled = false;
+  if (x.error) { if (/code_remarks/.test(x.error.message || "")) { CC.noRem = true; ccRemDraw(id); return; } alertBox(friendlyDbError(x.error)); return; }
+  t.value = ""; toast("📝 备注存好了");
+  await ccRemLoad([id]);
+}
+function ccRemFind(rid) { var out = null; Object.keys(CC.rem).forEach(function (k) { (CC.rem[k] || []).forEach(function (r) { if (r.id === rid) out = r; }); }); return out; }
+async function ccRemEdit(rid) {
+  var r = ccRemFind(rid); if (!r) return;
+  var v = await ask({ title: "改备注", input: true, value: r.body, yes: "存" });
+  if (v == null) return; v = String(v).trim(); if (!v) { toast("不能空白（要删就按 🗑）", true); return; }
+  var x = await sb.from("code_remarks").update({ body: v, updated_at: new Date().toISOString() }).eq("id", rid);
+  if (x.error) { alertBox(friendlyDbError(x.error)); return; }
+  r.body = v; ccRemRefreshAll();
+}
+async function ccRemDel(rid) {
+  var r = ccRemFind(rid); if (!r) return;
+  if (!(await ask({ title: "删掉这条备注？", text: r.body.slice(0, 120), yes: "🗑 删掉", danger: true }))) return;
+  var x = await sb.from("code_remarks").delete().eq("id", rid);
+  if (x.error) { alertBox(friendlyDbError(x.error)); return; }
+  Object.keys(CC.rem).forEach(function (k) { CC.rem[k] = (CC.rem[k] || []).filter(function (y) { return y.id !== rid; }); });
+  ccRemRefreshAll();
+}
+function ccRemRefreshAll() {
+  document.querySelectorAll(".cc[data-cc]").forEach(function (el) { ccRemDraw(el.getAttribute("data-cc")); });
+  if ($("ccRemStu")) ccRemStudentDraw($("ccRemStu").getAttribute("data-sid"));
+}
+// 学生资料 →「📝 Code 备注」：这个学生全部的备注
+async function ccRemStudent(sid) {
+  var st = findStudent(sid); if (!st) return;
+  openSheet('<h2>📝 ' + esc(st.name) + " 的 Code 备注 " + tipI("你检查 Code 时写的备注，只有你看得到。最新的在最上面。") + '</h2><div id="ccRemStu" data-sid="' + esc(sid) + '"><div class="muted">载入中…</div></div>');
+  var r = await sb.from("code_remarks").select("*").eq("student_id", sid).order("created_at", { ascending: false });
+  if (r.error) { var e = $("ccRemStu"); if (e) e.innerHTML = /code_remarks/.test(r.error.message || "") ? '<div class="muted">要先在 Supabase 跑 setup3t.sql</div>' : '<div class="err">' + esc(friendlyDbError(r.error)) + "</div>"; return; }
+  CC.rem["s:" + sid] = r.data || [];
+  ccRemStudentDraw(sid);
+}
+function ccRemStudentDraw(sid) {
+  var box = $("ccRemStu"); if (!box) return;
+  var L = CC.rem["s:" + sid] || [];
+  if (!L.length) { box.innerHTML = '<div class="muted">还没有备注。检查 Code 时，在 Code 下面的「📝 备注」写。</div>'; return; }
+  box.innerHTML = '<div class="cc-reml">' + L.map(function (r) {
+    var sub = r.submission_id ? subById(r.submission_id) : null;
+    return '<div class="cc-remw"><div class="cc-remwk"><b>' + esc(r.week || "") + "</b> · " + esc(r.task === "base" || r.task === "基础" ? "基础" : r.task || "") + (r.class_name ? ' <span class="muted">' + esc(r.class_name) + "</span>" : "") + '<span class="sp"></span>'
+      + (sub ? '<button class="btn ghost sm" onclick="closeSheets(true);viewSubs([' + jsq(sub.id) + '])">打开作品</button>' : '<span class="muted">作品已删</span>') + "</div>" + ccRemItemHTML(r, null) + "</div>";
+  }).join("") + "</div>";
+}
+
 /* ---------------- 连续检查 = 先自动 Verify ----------------
    编译通过（只有警告也算）→ 自动「通过」（跟老师按通过走同一条路 applyCheck）
    有错误 / mBlock / 空白模板 / 服务出问题 → 留下来给老师一份一份看（打开时直接显示编译结果） */
@@ -476,6 +587,11 @@ async function ccSettings() {
     + ".cc-diff .cm-editor,.cc-diff .cm-mergeView{border:1px solid var(--line);border-radius:10px;max-height:70vh}.cc-diff .cm-mergeView .cm-editor{border:0}.sheet.cc-wide{max-width:min(1200px,96vw)}"
     + ".cc-blist{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:60vh;overflow:auto}.cc-bi{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}.cc-bi.pass{border-color:color-mix(in srgb,#22c55e 50%,var(--line))}.cc-bi.fail{border-color:color-mix(in srgb,#ef4444 55%,var(--line))}.cc-bl{font-weight:800;font-size:13px}.cc-bfirst{flex-basis:100%;font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}"
     + "html.dark .cc-st.pass{background:#14532d;color:#bbf7d0}html.dark .cc-st.err{background:#7f1d1d;color:#fecaca}html.dark .cc-st.warn{background:#78350f;color:#fde68a}html.dark .cc-hc.pass{color:#86efac}html.dark .cc-hc.fail{color:#fca5a5}"
+    + ".cc-rem{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2)}.cc-rem:empty{display:none}.cc-remh{display:flex;gap:6px;align-items:center;margin-bottom:6px}"
+    + ".cc-reml{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}.cc-remi{padding:8px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}.cc-remm{display:flex;gap:6px;align-items:center;font-size:12px}.cc-remm .btn{padding:2px 6px}.cc-remb{white-space:pre-wrap;word-break:break-word;margin-top:4px;font-size:14px}"
+    + ".cc-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.cc-chips .chip{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}.cc-chips .chip.hot{border-color:#ef4444;color:#b91c1c;font-weight:800}"
+    + ".cc-remt{width:100%;resize:vertical;min-height:56px}.cc-remw{display:flex;flex-direction:column;gap:4px}.cc-remwk{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.cc-remoff{font-size:12.5px}"
+    + "html.dark .cc-chips .chip.hot{color:#fca5a5}"
     + "@media (prefers-reduced-motion:reduce){.cc-spin{animation:none}}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 })();
