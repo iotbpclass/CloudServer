@@ -55,6 +55,7 @@ function battleDraw(){
     :'<div class="bt-end lose"><b>💥 大爆炸！'+esc(nm)+' 还剩 '+Math.round(b.hp)+'%</b>等老师按「重新开始」再打一次（成绩只算第一次作答）</div>';
   BTQ=null; quizDraw(); v.insertAdjacentHTML('afterbegin', end);
   if(b.result==='lose' && BT_BOOMED!==b.bid){ BT_BOOMED=b.bid; btBoomFx(); }
+  if(b.result==='win' && BT_WONCHK!==b.bid){ BT_WONCHK=b.bid; if(typeof partsCheck==='function') partsCheck(true); }   // 6.1：打赢掉碎片 → 弹出来
   QPOLL=setTimeout(quizLoad, b.result==='lose'?2000:5000);
 }
 function btTick(){
@@ -79,7 +80,7 @@ async function btAnswer(ans){
   v.firstChild.onclick=btNext;
   BT_NEXT=setTimeout(btNext, j.right?1800:3200);
 }
-var BT_NEXT=null, BT_BOOMED=null;
+var BT_NEXT=null, BT_BOOMED=null, BT_WONCHK=null;
 // 打不死：手机也跟着大爆炸
 function btBoomFx(){
   var el=document.createElement('div'); el.className='bt-boom'; el.innerHTML='<b>💥</b>';
@@ -546,7 +547,8 @@ function drawBoss(j) {
   players.forEach(function (r, i) {
     var p = PA[r.name];
     if (!p) {
-      var el = document.createElement("div"); el.className = "qp" + (BT.boom ? " blown" : "") + (r.pet && r.pet.bond_lv >= 9 ? " qp-vip" : "");   // 亲密度 Lv9：入场特效 el.innerHTML = '<div class="qp-sh"></div><div class="qp-body"><div class="qp-sv"></div></div>';
+      var el = document.createElement("div"); el.className = "qp" + (BT.boom ? " blown" : "") + (r.pet && r.pet.bond_lv >= 9 ? " qp-vip" : "");   // 亲密度 Lv9：入场特效
+      el.innerHTML = '<div class="qp-sh"></div><div class="qp-body"><div class="qp-sv"></div></div>';
       Tm.appendChild(el); p = PA[r.name] = { el: el, x: Math.random() < .5 ? -8 : 108, y: 64 + Math.random() * 22, busy: false, q: [], face: 1 };
       qpPlace(p, p.x, p.y, 0); (function (pp) { setTimeout(function () { qpWander(pp); }, 60 + Math.random() * 500); })(p);
     }
@@ -581,8 +583,10 @@ async function raceTick() {
   if (!$("qrace")) return;
   if (j.ok && j.battle && (j.battle.state === "lobby" || j.battle.state === "live") && RACE_MODE !== "boss") { setRaceMode("boss"); return; }
   if (j.ok) {
+    try {
     if (RACE_MODE === "boss") { $("qrT").textContent = "📝 " + j.class_name + (j.open ? " · " + j.week : ""); $("qrS").textContent = j.open ? "每个人用自己的手机答 · 答对越快，扣越多血！" : "问答已经关了"; drawBoss(j); }
     else drawRace(j);
+    } catch (e) { console.error("raceTick", e); }
   }
   RACE_T = setTimeout(raceTick, RACE_MODE === "boss" ? 1000 : 2000);
 }
@@ -974,7 +978,7 @@ async function dailySubmit(){
     if(!sessionAlive(epoch)||DD!==model||$("dailyView")!==view)return;
     if(r.error||!r.data||!r.data.ok)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
     DD=r.data;DANS={};window.scrollTo(0,0);
-    if(DD.done&&typeof partsCheck==="function")partsCheck();
+    if(DD.done&&typeof partsCheck==="function")partsCheck(true);
   }catch(e){
     if(sessionAlive(epoch)&&DD===model&&$("dailyView")===view){toast(dT("交卷结果未确认。请先重新载入核对。","Submission unconfirmed. Reload to check."),true);model.unconfirmed=true;}
   }finally{

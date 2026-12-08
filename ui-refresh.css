@@ -614,3 +614,7 @@ body.playing .v55-net,body.proj .v55-net,body.printpage .v55-net{display:none}
 .st-mode{white-space:nowrap;flex:none}   /* 手机上「● 上课模式」不再被挤成直的 */
 /* 上课中胶囊有 class="live"，被全站旧的 .live（9px 小圆点）样式盖掉 → 变成一颗小圆圈、字溢出。这里改回胶囊 */
 .st-mode.live{display:inline-flex;width:auto;height:auto;border-radius:100px;background:var(--panel);box-shadow:none;animation:none}
+/* 6.1：控制中心跳去发布资料时闪一下 */
+.v61-flash{animation:v61flash 1.5s ease}
+@keyframes v61flash{0%,100%{box-shadow:none}25%,60%{box-shadow:0 0 0 3px var(--accent)}}
+@media(prefers-reduced-motion:reduce){.v61-flash{animation:none;outline:3px solid var(--accent)}}

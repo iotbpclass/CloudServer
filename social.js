@@ -90,7 +90,15 @@ function socAgo(iso) { return typeof agoText === "function" ? agoText(iso) : Str
     + ".visit-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}"
     + ".petpg .vbadges{margin-top:14px;background:#fffaf0;border:2px solid #f1e3c8;border-radius:14px;padding:10px 12px}.petpg .vbadges>b{color:#5a3a10}"
     + "html.dark .petpg .bondbar,html.dark .petpg .vbadges{background:var(--panel2);border-color:var(--line)}html.dark .petpg .bondbar b,html.dark .petpg .vbadges>b{color:#f9a8d4}html.dark .petpg .bondbar small{color:var(--ink3)}html.dark .petpg .bondbar .bb-today{background:rgba(236,72,153,.18);color:#f9a8d4}"
-    + "@media (prefers-reduced-motion:reduce){.qp.qp-vip .qp-body,.qp.qp-vip::after{animation:none}}";
+    + "@media (prefers-reduced-motion:reduce){.qp.qp-vip .qp-body,.qp.qp-vip::after{animation:none}}"
+    // 6.1：送礼 / 打招呼 / 收到礼物的飞行动画
+    + ".socfly{position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden}"
+    + ".socfly i{position:absolute;bottom:-60px;font-style:normal;font-size:40px;animation:socfly 1.7s cubic-bezier(.2,.7,.3,1) forwards}"
+    + ".socfly .cap{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);max-width:86vw;padding:12px 20px;border-radius:22px;background:var(--panel);color:var(--ink);font-weight:900;font-size:17px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.22);animation:socfcap 2.2s ease forwards}"
+    + ".socfly .big{display:block;font-size:64px;line-height:1.1;margin-bottom:2px}"
+    + "@keyframes socfly{0%{transform:translateY(0) scale(.6) rotate(0);opacity:0}15%{opacity:1}100%{transform:translateY(calc(-100vh - 80px)) scale(1.15) rotate(var(--r,20deg));opacity:0}}"
+    + "@keyframes socfcap{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}25%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}"
+    + "@media (prefers-reduced-motion:reduce){.socfly i{display:none}.socfly .cap{animation:socfcapr 2.2s linear forwards}@keyframes socfcapr{0%,85%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0}}}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 })();
 
@@ -158,6 +166,35 @@ function socPoke(p) {
   return fx;
 }
 
+/* 6.1：飞行动画（送出 / 收到都用） */
+function socFly(icon, cap, extra) {
+  var old = document.querySelector(".socfly"); if (old) old.remove();
+  var el = document.createElement("div"); el.className = "socfly"; el.setAttribute("aria-hidden", "true");
+  var pool = [icon].concat(extra || ["✨", "💖", "⭐"]), h = "";
+  for (var k = 0; k < 12; k++) h += '<i style="left:' + (8 + Math.random() * 84).toFixed(1) + "%;animation-delay:" + (k * 0.08).toFixed(2) + "s;--r:" + Math.round(Math.random() * 60 - 30) + 'deg">' + pool[k % pool.length] + "</i>";
+  el.innerHTML = h + '<div class="cap"><span class="big">' + icon + "</span>" + cap + "</div>";
+  document.body.appendChild(el);
+  setTimeout(function () { el.remove(); }, 2400);
+}
+// 收到朋友的东西：飞一下 + 宠物跳一下。看过就标记已读（好友红点会跟着消失）
+async function socShowReceived() {
+  var r; try { r = await sb.rpc("social_home"); } catch (e) { return; }
+  if (r.error || !r.data || !r.data.ok) return;
+  var got = (r.data.events || []).filter(function (e) { return !e.mine && !e.seen && ["gift", "feed", "emo", "say"].indexOf(e.kind) >= 0; });
+  if (!got.length) return;
+  var e = got[0], it = e.item && typeof itemOf === "function" ? itemOf(e.item) : null, icon, cap;
+  if (e.item && e.item.indexOf("p:") === 0) it = { ic: "🧩", nm: sT("零件碎片", "a part piece") };
+  if (e.kind === "gift") { icon = it ? it.ic : "🎁"; cap = esc(e.who) + sT(" 送你 ", " gave you ") + esc(it ? it.nm : sT("礼物", "a gift")) + "！"; }
+  else if (e.kind === "feed") { icon = it ? it.ic : "🍖"; cap = esc(e.who) + sT(" 帮你的宠物喂了东西！", " fed your pet!"); }
+  else if (e.kind === "emo") { icon = SOC_EMO[e.n] || "👋"; cap = esc(e.who) + sT(" 跟你打招呼！", " says hi!"); }
+  else { icon = "💬"; var sy = SOC_SAY[e.n] || ["", ""]; cap = esc(e.who) + "：" + esc(sT(sy[0], sy[1])); }
+  if (got.length > 1) cap += '<br><small style="font-weight:700;opacity:.75">' + sT("还有 " + (got.length - 1) + " 个 → 去「好友」看", "+" + (got.length - 1) + " more in Friends") + "</small>";
+  socFly(icon, cap, ["🎁", "💖", "✨"]);
+  var pe = document.querySelector("#petEl svg"); if (pe) { pe.classList.remove("jump"); void pe.getBBox; pe.classList.add("jump"); }
+  sb.rpc("social_seen").then(function () {}, function () {});   // 要 .then() 才会真的送出去
+  socSetDot((r.data.requests || []).length);
+}
+
 function socAfterPetLoad() {
   if (!PD || !PD.ok) return;
   if (PD.social) socSetDot((PD.social.unseen || 0) + (PD.social.req || 0));
@@ -169,6 +206,7 @@ function socAfterPetLoad() {
   }
   if (PD.new_badges && PD.new_badges.length) socCelebrate(PD.new_badges);
   if (typeof partsCheck === "function") partsCheck();
+  if (PD.social && PD.social.unseen > 0 && location.hash === "#/s/pet") setTimeout(socShowReceived, PD.first_today ? 2400 : 500);   // 6.1：被送礼也有动画
   // Pet interaction animations remain user-triggered.
 }
 var SOC_DANCE = null;
@@ -263,7 +301,7 @@ async function palLoad(markSeen) {
   if (r.error || !r.data || !r.data.ok) { var v = $("palView"); if (v) v.innerHTML = '<div class="card"><div class="err">' + esc(r.error ? friendlyDbError(r.error) : (r.data && r.data.error) || "读不到") + "</div></div>"; return; }
   SF = r.data; palDraw();
   socSetDot(SF.requests.length);
-  if (markSeen && SF.unseen > 0) sb.rpc("social_seen").then(function () {});   // 要 .then() 才会真的送出去
+  if (markSeen && SF.unseen > 0) { if (!SF.events.some(function (e) { return !e.mine && !e.seen && ["gift", "feed", "emo", "say"].indexOf(e.kind) >= 0; })) sb.rpc("social_seen").then(function () {}); else socShowReceived(); }   // 要 .then() 才会真的送出去
 }
 function evText(e, titles) {
   var who = "<b>" + esc(e.who || "?") + "</b>", it = e.item && typeof itemOf === "function" ? itemOf(e.item) : null, itn = it ? esc(it.ic + " " + it.nm) : "";
@@ -362,8 +400,9 @@ function palSaySheet(fid) {
     btn.onclick = async function () {
       var k = btn.getAttribute("data-k"), n = +btn.getAttribute("data-n");
       var j = await petApi("friend_say", { p_fid: fid, p_kind: k, p_n: n });
-      if (!palMsg(j, sT("送出了 ", "Sent ") + (k === "emo" ? SOC_EMO[n] : "💬") + (j.pts ? "（+" + j.pts + " 🤝）" : ""))) return;
+      if (!j.ok) { palMsg(j); return; }
       b.close(); palAfter();
+      socFly(k === "emo" ? SOC_EMO[n] : "💬", sT("送给 ", "Sent to ") + esc(f.name) + "！" + (j.pts ? " +" + j.pts + " 🤝" : ""), ["💌", "✨", "💖"]);
     };
   });
 }
@@ -402,8 +441,9 @@ function palGiftSheet(fid) {
       if (bones < pr) { toast(sT("能量不够：要 ", "Not enough energy: need ") + pr + " ⚡", true); return; }
       if (!(await ask({ title: sT("送这个？", "Send this?"), text: sT("用 ", "Spend ") + pr + " ⚡ " + sT("买 ", "on ") + it.ic + " " + it.nm + sT(" 送给 ", " for ") + f.name + "？", yes: "🎁 " + sT("送", "Send") }))) return;
       var j = await petApi("friend_gift", { p_fid: fid, p_item: it.id });
-      if (!palMsg(j, "🎁 " + sT("送出了！", "Sent!") + (j.pts ? "（+" + j.pts + " 🤝）" : ""))) return;
+      if (!j.ok) { palMsg(j); return; }
       b.close(); palAfter();
+      socFly(it.ic, "🎁 " + sT("送给 ", "Sent to ") + esc(f.name) + "！" + (j.pts ? " +" + j.pts + " 🤝" : ""), ["🎁", "✨", "💖"]);
     };
   });
 }
@@ -425,8 +465,9 @@ function palFeedSheet(fid) {
       var it = itemOf(btn.getAttribute("data-id")), pr = socPrice(it);
       if (bones < pr) { toast(sT("能量不够：要 ", "Not enough energy: need ") + pr + " ⚡", true); return; }
       var j = await petApi("friend_feed", { p_fid: fid, p_item: it.id });
-      if (!palMsg(j, "🍖 " + sT("喂好了！", "Fed!") + (j.pts ? "（+" + j.pts + " 🤝）" : ""))) return;
+      if (!j.ok) { palMsg(j); return; }
       b.close(); palAfter();
+      socFly(it.ic, "🍖 " + sT("帮 ", "Fed ") + esc(f.name) + sT(" 喂好了！", "'s pet!") + (j.pts ? " +" + j.pts + " 🤝" : ""), ["🍖", "💖", "✨"]);
     };
   });
 }

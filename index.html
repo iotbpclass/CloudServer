@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=66">
+<link rel="stylesheet" href="ui-refresh.css?v=67">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1681,6 +1681,7 @@ function paintTop() {
 }
 var TEACHER_NAV = [["classes", "🏫", "课堂"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["quiz", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
 // Student workflow: the original submit route doubles as the Today workspace.
+var STU_DOTS = {}, STU_DOTS_T = 0;   // 6.1：学生底部导航红点（新碎片）
 function studentNav() {
   var today = ["submit", "🏠", LANG === "en" ? "Today" : "今日"];
   if (ME && ME.role === "demo") return [today, ["files", "📥", tx("nav_files")], ["chal", "🧩", cT("挑战", "Challenges")], ["pet", "🐾", gx("pet")]];
@@ -1821,7 +1822,8 @@ function route() {
     if (role === "demo" && ["submit", "files", "games", "pet", "play", "chal", "wire"].indexOf(sp) < 0) sp = "";
     if (!sp || !STUDENT_PAGES[sp]) { go("#/s/submit"); return; }
     if (sp === "quiz" && role !== "student") { go("#/s/submit"); return; }
-    paintNav("s", studentNav(), stuNavActive(sp));
+    paintNav("s", studentNav(), stuNavActive(sp), STU_DOTS);
+    if (role === "student" && typeof partsCheck === "function" && Date.now() - STU_DOTS_T > 60000) { STU_DOTS_T = Date.now(); partsCheck(); }
     STUDENT_PAGES[sp]();
     v54Enter(role + "/" + sp);
     return;
@@ -2131,9 +2133,11 @@ function teacherCodeFor(id, sessionOnly, todo) {
   F.q = ""; F.task = ""; F.todo = !!todo; F.picks = {}; F.open = {};
   go("#/t/code");
 }
-function teacherFilesFor(id) {
+function teacherFilesFor(id, mode) {
   var c = findClass(id); if (!c) return;
-  UI.filesTarget = "class:" + id; UI.filesWeek = c.week || ""; go("#/t/files");
+  UI.filesTarget = "class:" + id; UI.filesWeek = c.week || "";
+  if (mode) { UI.filesMode = mode; UI.filesFocus = true; }   // 6.1：控制中心直接跳到「发布资料」那一格
+  if (location.hash === "#/t/files") pageFiles(); else go("#/t/files");
 }
 function teacherReportFor() {
   var c = findClass(UI.trackerCls);
@@ -2175,7 +2179,7 @@ function teacherCenterHTML(list) {
   if (c.open) h += '<button class="btn red" onclick="stopClass(' + id + ')"><span class=ui-glyph data-ui-icon=stop aria-hidden=true></span> 下课</button>';
   h += '</div></div><div class="p52-action-group"><div class="p52-action-label">检查与协助</div><div class="tc-actions"><button class="btn' + (m.pending && !T.teacherDataStale ? '' : ' ghost') + '" onclick="teacherCodeFor(' + id + ',true,true)"' + (c.date ? "" : " disabled") + '><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 待检查 Code' + (m.pending ? ' <span class="p52-count">' + m.pending + '</span>' : '') + '</button><button class="btn ghost" onclick="teacherCodeFor(' + id + ',false,false)"><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 全部 Code</button>';
   if (waitingHelp().length) h += '<button class="btn ghost" onclick="teacherHelpFocus()"><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 查看举手队列（全班级 ' + waitingHelp().length + '）</button>';
-  h += '</div></div><div class="p52-action-group"><div class="p52-action-label">教学工具</div><div class="tc-actions"><button class="btn ghost" onclick="openProjector(' + id + ')"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button><button class="btn ghost" onclick="teacherFilesFor(' + id + ')"><span class=ui-glyph data-ui-icon=book aria-hidden=true></span> 课程资料</button>';
+  h += '</div></div><div class="p52-action-group"><div class="p52-action-label">教学工具</div><div class="tc-actions"><button class="btn ghost" onclick="openProjector(' + id + ')"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button><button class="btn ghost" onclick="teacherFilesFor(' + id + ',\'code\')"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 发 Code / 文件</button>';
   if (!demo) h += '<button class="btn ghost" onclick="teacherTrackerFor(' + id + ')"><span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> 学生进度</button>';
 
   h += '</div></div></div>';
@@ -2840,6 +2844,12 @@ function pageFiles() {
   if (UI.filesTarget && Array.prototype.some.call(sel.options, function (o) { return o.value === UI.filesTarget; })) sel.value = UI.filesTarget;
   UI.filesTarget = sel.value;
   fillFileWeeks();
+  if (UI.filesFocus) {   // 6.1：从控制中心「发 Code / 文件」进来 → 直接滚到发布格，光标放进去
+    UI.filesFocus = false;
+    var pub = document.querySelector(".p52-publish"), box = $("fCode") || $("fFile");
+    if (pub) { pub.scrollIntoView({ block: "start", behavior: "smooth" }); pub.classList.add("v61-flash"); setTimeout(function () { pub.classList.remove("v61-flash"); }, 1600); }
+    if (box && box.id === "fCode") setTimeout(function () { try { box.focus({ preventScroll: true }); } catch (e) {} }, 350);
+  }
 }
 function fillFileWeeks() {
   var v = $("fTarget").value, lvl = targetLevel(v), c = v.indexOf("class:") === 0 ? findClass(v.slice(6)) : null;
@@ -3918,7 +3928,7 @@ async function studentRefreshToday() {
     if (!sessionAlive(epoch)) return;
     var ok=await loadSubmissionData(ME.role==="demo");
     if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
-    if(ok) { saveDraft(); await stuSubmit(); if(sessionAlive(epoch)&&location.hash==="#/s/submit")paintNav("s",studentNav(),"submit"); }
+    if(ok) { saveDraft(); await stuSubmit(); if(sessionAlive(epoch)&&location.hash==="#/s/submit")paintNav("s",studentNav(),"submit",STU_DOTS); }
     else if($("stFresh")) $("stFresh").textContent=studentText("刷新失败，请重试","Refresh failed; try again");
   } catch(e) { if(sessionAlive(epoch)) { STU.dataStale=true; if($("stFresh")) $("stFresh").textContent=studentText("课堂状态未确认","Classroom status unconfirmed"); toast(friendlyDbError(e),true); } }
   finally { if(sessionAlive(epoch)) { if(location.hash==="#/s/submit" && $("p53TodayNext")) $("p53TodayNext").innerHTML=studentNextHTML(ME.role==="demo"); STU.todayBusy=false; if($("stRefresh")) $("stRefresh").disabled=false; } }
@@ -3985,7 +3995,7 @@ async function stuSubmit(force) {
     var epoch = SESSION_EPOCH;
     try { await refreshMe(); } catch (e) { return; }
     if (!sessionAlive(epoch) || STU.busy || STU.todayBusy || location.hash!=="#/s/submit") return;
-    if (was !== submissionContext() + "|" + ME.finishing) { saveDraft(); var ok=await loadStudentP2(); if (sessionAlive(epoch) && !STU.busy && location.hash==="#/s/submit") { paintNav("s", studentNav(), "submit"); if(ok) stuSubmit(); else submissionLoadError($("app")); } }
+    if (was !== submissionContext() + "|" + ME.finishing) { saveDraft(); var ok=await loadStudentP2(); if (sessionAlive(epoch) && !STU.busy && location.hash==="#/s/submit") { paintNav("s", studentNav(), "submit", STU_DOTS); if(ok) stuSubmit(); else submissionLoadError($("app")); } }
   }, 30000);
 }
 function pickTask(quiet) {

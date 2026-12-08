@@ -1,7 +1,7 @@
 /* 自动工程实作课 · 🧩 零件碎片 + 📖 零件图鉴（setup3l.sql）
    活动掉碎片（可主动查看奖励清单）→ 集满合成零件卡 → 集满一套送专属家具；重复 3 片换 1 片；好友可以送碎片（不能交换） */
 
-var PARTS = { defs: null, by: {}, view: null, busy: false };
+var PARTS = { defs: null, by: {}, view: null, busy: false, known: null };
 var RARE = [null, { zh: "普通", en: "Common", c: "#22d3ee" }, { zh: "稀有", en: "Rare", c: "#a78bfa" }, { zh: "传说", en: "Legendary", c: "#fbbf24" }];
 var PART_SETS = [["L1", "L1 基础套装", "L1 Starter Set", "s_neon"], ["L2", "L2 传感器套装", "L2 Sensor Set", "s_radar"], ["L3", "L3 工程师套装", "L3 Engineer Set", "s_bench"], ["L4", "L4 联网套装", "L4 Network Set", "s_router"], ["L5", "L5 物联网套装", "L5 IoT Set", "s_panel"]];
 var PART_SRC = { daily: ["📝 每日 3 题全对", "Daily 3 all correct"], det: ["🕵️ 侦探过关", "Detective solved"], wire: ["🔌 接线过关", "Wiring passed"], boss: ["⚔️ 打赢 Boss", "Boss defeated"], check: ["✅ 作品验收", "Project checked"], game: ["🎮 小游戏 Boss", "Mini-game Boss"], teacher: ["👩‍🏫 老师送的", "From teacher"], recycle: ["♻️ 3 换 1", "Recycled"], gift: ["🎁 好友送的", "Gift from a friend"], test: ["🧪 测试", "Test"] };
@@ -72,15 +72,29 @@ async function partsDefs() {
    新碎片：主动查看已发放的奖励
    ===================================================================== */
 // Rewards are already granted by the server. Viewing them never performs a draw.
-async function partsCheck() {
+async function partsCheck(announce) {
   if (!ME || ME.role !== "student") return;
   var epoch = SESSION_EPOCH;
   try {
     var r = await sb.rpc("part_unseen");
-    if (sessionAlive(epoch) && !r.error && Array.isArray(r.data)) partSetDot(r.data.length);
+    if (!sessionAlive(epoch) || r.error || !Array.isArray(r.data)) return;
+    var list = r.data, maxId = list.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0);
+    partSetDot(list.length);
+    // 6.1：刚做完活动（每日 3 题 / 侦探 / 接线 / Boss）→ 有新碎片就直接弹出来
+    var fresh = PARTS.known == null ? (announce ? list : []) : list.filter(function (x) { return Number(x.id) > PARTS.known; });
+    PARTS.known = Math.max(PARTS.known || 0, maxId);
+    if (announce && fresh.length && !document.querySelector("#modals .back")) { await partsDefs(); if (sessionAlive(epoch)) partGacha(fresh); }
   } catch (_) { /* badge indicator is optional */ }
 }
-function partSetDot(n) { var d = document.getElementById("partDot"); if (!d) return; d.textContent = n > 9 ? "9+" : String(n); d.style.display = n > 0 ? "" : "none"; }
+function partSetDot(n) {
+  var d = document.getElementById("partDot"); if (d) { d.textContent = n > 9 ? "9+" : String(n); d.style.display = n > 0 ? "" : "none"; }
+  // 底部导航「互动」也亮红点 → 进去后「图鉴」分页有数字 → 图鉴页最上面有「查看」
+  if (typeof STU_DOTS === "object" && STU_DOTS.pet !== (n > 0)) {
+    STU_DOTS.pet = n > 0;
+    var sp = (location.hash.split("/")[2] || "").split("?")[0];
+    if (location.hash.indexOf("#/s/") === 0 && typeof paintNav === "function") paintNav("s", studentNav(), stuNavActive(sp), STU_DOTS);
+  }
+}
 function partProgress(h, d) {
   h = h || {};
   var n = Math.max(0, Number(h.n) || 0), need = partNeed(d.r);
@@ -126,7 +140,7 @@ async function stuParts(quiet) {
   } catch(e) {r={error:e};}
   if(!sessionAlive(epoch) || $("partView")!==v) return;
   if (r.error || !r.data || !r.data.ok) { v.innerHTML = '<div class="err">' + esc(r.error ? (/part_view/.test(r.error.message || "") ? "还没跑 setup3l.sql" : friendlyDbError(r.error)) : (r.data && r.data.error) || "读不到") + '</div><button class="btn wide" onclick="stuParts(true)">↻ Retry / 重试</button>'; return; }
-  PARTS.view = r.data; (r.data.defs || []).forEach(function(d){PARTS.by[d.id]=d;}); partDraw();
+  PARTS.view = r.data; (r.data.defs || []).forEach(function(d){PARTS.by[d.id]=d;}); partDraw(); partsCheck();
   partSetDot((r.data.unseen || []).length);
 }
 function partSetsFor(level) {
@@ -237,8 +251,9 @@ async function partGiftSend(fid, part, f, sheet) {
   if (!(await ask({ title: pT("送这片碎片？", "Gift this piece?"), text: d.ic + " " + partName(d) + pT(" × 1 送给 ", " × 1 to ") + f.name + warn, yes: "🎁 " + pT("送", "Send") }))) return;
   var j = await petApi("friend_gift_part", { p_fid: fid, p_part: part });
   if (!j.ok) { toast(j.error || "不成功", true); return; }
-  toast("🎁 " + pT("送出了！", "Sent!") + (j.pts ? "（+" + j.pts + " 🤝）" : ""));
   sheet.close(); if (typeof palAfter === "function") palAfter();
+  if (typeof socFly === "function") socFly(d.ic, "🧩 " + pT("送给 ", "Sent to ") + esc(f.name) + "！" + (j.pts ? " +" + j.pts + " 🤝" : ""), ["🧩", "✨", "💖"]);
+  else toast("🎁 " + pT("送出了！", "Sent!"));
 }
 
 /* --- 参观好友：他的图鉴 --- */
