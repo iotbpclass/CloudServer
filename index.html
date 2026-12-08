@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=73">
+<link rel="stylesheet" href="ui-refresh.css?v=74">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1242,6 +1242,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
+<script src="jump.js"></script>
 <script src="codecheck.js"></script>
 <script>
 "use strict";
@@ -2133,7 +2134,7 @@ function teacherCodeFor(id, sessionOnly, todo) {
   var c = findClass(id), F = UI.code;
   if (!c || (sessionOnly && !c.date)) { toast("请选择有日期的课堂", true); return; }
   F.cls = id; F.wk = sessionOnly && c ? c.week : ""; F.date = sessionOnly && c ? c.date || "" : "";
-  F.q = ""; F.task = ""; F.todo = !!todo; F.picks = {}; F.open = {};
+  F.q = ""; F.task = ""; F.todo = !!todo; F.src = ""; F.sid = ""; F.picks = {}; F.open = {};
   go("#/t/code");
 }
 function teacherFilesFor(id, mode) {
@@ -2227,7 +2228,7 @@ function teacherCenterHTML(list) {
   var status = live ? "上课中" : c.open ? "已开放 · 日期不是今天" : "未上课";
   var h = '<section class="tc-center"><div class="tc-head"><div><div class="tc-kicker">CLASSROOM · 课堂工作台</div><h2>' + esc(c.name) + '</h2><div class="tc-context">' + esc(demo ? "体验班" : c.level + " · " + c.week) + ' · ' + esc(c.date || "未设日期") + '</div></div><div class="tc-select"><label for="tcClass">当前操作班级</label><select id="tcClass" onchange="teacherCenterPick(this.value)">' + list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.id ? " selected" : "") + '>' + esc(x.name) + (inClassToday(x) ? " · 上课中" : "") + '</option>'; }).join("") + '</select><span style="display:inline-flex;align-items:center;gap:6px"><span class="tc-status ' + (live ? "tc-live" : "") + '"><span></span>' + status + '</span>' + tipI("统计按所选班的当前周次及日期；未上课时显示最近设置的课堂记录，不等于今天出席人数。原有班级操作在下方「班级管理」。") + '</span>' + '</div></div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">数据更新失败，以下可能是旧资料，请刷新后确认。</div>';
-  h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><div><small><span class=ui-glyph data-ui-icon=users aria-hidden=true></span> 现场提交人数</small><b>' + m.people + '</b><span>不含在家交</span></div><div><small><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录</span></div><div class="' + (m.pending ? 'p52-attention' : '') + '"><small><span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> 待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理</span></div><div class="' + (m.help ? 'p52-attention' : '') + '"><small><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 举手等待</small><b>' + m.help + '</b><span>当前所选班</span></div></div>';
+  h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><button type="button" onclick="navMetric(' + id + ',\'people\')" title="看这堂现场交的 Code"><small><span class=ui-glyph data-ui-icon=users aria-hidden=true></span> 现场提交人数</small><b>' + m.people + '</b><span>不含在家交 ›</span></button><button type="button" onclick="navMetric(' + id + ',\'works\')" title="看这堂全部提交"><small><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录 ›</span></button><button type="button" class="' + (m.pending ? 'p52-attention' : '') + '" onclick="navMetric(' + id + ',\'pending\')" title="只看这堂待检查"><small><span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> 待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理 ›</span></button><button type="button" class="' + (m.help ? 'p52-attention' : '') + '" onclick="navMetric(' + id + ',\'help\')" title="看举手队列"><small><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 举手等待</small><b>' + m.help + '</b><span>当前所选班 ›</span></button></div>';
   h += presBoxHTML(c);   // 6.1：谁已经登入 / 在线
   h += '<div class="p52-action-groups"><div class="p52-action-group"><div class="p52-action-label">课堂操作</div><div class="tc-actions"><button class="btn" onclick="openClass(' + id + ')">' + (c.open ? "<span class=ui-glyph data-ui-icon=settings aria-hidden=true></span> 课堂设置 / 换周" : "<span class=ui-glyph data-ui-icon=play aria-hidden=true></span> 开始上课") + '</button>';
   if (c.open) h += '<button class="btn red" onclick="stopClass(' + id + ')"><span class=ui-glyph data-ui-icon=stop aria-hidden=true></span> 下课</button>';
@@ -2250,7 +2251,7 @@ function classCardHTML(c, isNow) {
   if (needWeek(c)) chips += '<span class="pill warn" title="上次已经上过 ' + esc(c.week) + '">要换周</span>';
   var gdue = typeof gamesDue === "function" ? gamesDue(c) : [];
   if (gdue.length) chips += '<span class="pill bad" title="本周该开的小游戏还没开">🎮 该开游戏</span>';
-  var head = '<span class="live' + (c.open ? " on" : "") + '"></span><span class="nm">' + esc(c.name) + '</span><span class="lvl">' + esc(c.level) + "</span>"
+  var head = '<span class="live' + (c.open ? " on" : "") + '"></span><button type="button" class="nm navlink" onclick="navCenter(' + id + ')" title="设成课堂工作台的班">' + esc(c.name) + '</button><span class="lvl">' + esc(c.level) + "</span>"
     + (demo ? '<span class="mono dcode">' + esc(c.code) + "</span>" : '<span class="wk">' + esc(c.week) + "</span>")
     + (isNow && !c.open ? '<span class="pill acc">现在这班</span>' : "") + '<span class="sp"></span>' + chips;
   var one = 'style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"';
@@ -2580,6 +2581,7 @@ function openStudent(sid) {
     + f("join_date", "加入日期", "date") + f("start_date", "开课日期（自动算，可以改）", "date") + "</div>"
     + (wa ? '<div style="margin-top:8px"><a class="btn wa sm" href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">💬 WhatsApp 家长</a></div>' : "")
     + '<label>备注</label><input value="' + esc(s.note || "") + '" onchange="saveStudentField(' + jsq(sid) + ",'note',this.value)\">"
+    + (typeof navShortcutsHTML === "function" ? navShortcutsHTML(sid) : "")
     + ''
     + '<div class="acts"><button class="btn ghost" onclick="promoteSheet(null,' + jsq(sid) + ')">📈 升级 / 重读</button><button class="btn ghost" onclick="historySheet(' + jsq(sid) + ')">📜 历年纪录</button><button class="btn ghost" onclick="ccRemStudent(' + jsq(sid) + ')">📝 Code 备注</button><button class="btn ghost" onclick="leaveStudent(' + jsq(sid) + ',true)">🚪 设为已离开</button><button class="btn red" onclick="deleteStudent(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删除这个学生</button></div>', function () { pageTracker(); });
 }
@@ -2622,7 +2624,7 @@ function progressHTML(c) {
     + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (UI.onlyTodo ? " checked" : "") + ' onchange="UI.onlyTodo=this.checked;pageTracker()"> 只看未完成</label></div>'
     + (chs.length ? '<div class="muted" style="margin-top:8px">' + chs.map(function (x, i) { return "★ 挑战 " + (i + 1) + "：" + esc(x); }).join(" · ") + "</div>" : "")
     + '<div class="statline"><span class="pill ' + (st.present === list.length && list.length ? "ok" : "") + '">✓ 出席 ' + st.present + "/" + list.length + '</span><span class="pill ' + (st.done === list.length && list.length ? "ok" : "acc") + '">完成 ' + st.done + "/" + list.length + "</span>"
-    + (st.pend ? '<span class="pill warn">🟡 ' + st.pend + " 个待检查（点热力图黄色格子确认）</span>" : "") + '<span class="sp" style="flex:1"></span></div>'
+    + (st.pend ? '<button type="button" class="pill warn" onclick="navPendingWeek(' + jsq(c.id) + "," + jsq(wk) + ')" title="去 Code 检查，只看这周待检查的">🟡 ' + st.pend + " 个待检查 · 去看 ›</button>" : "") + '<span class="sp" style="flex:1"></span></div>'
     + '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(st.done * 100 / n) + '%"></i></div></div>';
   if (!list.length) return h + '<div class="card"><div class="empty">这个班还没有学生，先去「👥 名单」加。</div></div>';
   h += '<div style="margin-top:10px">' + foldHTML("trk:heat", true, "<b>🗺 全年热力图</b><span class=\"muted\">点格子改出席、完成度、写总结</span><span class=\"sp\"></span>", heatHTML(c, list, wk), "", false) + "</div>";
@@ -3249,7 +3251,7 @@ async function viewSubs(ids, review) {
   if (review && (!codes[list[0].id] || codes[list[0].id].checked || reviewVersion(codes[list[0].id]) !== review.items[review.index].version)) {
     b.querySelector(".sheet").innerHTML = reviewHeader(review) + '<div class="err">这份作品已变化或已被检查。请跳过并重新载入队列，避免误标新版本。</div>' + reviewControls(review, false); return;
   }
-  var h = '<button class="x" type="button" onclick="closeSheets()">✕</button><h2>📄 ' + esc(list[0].name) + ' <span class="lvl">' + esc(list[0].level) + "</span></h2>";
+  var h = '<button class="x" type="button" onclick="closeSheets()">✕</button><h2>📄 ' + esc(list[0].name) + ' <span class="lvl">' + esc(list[0].level) + "</span>" + (list[0].student_id && findStudent(list[0].student_id) ? ' <button class="btn ghost sm" type="button" title="打开学生资料" onclick="openStudent(' + jsq(list[0].student_id) + ')">👤 资料</button>' : "") + "</h2>";
   if (review) h += reviewHeader(review) + (list[0].group_id ? '<div class="tc-group-note">同组提交：通过会同时标记同组成员的作品。</div>' : "");
   list.forEach(function (s) {
     var c = codes[s.id] || {};
@@ -3499,7 +3501,7 @@ function saveBlob(blob, name) {
 /* =================================================================
    老师页：📥 交的 Code
    ================================================================= */
-UI.code = { q: "", task: "", todo: false, cls: "", wk: "", date: "", picks: {}, open: {} };
+UI.code = { q: "", task: "", todo: false, cls: "", wk: "", date: "", src: "", sid: "", picks: {}, open: {} };
 function subGroups() {
   var groups = {}, order = [];
   T.subs.forEach(function (s) {
@@ -3516,6 +3518,9 @@ function studentCards(g) {
   g.items.forEach(function (s) {
     if (F.task && s.task !== F.task) return;
     if (F.todo && s.checked) return;
+    if (F.src === "live" && s.home) return;
+    if (F.src === "home" && !s.home) return;
+    if (F.sid && s.student_id !== F.sid) return;
     if (F.q && s.name.toLowerCase().indexOf(F.q.trim().toLowerCase()) < 0) return;
     var k = s.student_id || ("n:" + s.name.toLowerCase());
     if (!map[k]) { map[k] = { key: g.key + "|" + k, name: s.name, list: [] }; order.push(k); }
@@ -3528,7 +3533,7 @@ function codeFilteredGroups() {
   return subGroups().filter(function (g) { return (!F.cls || g.class_id === F.cls) && (!F.wk || g.week === F.wk) && (!F.date || g.date === F.date) && (studentCards(g).length > 0); });
 }
 function codeResetFilters() {
-  Object.assign(UI.code, { q: "", task: "", todo: false, cls: "", wk: "", date: "", picks: {}, open: {} }); pageCode();
+  Object.assign(UI.code, { q: "", task: "", todo: false, cls: "", wk: "", date: "", src: "", sid: "", picks: {}, open: {} }); pageCode();
 }
 function codeSetFilter(k, v) {
   UI.code[k] = v; UI.code.picks = {};
@@ -3565,7 +3570,7 @@ function pageCode() {
     + '<div><label for="p52Codewk">周次</label><select id="p52Codewk" onchange="codeSetFilter(\'wk\',this.value)"><option value="">全部周</option>' + WEEKS.filter(function (w) { return wks[w]; }).map(function (w) { return '<option' + (F.wk === w ? " selected" : "") + ">" + w + "</option>"; }).join("") + "</select></div>"
     + '<div><label for="p52Codedate">日期</label><select id="p52Codedate" aria-label="日期" onchange="codeSetFilter(\'date\',this.value)"><option value="">全部日期</option>' + dates.map(function (d) { return '<option value="' + esc(d) + '"' + (F.date === d ? " selected" : "") + '>' + esc(d) + '</option>'; }).join("") + '</select></div>'
     + '<div><label for="p52Codetask">任务</label><select id="p52Codetask" onchange="codeSetFilter(\'task\',this.value)"><option value="">全部任务</option>' + TASKS.map(function (t) { return '<option value="' + t + '"' + (F.task === t ? " selected" : "") + ">" + taskName(t) + "</option>"; }).join("") + "</select></div>"
-    + '<label class="p52-filter-check"><input type="checkbox"' + (F.todo ? " checked" : "") + ' onchange="codeSetFilter(\'todo\',this.checked)"> 只看待检查</label></div></div>';
+    + '<label class="p52-filter-check"><input type="checkbox"' + (F.todo ? " checked" : "") + ' onchange="codeSetFilter(\'todo\',this.checked)"> 只看待检查</label></div>' + (typeof navCodeChipsHTML === "function" ? navCodeChipsHTML() : "") + '</div>';
   if (T.teacherDataStale) h += '<div class="tc-group-note">资料可能未更新，请刷新后再开始检查。</div>';
   h += '<section class="tc-review-launch p52-review"><div><div class="tc-kicker">CODE REVIEW · 连续检查</div><h2>待检查 ' + queueCount + ' 组 / 单人作品 ' + tipI("按当前筛选逐份检查；同组作品只排一次。跳过不改变任何状态。") + '</h2></div><div class="tc-actions"><button class="btn" onclick="startReviewQueue()"' + (queueCount && !T.teacherDataStale ? "" : " disabled") + '>▶ 开始连续检查</button><button class="btn ghost" onclick="codeResetFilters()">清除筛选</button></div></section>';
   if (!groups.length) h += '<div class="card"><div class="empty">' + (F.q.trim() ? "没有找到符合的学生提交，请试试其他名字。" : "当前筛选没有符合的提交，可清除筛选查看全部。") + '</div></div>';
@@ -3583,7 +3588,7 @@ function pageCode() {
     if (open) {
       var c = findClass(g.class_id);
       if (live && c) { var st = sessionStats(c); h += '<div class="muted" style="margin-bottom:8px">交了 <b>' + st.submitted + "/" + st.total + "</b>" + (st.missing.length ? " · 还没交：" + st.missing.map(esc).join("、") : " · 全部交了 ✅") + "</div>"; }
-      h += '<div class="row" style="gap:6px;margin-bottom:10px"><button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 存这堂到资料夹</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 这堂全部检查过</button><button class="btn ghost sm p52-danger" onclick="deleteGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这一堂</button></div>';
+      h += '<div class="row" style="gap:6px;margin-bottom:10px">' + (c && !isDemoCls(c) ? '<button class="btn ghost sm" onclick="navWeekFiles(' + jsq(g.class_id) + "," + jsq(g.week) + ')">📚 这周资料</button><button class="btn ghost sm" onclick="navWeekTrack(' + jsq(g.class_id) + "," + jsq(g.week) + ')">📊 这周完成度</button>' : "") + '<button class="btn ghost sm" onclick="saveGroupFolder(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 存这堂到资料夹</button><button class="btn ghost sm" onclick="checkGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=check aria-hidden=true></span> 这堂全部检查过</button><button class="btn ghost sm p52-danger" onclick="deleteGroup(' + jsq(g.key) + ')"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span> 删这一堂</button></div>';
       if (!cards.length) h += '<div class="empty">没有符合的提交。</div>';
       h += '<div class="grid">';
       cards.forEach(function (st) {
@@ -3594,7 +3599,7 @@ function pageCode() {
         var fresh = st.list.some(function (s) { return isFresh(s.id); });
         h += '<div class="stu' + (fresh ? " flashin" : "") + '" style="position:relative' + (done ? ";opacity:.78" : "") + (picked ? ";border-color:var(--accent)" : "") + '">'
           + '<input type="checkbox" class="pickbox"' + (picked ? " checked" : "") + ' onchange="pickSubs(' + jsq(st.key) + "," + jsq(JSON.stringify(ids)) + ',this.checked)">'
-          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + pinTag(st.list[0] && st.list[0].student_id) + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list.some(function (s) { return s.kind === "mblock"; }) ? '<span class="pill">🧩 mBlock</span>' : "") + (st.list[0].student_id || isDemoCls(findClass(st.list[0].class_id)) ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
+          + '<div class="row" style="gap:6px;padding-right:28px"><span class="nm" onclick="viewSubs(' + esc(JSON.stringify(ids)) + ')">' + esc(st.name) + "</span>" + (st.list[0] && st.list[0].student_id && findStudent(st.list[0].student_id) ? '<button class="btn ghost sm" type="button" style="padding:2px 6px" title="打开学生资料" aria-label="打开学生资料" onclick="openStudent(' + jsq(st.list[0].student_id) + ')">👤</button>' : "") + pinTag(st.list[0] && st.list[0].student_id) + (home ? '<span class="pill acc">🏠 在家交</span>' : "") + (st.list.some(function (s) { return s.kind === "mblock"; }) ? '<span class="pill">🧩 mBlock</span>' : "") + (st.list[0].student_id || isDemoCls(findClass(st.list[0].class_id)) ? "" : '<span class="pill bad">名单没有</span>') + "</div>"
           + (mates.length ? '<div class="muted">👥 跟 ' + esc(mates.join("、")) + " 共用电脑</div>" : "")
           + '<div class="att" style="margin-top:8px">' + st.list.map(function (s) { return '<button class="' + (s.checked ? "on a-ok" : "") + '" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ')" title="' + (s.checked ? "检查过了（按一下取消）" : "按一下＝检查过，算完成") + '">' + (s.checked ? "✓ " : "○ ") + esc(subTaskName(s)) + "</button>"; }).join("") + "</div>"
           + (prob ? '<div class="muted" style="margin-top:6px">卡在：' + esc(prob) + "</div>" : "")
@@ -3671,7 +3676,7 @@ async function deleteGroup(key) {
 /* =================================================================
    老师页：📦 作品带回家
    ================================================================= */
-UI.th = { cls: "", sem: "" };
+UI.th = { cls: "", sem: "", filter: "" };
 var CHOICE = { now: "现在带回家", later: "先不决定", picked: "成品化周挑走" };
 function thClass() {
   var c = findClass(UI.th.cls);
@@ -3728,16 +3733,21 @@ function pageTakehome() {
     recs.forEach(function (r) { if (r.fee === "自费" && !r.paid) unpaid.push(s.name + " " + r.week); });
     if (c.finishing && !recs.some(function (r) { return r.choice === "picked"; })) noPick.push(s.name);
   });
-  h += '<div class="row" style="margin-top:10px;gap:6px"><span class="pill ok">🎁 还有免费名额 ' + (freeLeft.length) + " 人</span>" + (freeLeft.length ? tipI("免费名额还没用完：" + esc(freeLeft.join("、"))) : "") + "</div>"
-    + (unpaid.length ? '<div class="pill bad" style="margin-top:6px;white-space:normal">💰 自费还没付：' + esc(unpaid.join("、")) + "</div>" : "")
-    + (c.finishing ? '<div class="pill warn" style="margin-top:6px;white-space:normal">🛠 成品化还没挑：' + (noPick.length ? esc(noPick.join("、")) : "（都挑了）") + "</div>" : "")
+  var thF = UI.th.filter || "";
+  h += '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button type="button" class="pill ok' + (thF === "free" ? " on" : "") + '" onclick="navThFilter(\'free\')" title="按一下只看这些学生">🎁 还有免费名额 ' + (freeLeft.length) + " 人</button>" + (freeLeft.length ? tipI("免费名额还没用完：" + esc(freeLeft.join("、"))) : "")
+    + (unpaid.length ? '<button type="button" class="pill bad' + (thF === "unpaid" ? " on" : "") + '" onclick="navThFilter(\'unpaid\')" title="按一下只看这些学生">💰 自费还没付 ' + unpaid.length + " 笔</button>" + tipI(esc(unpaid.join("、"))) : "")
+    + (c.finishing ? '<button type="button" class="pill warn' + (thF === "nopick" ? " on" : "") + '" onclick="navThFilter(\'nopick\')" title="按一下只看这些学生">🛠 成品化还没挑 ' + noPick.length + " 人</button>" : "") + "</div>"
+    + (thF ? '<div class="navchips"><button type="button" class="chip on" onclick="navThFilter(\'\')">只看：' + ({ free: "还有免费名额", unpaid: "自费还没付", nopick: "成品化还没挑" })[thF] + " ✕ 显示全部</button></div>" : "")
     + (c.finishing && !inClassToday(c) ? '<div class="row" style="margin-top:6px;gap:6px"><span class="pill warn">⚠ 今天没在上课</span>' + tipI("这个班今天没在上课，学生要等你按「开始上课」才挑得到。") + "</div>" : "") + "</div>";
   h += takeFreeAlertHTML();
   if (!students.length) { app.innerHTML = h + '<div class="card"><div class="empty">这个班还没有学生。</div></div>'; return; }
   h += '<div class="grid">';
   students.forEach(function (s, i) {
     var recs = thRecords(c, s.id, year, sem), frees = recs.filter(function (r) { return r.fee === "免费"; }), hasPaid = recs.some(function (r) { return r.fee === "自费" || r.refunded_at; });
-    h += '<div class="stu" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="sp"></span><span class="pill ' + (frees.length >= free ? "" : "ok") + '">🎁 ' + frees.length + "/" + free + "</span></div>";
+    if (thF === "free" && frees.length >= free) return;
+    if (thF === "unpaid" && !recs.some(function (r) { return r.fee === "自费" && !r.paid; })) return;
+    if (thF === "nopick" && recs.some(function (r) { return r.choice === "picked"; })) return;
+    h += '<div class="stu" data-th-sid="' + esc(s.id) + '" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="sp"></span><span class="pill ' + (frees.length >= free ? "" : "ok") + '">🎁 ' + frees.length + "/" + free + "</span></div>";
     if (!recs.length) h += '<div class="muted" style="margin-top:6px">还没有记录</div>';
     recs.forEach(function (r) {
       var cls = r.choice === "now" ? "ok" : (r.choice === "picked" ? "acc" : "");
@@ -3986,7 +3996,7 @@ function studentTodayTaskHTML(tasks, states, selected) {
   var checked = tasks.filter(function(t){return states[t.id]===2;}).length, pending = tasks.filter(function(t){return states[t.id]===1;}).length;
   return '<div class="st-task-summary" id="stTaskSummary" aria-live="polite">' + studentTaskSummaryHTML(tasks.length,checked,pending) + '</div><div class="st-task-grid" role="radiogroup" aria-label="' + esc(t2("task")) + '">' + tasks.map(function (t,i) {
     var st=states[t.id] || 0;
-    return '<label class="st-task"><input type="radio" name="task" value="' + esc(t.id) + '"' + (t.id===selected?" checked":"") + ' onchange="studentTaskPicked()"><span class="st-task-body"><span class="st-task-top"><span class="st-task-number">' + (i+1) + '</span><b>' + esc(t.name) + '</b></span><span class="st-task-status s' + st + '" data-task-status="' + esc(t.id) + '">' + esc(studentTaskStateLabel(st)) + '</span>' + (t.desc?'<small>'+esc(t.desc)+'</small>':"") + '</span></label>';
+    return '<label class="st-task"><input type="radio" name="task" value="' + esc(t.id) + '"' + (t.id===selected?" checked":"") + ' onchange="studentTaskPicked()"><span class="st-task-body"><span class="st-task-top"><span class="st-task-number">' + (i+1) + '</span><b>' + esc(t.name) + '</b></span><span class="st-task-status s' + st + '" data-task-status="' + esc(t.id) + '">' + esc(studentTaskStateLabel(st)) + '</span>' + (st >= 1 && ME && ME.role === "student" ? '<button type="button" class="st-task-view navlink" onclick="event.preventDefault();event.stopPropagation();navMySub(' + jsq(t.id) + ')">' + studentText("查看 ›","View ›") + '</button>' : "") + (t.desc?'<small>'+esc(t.desc)+'</small>':"") + '</span></label>';
   }).join("") + '</div><div id="stTaskHint" class="st-task-hint" role="status"></div>';
 }
 function studentTaskSummaryHTML(total,checked,pending) { return '<div><b>' + checked + ' / ' + total + '</b> ' + studentText("任务已验收","tasks checked") + ' · ' + pending + ' ' + studentText("待检查","pending") + '</div><div class="st-meter"><i style="width:' + (total?checked/total*100:0) + '%"></i></div>'; }
@@ -4879,7 +4889,7 @@ function growthState(p) {
 }
 function growthDetailHTML(w,p) {
   p=p||{}; var st=growthState(p);
-  return '<div class="st-growth-detail"><div class="st-kicker">' + esc(w) + ' · ' + studentText("周次详情","WEEK DETAILS") + '</div><h3>' + esc(topicOf(ME.level,w) || w) + '</h3><div class="row"><span class="st-week-state st-' + st.key + '">' + esc(st.icon+" "+st.label) + '</span><span class="muted">' + esc(studentText("出席：","Attendance: ") + attLabel(p.attend)) + '</span></div>' + (p.complete?'<p class="muted">'+esc(studentText("完成度：","Completion: ")+p.complete)+'</p>':"") + (p.summary?'<p class="st-summary">'+esc(p.summary)+'</p>':'<p class="muted">'+studentText("暂无老师总结。","No teacher note yet.")+'</p>') + '<button class="btn ghost sm" onclick="stuWeekJump(' + jsq(w) + ')">' + studentText("查看原周次记录","View week record") + '</button></div>';
+  return '<div class="st-growth-detail"><div class="st-kicker">' + esc(w) + ' · ' + studentText("周次详情","WEEK DETAILS") + '</div><h3>' + esc(topicOf(ME.level,w) || w) + '</h3><div class="row"><span class="st-week-state st-' + st.key + '">' + esc(st.icon+" "+st.label) + '</span><span class="muted">' + esc(studentText("出席：","Attendance: ") + attLabel(p.attend)) + '</span></div>' + (p.complete?'<p class="muted">'+esc(studentText("完成度：","Completion: ")+p.complete)+'</p>':"") + (p.summary?'<p class="st-summary">'+esc(p.summary)+'</p>':'<p class="muted">'+studentText("暂无老师总结。","No teacher note yet.")+'</p>') + '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="stuWeekJump(' + jsq(w) + ')">' + studentText("查看原周次记录","View week record") + '</button><button class="btn ghost sm" onclick="navStuWeekFiles(' + jsq(w) + ')">📚 ' + studentText("这周资料","This week\'s files") + '</button>' + (ME.role === "student" ? '<button class="btn ghost sm" onclick="navStuWeekCode(' + jsq(w) + ')">💾 ' + studentText("我这周的 Code","My code this week") + '</button>' : "") + '</div></div>';
 }
 function growthMapHTML(P,cur) {
   var selected=WEEKS.indexOf(STU.growthWeek)>=0?STU.growthWeek:WEEKS.indexOf(cur)>=0?cur:"W1";
@@ -4971,17 +4981,18 @@ function stuFiles() {
   });
   var weeks=Array.from(new Set(list.map(function(f){return f.week||"";})));
   var h=whoHTML()+'<div class="p53-pagehead"><div><div class="st-kicker">RESOURCES · '+studentText("课堂资料","CLASS MATERIALS")+'</div><h1>'+esc(tx("files"))+'</h1><p>'+studentText("找范例程序、讲义和课堂文件。","Find examples, slides and class files.")+'</p></div><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')"><span class="ui-glyph" data-ui-icon="refresh" aria-hidden="true"></span> '+studentText("刷新资料","Refresh files")+'</button></div>';
-  if(!list.length){$("app").innerHTML=h+'<div class="card"><div class="empty">'+esc(tx("no_files"))+'</div></div>';return;}
+  if(!list.length){STU.filesWeek="";$("app").innerHTML=h+'<div class="card"><div class="empty">'+esc(tx("no_files"))+'</div></div>';return;}
   h+='<section class="card p53-resource-filter"><div class="p53-resource-controls"><label>'+studentText("搜索资料","Search files")+'<input id="p53FileSearch" type="search" placeholder="'+studentText("文件名、主题、说明","Name, topic, description")+'" oninput="studentResourceFilter()"></label><label>'+studentText("周次","Week")+'<select id="p53FileWeek" onchange="studentResourceFilter()"><option value="">'+studentText("全部周次","All weeks")+'</option>'+weeks.map(function(w){return '<option value="'+esc(w||"__general__")+'">'+esc(w?(w+(w===cur?studentText(" · 本周"," · Current week"):"")):tx("general"))+'</option>';}).join("")+'</select></label><button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filters")+'</button></div><p id="p53FileCount" role="status">'+studentText("显示 ","Showing ")+list.length+studentText(" 份资料"," files")+'</p></section><div id="p53Resources">';
   var last=null;
   list.forEach(function(f){
     var wk=f.week||"", topic=wk?(topicOf(ME.level,wk)||""):"";
-    if(wk!==last){if(last!==null)h+='</section>';h+='<section class="p53-file-group" data-p53-file-group><div class="p52-sectionhead"><h2>'+esc(wk?wk+(topic?" · "+topic:""):tx("general"))+'</h2>'+(wk&&wk===cur?'<span class="pill acc">'+studentText("本周","Current week")+'</span>':"")+'</div>';last=wk;}
+    if(wk!==last){if(last!==null)h+='</section>';h+='<section class="p53-file-group" data-p53-file-group><div class="p52-sectionhead"><h2>'+esc(wk?wk+(topic?" · "+topic:""):tx("general"))+'</h2>'+(wk&&ME.role==="student"?'<button class="btn ghost sm" onclick="navStuWeekProgress('+jsq(wk)+')">📊 '+studentText("这周进度","Week progress")+'</button>':"")+(wk&&wk===cur?'<span class="pill acc">'+studentText("本周","Current week")+'</span>':"")+'</div>';last=wk;}
     var searchable=[f.filename,f.description,wk,topic,wk?"":tx("general"),f.for_all?tx("for_all"):""].filter(Boolean).join(" ");
     h+='<div class="file" data-p53-file-search="'+esc(searchable)+'" data-p53-file-week="'+esc(wk||"__general__")+'"><span class="fi">'+fileIcon(f.filename)+'</span><div class="sp"><div class="fn">'+esc(f.filename)+'</div><div class="muted">'+(f.description?esc(f.description)+" · ":"")+(f.for_all?esc(tx("for_all"))+" · ":"")+esc(fmtTime(f.created_at).slice(0,10))+'</div></div><button class="btn sm" onclick="downloadFile('+jsq(f.id)+',S.files)"><span class="ui-glyph" data-ui-icon="download" aria-hidden="true"></span> '+esc(tx("download"))+'</button></div>';
   });
   h+='</section></div><div class="card empty" id="p53FileEmpty" hidden>'+studentText("没有符合筛选的资料。","No matching files.")+'</div>';
   $("app").innerHTML=h;
+  if(STU.filesWeek){var fw=STU.filesWeek,sel=$("p53FileWeek");STU.filesWeek="";if(sel){if(![].some.call(sel.options,function(o){return o.value===fw;})){toast(studentText(fw+" 还没有资料",fw+": no files yet"));}else{sel.value=fw;studentResourceFilter();}}}
 }
 /* =================================================================
    💾 我的 Code 库（学生）+ mBlock 交作业
@@ -5091,6 +5102,7 @@ function studentLibraryFilters(L,filter) {
   function match(x,isSub) {
     if(kind && x.kind!==kind)return false;
     if(isSub && f.status && (f.status==="checked")!==!!x.checked)return false;
+    if(f.week && (!isSub || x.week!==f.week))return false;
     if(!isSub && f.status)return false;
     var h=isSub?[x.week,taskLabelS(x.task),x.task,topicOf(x.level||ME.level,x.week),x.kind]:[x.title,x.kind];
     return !q || h.join(" ").toLowerCase().indexOf(q)>=0;
@@ -5113,6 +5125,7 @@ function studentLibraryRender() {
   function opts(values,current){return values.map(function(x){return '<option value="'+esc(x[0])+'"'+((current||"")===x[0]?' selected':'')+'>'+esc(x[1])+'</option>';}).join("");}
   var nf=(L.files||[]).filter(function(x){return x.kind!=="photo";}).length,np=(L.files||[]).length-nf;
   var filters='<section class="card st-lib-panel"><div class="st-kicker">MY CODE · '+studentText("作品资料库","PROJECT LIBRARY")+'</div><h2>'+studentText("找到自己的作品","Find your work")+'</h2><div class="st-lib-grid"><input id="stLibSearch" aria-label="'+esc(studentText("搜索作品","Search work"))+'" placeholder="'+esc(studentText("搜索名称、周次、任务或主题","Search name, week, task or topic"))+'" value="'+esc(f.q||"")+'" oncompositionstart="this.dataset.composing=1" oncompositionend="delete this.dataset.composing;studentLibraryChange(\'q\',this.value)" oninput="if(this.dataset.composing!==\'1\')studentLibraryChange(\'q\',this.value)"><select aria-label="'+studentText("来源","Source")+'" onchange="studentLibraryChange(\'scope\',this.value)">'+opts([["",studentText("所有作品","All work")],["mine",studentText("自己保存","Saved by me")],["subs",studentText("交过的作业","Submitted work")]],f.scope)+'</select><select aria-label="'+studentText("文件类型","File type")+'" onchange="studentLibraryChange(\'kind\',this.value)">'+opts([["",studentText("所有类型","All types")],["ino","Arduino / .ino"],["mblock","mBlock"],["photo",studentText("照片","Photos")]],f.kind)+'</select><select aria-label="'+studentText("检查状态","Review status")+'" onchange="studentLibraryChange(\'status\',this.value)"'+(f.scope==="mine"?" disabled":"")+'>'+opts([["",studentText("所有状态","All statuses")],["pending",studentText("待检查作业","Pending submissions")],["checked",studentText("已验收作业","Checked submissions")]],f.status)+'</select></div><div class="row" style="margin-top:10px"><span class="muted">'+files.length+' '+studentText("保存作品","saved")+' · '+subs.length+' '+studentText("提交记录","submissions")+'</span><span class="sp"></span><button class="btn ghost sm" onclick="studentLibraryReset()">'+studentText("清除筛选","Clear filters")+'</button></div></section>';
+  if(f.week)filters='<div class="navchips"><button type="button" class="chip on" onclick="studentLibraryChange(\'week\',\'\')">'+esc(studentText("只看 "+f.week+" ✕ 显示全部","Only "+f.week+" ✕ Show all"))+'</button></div>'+filters;
   studentLibraryBody(app,L,files,subs,nf,np,filters);
   if(range&&$("stLibSearch")){var input=$("stLibSearch");input.focus({preventScroll:true});input.setSelectionRange(range[0],range[1]);}
 }

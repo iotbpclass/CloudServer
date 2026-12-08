@@ -100,6 +100,7 @@ function repAtt(a, lang) { return a === "✓" ? ["ok", repT(lang, "a_ok")] : a =
     // 老师页
     + ".rp-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-top:8px;cursor:pointer;position:relative;transition:border-color .15s}"
     + ".rp-row:hover{border-color:var(--accent)}.rp-row .nm{flex:1;min-width:0}.rp-row .nm b{display:block;font-size:15px}.rp-row .nm small{color:var(--ink3);font-size:12.5px}"
+    + ".rp-misses{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.rp-miss{font:inherit;font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:99px;border:1px dashed #f59e0b;background:color-mix(in srgb,#f59e0b 12%,var(--panel));color:var(--ink);cursor:pointer}.rp-miss:hover{border-style:solid}"
     + ".rp-row{padding-left:18px}.rp-row .rdot{position:absolute;top:50%;margin-top:-4px;left:6px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--panel)}"
     + ".chip{position:relative}.chip .cdot{position:absolute;top:5px;right:6px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--panel)}"
     + ".rp-edw{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;background:var(--panel2)}"
@@ -270,8 +271,17 @@ function repTabHTML(c) {
     var pill = st === "ok" ? '<span class="pill acc">✅ 审核好了</span>' : st === "sent" ? '<span class="pill ok">📨 发了</span>' : st === "skip" ? '<span class="pill">⏭ 不发</span>' : '<span class="pill warn">未审核</span>';
     var lang = (r && r.lang) || s.report_lang || "zh";
     var sub = "出席 " + pres + "/" + wk.length + " · 总结 " + nsum + "/" + wk.length + " · 📷 " + nph + (st === "sent" && r ? " · 👀 " + (r.views || 0) : "") + (r && r.revoked ? " · 🔒 已关" : "") + (!s.phone ? " · ⚠ 没电话" : "") + (repPct(s, wk).low ? " · ⚠ 出席偏低" : "");
+    // A07：缺总结 / 缺照片 → 点一下直接打开那一周那一格
+    var miss = "";
+    if (st === "draft" || st === "ok") {
+      wk.forEach(function (x) {
+        var p = cellOf(s.id, x.w);
+        if (!(p.ai_summary || "").trim()) miss += '<button type="button" class="rp-miss" onclick="event.stopPropagation();repOpen(' + jsq(s.id) + "," + jsq(m) + ",{w:" + jsq(x.w) + ",what:'sum'})\">缺总结 " + esc(x.w) + "</button>";
+        if (!(p.hw_photos || []).length) miss += '<button type="button" class="rp-miss" onclick="event.stopPropagation();repOpen(' + jsq(s.id) + "," + jsq(m) + ",{w:" + jsq(x.w) + ",what:'photo'})\">缺照片 " + esc(x.w) + "</button>";
+      });
+    }
     h += '<div class="rp-row" onclick="repOpen(' + jsq(s.id) + "," + jsq(m) + ')">' + (st === "draft" || st === "ok" ? '<span class="rdot"></span>' : "")
-      + '<div class="nm"><b>' + esc(s.name) + "</b><small>" + esc(sub) + '</small></div><span class="pill">' + esc(REP_LANGS.filter(function (x) { return x[0] === lang; })[0][1]) + "</span>" + pill + '<span class="chev">›</span></div>';
+      + '<div class="nm"><b>' + esc(s.name) + "</b><small>" + esc(sub) + "</small>" + (miss ? '<div class="rp-misses">' + miss + "</div>" : "") + '</div><span class="pill">' + esc(REP_LANGS.filter(function (x) { return x[0] === lang; })[0][1]) + "</span>" + pill + '<span class="chev">›</span></div>';
   });
   return h;
 }
@@ -295,7 +305,7 @@ function repAutoWords(s, wk, lang) {
   var a = repPct(s, wk);
   return a.low ? repT(lang, "low").replace("{N}", s.name).replace("{P}", a.p).replace("{T}", a.t) : "";
 }
-function repOpen(sid, m) {
+function repOpen(sid, m, focus) {
   var s = findStudent(sid); if (!s) return;
   var c = findClass(s.class_id), r = repRow(sid, m);
   var lang = (r && r.lang) || s.report_lang || "zh";
@@ -306,6 +316,14 @@ function repOpen(sid, m) {
   var b = openSheet('<div id="repEd"></div>', function () { repFlushDraft(); repRefreshPage(); });
   b.querySelector(".sheet").style.maxWidth = "640px";
   repEdDraw();
+  if (focus && focus.w) setTimeout(function () {   // A07：直接到那一周那一格（等面板自己的 focus 跑完）
+    var ph = document.querySelector('#repEd .rp-tph[data-w="' + focus.w + '"]'), box = ph && ph.closest(".rp-edw");
+    if (!box) return;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+    box.classList.add("nav-flash"); setTimeout(function () { box.classList.remove("nav-flash"); }, 1800);
+    if (focus.what === "sum") { var ta = box.querySelector("textarea"); if (ta) ta.focus({ preventScroll: true }); }
+    else { var add = box.querySelector(".rp-tph .add"); if (add) { add.classList.add("nav-flash"); setTimeout(function () { add.classList.remove("nav-flash"); }, 1800); } }
+  }, 320);
 }
 function repEdDraw() {
   var C = REP.cur, s = findStudent(C.sid), c = findClass(s.class_id), r = repRow(C.sid, C.m), st = r ? r.status : "draft";
