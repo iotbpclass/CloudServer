@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=70">
+<link rel="stylesheet" href="ui-refresh.css?v=71">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1242,6 +1242,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
+<script src="codecheck.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -2996,6 +2997,7 @@ async function pageSettings() {
     + '<div class="acts">' + (CFG.GOOGLE_CLIENT_ID ? '<button class="btn" onclick="connectDrive()">' + (st.connected ? "↻ 重新连接" : "🔗 连接 Google Drive") + "</button>" : '<div class="err">config.js 还没填 GOOGLE_CLIENT_ID（设定步骤第 5 步）</div>')
     + (st.connected ? '<button class="btn ghost" onclick="backupNow(this)"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 马上备份</button><button class="btn ghost" onclick="disconnectDrive()">断开</button>' : "") + "</div>"
     + "</div>"
+    + '<div class="card"><h2>🧪 Arduino 编译服务 ' + tipI("老师检查 Code 时按「Verify」用的。服务装在<b>你自己的电脑</b>（Docker），只有本机连得到，学生看不到也用不到。<br>开机后要先开 Docker Desktop；没开的话 Verify 会提示，其他检查功能照常。<br>换电脑：装 Docker Desktop → 复制编译服务资料夹 → 双击「启动编译服务.bat」。") + '</h2><div id="ccSetSt" class="muted">检查中…</div><div class="acts"><button class="btn ghost" onclick="ccSettings()">⚙ 网址 / 状态</button></div></div>'
     + '<div class="card"><h2>🔔 6 天没登入提醒 ' + ipP.btn + "</h2>" + ipP.box
     + (!pushOk ? '<div class="err">这个浏览器不支援推播（iPhone 要先加到主画面）。</div>'
       : (pushOn ? '<div class="okbox">✅ 这台装置开了推播</div><div class="acts"><button class="btn ghost" onclick="testPush(this)">📨 测试推播</button><button class="btn ghost" onclick="pushOff()">关掉这台的推播</button></div>'
@@ -3010,6 +3012,7 @@ async function pageSettings() {
     + '<div class="card"><h2>👤 老师账号</h2><div class="sub">' + esc(sess && sess.user ? sess.user.email : "") + '</div><div class="acts"><button class="btn red" onclick="teacherLogout()">退出登入</button></div>'
     + '<div class="muted" style="margin-top:12px">版本：' + esc(CFG.VERSION || "") + "</div></div>";
   app.innerHTML = h;
+  if (typeof ccHealth === "function") ccHealth(true).then(function (x) { var e = $("ccSetSt"); if (!e) return; e.innerHTML = x.ok ? "✅ 在线" + (x.cores ? "：" + esc(Object.keys(x.cores).map(function (k) { return k + " " + x.cores[k]; }).join("、")) : "") + (x.lib_failed && x.lib_failed.length ? '<div class="err">⚠ 没装到的 Library：' + esc(x.lib_failed.join("、")) + "</div>" : "") : "🔌 没连上（在这台电脑开 Docker Desktop，双击「启动编译服务.bat」）"; });
 }
 async function teacherLogout() { if (await ask({ title: "退出登入？", yes: "退出" })) logout(); }
 function connectDrive() {
@@ -3253,7 +3256,7 @@ async function viewSubs(ids, review) {
       + (s.partners && s.partners.length ? '<div class="muted">👥 跟 ' + esc(s.partners.join("、")) + " 共用电脑</div>" : "")
       + (s.problem ? '<div class="muted">卡在：' + esc(s.problem) + "</div>" : "")
       + (s.kind === "mblock" ? '<div class="file"><span class="fi">🧩</span><div class="sp"><div class="fn">mBlock 作业</div><div class="muted">' + (s.photos && s.photos.length ? "🖼️ " + s.photos.length + " 张照片" : "没有照片") + '</div></div></div><div class="vsph" data-ph="' + esc(JSON.stringify(s.photos || [])) + '"></div>'
-        : '<pre class="codev">' + esc(c.code || "") + "</pre>") + (c.log ? '<div class="muted">串口 Log：</div><pre class="codev log">' + esc(c.log) + "</pre>" : "")
+        : (typeof ccSlotHTML === "function" ? ccSlotHTML(s, c.code || "") : '<pre class="codev">' + esc(c.code || "") + "</pre>")) + (c.log ? '<div class="muted">串口 Log：</div><pre class="codev log">' + esc(c.log) + "</pre>" : "")
       + '<div class="row" style="gap:6px;margin-top:8px">' + (review ? "" : '<button class="btn ' + (s.checked ? "ghost" : "green") + ' sm" onclick="toggleCheck(' + jsq(s.id) + "," + (!s.checked) + ',true)">' + (s.checked ? "✓ 检查过了（取消）" : "✓ 检查过，算完成") + "</button>")
       + (s.kind === "mblock" ? '<button class="btn ghost sm" onclick="downloadIno([' + jsq(s.id) + '])">⬇ .mblock</button>' : '<button class="btn ghost sm" onclick="copyCodeOf(this,' + jsq(s.id) + ')">📋 复制代码</button><button class="btn ghost sm" onclick="downloadIno([' + jsq(s.id) + '])">⬇ .ino</button>') + "</div></div>";
   });
@@ -3262,6 +3265,7 @@ async function viewSubs(ids, review) {
   b.querySelectorAll(".vsph").forEach(function (el) { var ps = JSON.parse(el.getAttribute("data-ph") || "[]"); if (ps.length) photosHTML(ps).then(function (x) { if (el.isConnected) el.innerHTML = x; }).catch(function () { if (el.isConnected) el.textContent = "照片载入失败，请重新打开作品。"; }); });
   b._codes = codes;
   window._lastCodes = codes;
+  if (typeof ccMount === "function") ccMount(b, list, codes);   // F 组：高亮、Verify、测试副本
 }
 function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
@@ -3583,7 +3587,7 @@ function pageCode() {
     h += "</div></details>";
   });
   var picks = Object.keys(F.picks);
-  if (picks.length) h += '<div class="pickbar"><b>已选 ' + picks.length + ' 位</b><button class="btn sm" onclick="zipPicked()">⬇ zip</button><button class="btn ghost sm" onclick="checkPicked()">✓ 全部检查过</button><button class="btn ghost sm" onclick="UI.code.picks={};pageCode()">取消</button></div>';
+  if (picks.length) h += '<div class="pickbar"><b>已选 ' + picks.length + ' 位</b><button class="btn sm" onclick="zipPicked()">⬇ zip</button><button class="btn ghost sm" onclick="checkPicked()">✓ 全部检查过</button><button class="btn ghost sm" onclick="ccBatch(pickedIds())">▶ 批量 Verify</button><button class="btn ghost sm" onclick="UI.code.picks={};pageCode()">取消</button></div>';
   app.innerHTML = h;
   if (selection && $("codeSearch")) { var input = $("codeSearch"); input.focus({preventScroll:true}); input.setSelectionRange(selection[0], selection[1], selection[2]); }
 }

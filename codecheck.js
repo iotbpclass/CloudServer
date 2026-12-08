@@ -1,0 +1,409 @@
+/* =====================================================================
+   codecheck.js · F 组：老师 Code 检查（只有老师端会用到）
+   F01/F02 阅读器（CodeMirror，第一次打开 Code 才载入 codeview.js）
+   F03–F09 Verify：送到你电脑上的编译服务（http://127.0.0.1:8787）
+   F11 批量编译 · F12 编译记录（Supabase compile_results，每份留 5 次）
+   F13 前后对比 · F14 测试副本（不改学生原稿）
+   用到 index.html 的：sb, esc, jsq, toast, openSheet, closeSheets, foldHTML, tipI, subById, fetchCode, subTaskName, copyText, LANG
+   ===================================================================== */
+var CC = {
+  url: (function () { try { return localStorage.getItem("cc_url") || "http://127.0.0.1:8787"; } catch (e) { return "http://127.0.0.1:8787"; } })(),
+  health: null, healthAt: 0, cvP: null,
+  eds: {},        // submission id → { ed, orig, board, editing, result, sub }
+  drafts: {},     // submission id → 测试副本（只存在这次打开的 app 里）
+  hist: {},       // submission id → 最近编译记录
+  noTable: false,
+};
+var CC_ESP32_HDR = ["WiFi.h", "WiFiClientSecure.h", "HTTPClient.h", "WebServer.h", "Preferences.h", "ArduinoOTA.h", "esp_now.h", "BluetoothSerial.h", "WiFiManager.h", "UniversalTelegramBot.h", "ESP32Servo.h", "BlynkSimpleEsp32.h"];
+
+/* ---------------- 载入 CodeMirror ---------------- */
+function ccLoadCV() {
+  if (window.CodeView) return Promise.resolve(window.CodeView);
+  if (CC.cvP) return CC.cvP;
+  CC.cvP = new Promise(function (res, rej) {
+    var s = document.createElement("script");
+    s.src = "codeview.js?v=2";
+    s.onload = function () { window.CodeView ? res(window.CodeView) : rej(new Error("codeview")); };
+    s.onerror = function () { CC.cvP = null; rej(new Error("codeview")); };
+    document.head.appendChild(s);
+  });
+  return CC.cvP;
+}
+function ccDark() { return document.documentElement.classList.contains("dark"); }
+
+/* ---------------- 板子 ---------------- */
+function ccIncludes(code) { var m, re = /^\s*#\s*include\s*[<"]([^>"]+)[>"]/gm, out = []; while ((m = re.exec(code || ""))) out.push(m[1].split("/").pop()); return out; }
+function ccBoardFor(sub, code) {
+  var inc = ccIncludes(code), esp = inc.some(function (h) { return CC_ESP32_HDR.indexOf(h) >= 0; });
+  if (esp) return { board: "esp32", why: sub && sub.board !== "ESP32" ? "Code 用了 ESP32 才有的库（" + inc.filter(function (h) { return CC_ESP32_HDR.indexOf(h) >= 0; })[0] + "），自动改成 ESP32" : "" };
+  if (sub && sub.board === "ESP32") return { board: "esp32", why: "" };
+  if (sub && /^L[45]$/.test(sub.level || "") && !(sub.board)) return { board: "esp32", why: "" };
+  return { board: "uno", why: "" };
+}
+var CC_BOARD_NM = { uno: "UNO R3", esp32: "ESP32 Dev" };
+
+/* ---------------- 编译服务 ---------------- */
+async function ccHealth(force) {
+  if (!force && CC.health && Date.now() - CC.healthAt < 30000) return CC.health;
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 2500), h;
+  try {
+    var r = await fetch(CC.url + "/health", { signal: ctl.signal, cache: "no-store" });
+    h = r.ok ? await r.json() : { ok: false, error: "HTTP " + r.status };
+  } catch (e) { h = { ok: false, error: "offline" }; }
+  clearTimeout(t);
+  CC.health = h; CC.healthAt = Date.now();
+  return h;
+}
+async function ccSha(text) {
+  try { var b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); return Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, "0"); }).join(""); }
+  catch (e) { var h = 0; for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return "x" + (h >>> 0).toString(16); }
+}
+async function ccCompile(code, board, signal) {
+  var r;
+  try {
+    r = await fetch(CC.url + "/compile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, board: board }), signal: signal });
+  } catch (e) {
+    if (e && e.name === "AbortError") return { ok: false, status: "cancelled" };
+    CC.health = { ok: false, error: "offline" }; CC.healthAt = Date.now();
+    return { ok: false, status: "offline" };
+  }
+  var j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok || !j || !j.ok) return { ok: false, status: r.status === 503 ? "busy" : "error", error: (j && j.error) || ("HTTP " + r.status) };
+  return j;
+}
+
+/* ---------------- F09 错误解释 ---------------- */
+var CC_EXPLAIN = [
+  [/expected ['‘’]?;['‘’]? before/, "漏了分号：错误那一行的「上一行」最后，可能少了 ;", "Missing semicolon: the line BEFORE this one probably needs a ; at the end"],
+  [/expected ['‘’]?\}['‘’]? at end of input/, "少了 }：有 { 没有配对的 }，数一数括号", "Missing }: a { has no matching }. Count your braces"],
+  [/expected ['‘’]?\)['‘’]? before/, "少了 ) 或多写了符号：看看括号有没有配对", "Missing ) or an extra symbol: check the brackets"],
+  [/was not declared in this scope/, "没有宣告：变量或函数名字拼错（大小写也算），或忘了在上面宣告", "Not declared: the name is misspelled (case matters) or was never declared above"],
+  [/No such file or directory/, "找不到这个库：Library 没装，或 #include 的名字拼错", "Library not found: it isn't installed, or the #include name is misspelled"],
+  [/stray ['‘’]?\\(3\d\d|2\d\d|342|357|302)/, "混进了全形符号：中文标点、智能引号（“ ” ‘ ’）、全形空格。改成英文半形", "A full-width character slipped in (Chinese punctuation, smart quotes, full-width space). Use plain ASCII"],
+  [/stray ['‘’]?#/, "# 用错地方：#include / #define 要写在一行的开头", "# in the wrong place: #include / #define must start a line"],
+  [/['‘’]else['‘’] without a previous ['‘’]if['‘’]/, "else 前面没有 if：if 后面可能多打了 ;，或 } 位置不对", "else without if: maybe an extra ; after if(...), or a misplaced }"],
+  [/too few arguments to function/, "参数太少：这个函数要的东西没给齐", "Too few arguments for this function"],
+  [/too many arguments to function/, "参数太多：这个函数不用这么多东西", "Too many arguments for this function"],
+  [/(invalid conversion from|cannot convert)/, "类型不对：例如把文字给了要数字的地方", "Wrong type: e.g. text where a number is expected"],
+  [/redefinition of/, "重复了：同一个变量或函数写了两次", "Defined twice: the same variable or function appears two times"],
+  [/undefined reference to [`'‘]setup/, "少了 setup()：每个程序都要有 void setup()（拼对、小写）", "Missing setup(): every sketch needs void setup() (spelled in lowercase)"],
+  [/undefined reference to [`'‘]loop/, "少了 loop()：每个程序都要有 void loop()（拼对、小写）", "Missing loop(): every sketch needs void loop() (spelled in lowercase)"],
+  [/undefined reference to/, "找不到函数本体：有宣告但没有写出来，或缺库", "Function body not found: declared but never written, or a library is missing"],
+  [/lvalue required as left operand of assignment/, "= 用错了：比较要用 ==，或者 = 左边不能放这个", "Wrong =: use == to compare, or the left side can't be assigned"],
+  [/suggest parentheses around assignment used as truth value/, "if 里面写了 = ：比较要用 ==", "Using = inside if: comparison needs =="],
+  [/does not name a type/, "写在函数外面了：动作（例如 digitalWrite）要放进 setup() 或 loop() 里；也可能是缺库", "Code outside a function: actions must go inside setup() or loop(); or a library is missing"],
+  [/expected unqualified-id/, "多了符号或写错位置：常见是 } 太多，或 ; 放错", "Unexpected symbol: often an extra } or a misplaced ;"],
+  [/expected primary-expression/, "式子不完整：可能少了数字或变量，或多了符号", "Incomplete expression: something is missing, or there's an extra symbol"],
+  [/control reaches end of non-void function/, "函数少了 return：说要回传东西的函数，最后要 return", "Missing return: a non-void function must return a value"],
+  [/unused variable/, "宣告了但没用到（只是提醒，不影响上传）", "Declared but never used (just a warning)"],
+  [/comparison (of integer expressions of different signedness|between signed and unsigned)/, "有正负号和没正负号的数字比较（多数情况不影响，只是提醒）", "Comparing signed and unsigned numbers (usually harmless, just a warning)"],
+  [/overflowed by|Sketch too big|text section exceeds/, "程序太大：板子的记忆体装不下", "Sketch too big for this board's memory"],
+  [/Low memory available/, "RAM 快用完：可能会不稳定，长字串可以用 F(\"...\")", "Low RAM: may be unstable. Wrap long strings in F(\"...\")"],
+];
+function ccExplain(msg) {
+  for (var i = 0; i < CC_EXPLAIN.length; i++) if (CC_EXPLAIN[i][0].test(msg)) return LANG === "en" ? CC_EXPLAIN[i][2] : CC_EXPLAIN[i][1];
+  return "";
+}
+
+/* ---------------- 在 viewSubs 里面挂上去 ---------------- */
+function ccSlotHTML(s, code) {
+  // 先放纯文字（马上看得到），CodeMirror 载入后换掉
+  var bf = ccBoardFor(s, code);
+  return '<div class="cc" data-cc="' + esc(s.id) + '">'
+    + '<div class="cc-bar"><select class="cc-board" aria-label="开发板" onchange="ccBoardChange(' + jsq(s.id) + ',this.value)">'
+    + '<option value="uno"' + (bf.board === "uno" ? " selected" : "") + '>UNO R3</option><option value="esp32"' + (bf.board === "esp32" ? " selected" : "") + ">ESP32 Dev</option></select>"
+    + '<button class="btn sm cc-verify" onclick="ccVerify(' + jsq(s.id) + ')">▶ Verify</button>'
+    + '<button class="btn ghost sm" onclick="ccEditToggle(' + jsq(s.id) + ')" data-cc-edit>✏️ 测试副本</button>'
+    + '<button class="btn ghost sm" onclick="ccDiffMenu(' + jsq(s.id) + ')">⇄ 对比</button>'
+    + '<span class="sp"></span>'
+    + '<button class="btn ghost sm" onclick="ccSearch(' + jsq(s.id) + ')" title="搜索（Ctrl+F）" aria-label="搜索">🔍</button>'
+    + '<button class="btn ghost sm" onclick="ccFull(' + jsq(s.id) + ')" title="全屏阅读" aria-label="全屏">⛶</button>'
+    + "</div>"
+    + (bf.why ? '<div class="cc-note">ℹ️ ' + esc(bf.why) + "</div>" : "")
+    + '<div class="cc-editbn" hidden>✏️ <b>测试副本</b>：这里改的东西<b>不会</b>改到学生的原稿，也不会自动打勾。<span class="sp"></span><button class="btn ghost sm" onclick="ccReset(' + jsq(s.id) + ')">↺ 还原</button><button class="btn ghost sm" onclick="ccCopyDraft(this,' + jsq(s.id) + ')">📋 复制副本</button></div>'
+    + '<div class="cc-ed"><pre class="codev">' + esc(code || "") + "</pre></div>"
+    + '<div class="cc-res" aria-live="polite"></div>'
+    + '<div class="cc-hist"></div>'
+    + "</div>";
+}
+async function ccMount(root, list, codes) {
+  var slots = root.querySelectorAll(".cc[data-cc]");
+  if (!slots.length) return;
+  var CV;
+  try { CV = await ccLoadCV(); } catch (e) { return; }   // 载入失败就留着纯文字，不影响检查
+  slots.forEach(function (el) {
+    if (!el.isConnected) return;
+    var id = el.getAttribute("data-cc"), s = subById(id), c = (codes[id] || {}).code || "";
+    var box = el.querySelector(".cc-ed"); box.innerHTML = "";
+    var old = CC.eds[id]; if (old && old.ed) try { old.ed.destroy(); } catch (e) {}
+    var st = { ed: null, orig: c, board: el.querySelector(".cc-board").value, editing: false, result: null, sub: s };
+    st.ed = CV.create(box, { doc: CC.drafts[id] != null ? CC.drafts[id] : c, readOnly: true, dark: ccDark(), onChange: function (t) { if (st.editing) { CC.drafts[id] = t; ccStale(id); } } });
+    CC.eds[id] = st;
+    if (CC.drafts[id] != null && CC.drafts[id] !== c) ccEditToggle(id, true);
+  });
+  ccHealthChip(root);
+  ccLoadHist(Array.prototype.map.call(slots, function (el) { return el.getAttribute("data-cc"); }));
+}
+async function ccHealthChip(root) {
+  var h = await ccHealth();
+  root.querySelectorAll(".cc-verify").forEach(function (b) {
+    b.title = h.ok ? "送到你电脑上的编译服务" : "编译服务没开（只在你的电脑上）";
+    b.classList.toggle("ghost", !h.ok);
+  });
+}
+function ccBoardChange(id, v) { var st = CC.eds[id]; if (st) { st.board = v; ccStale(id); } }
+function ccCode(id) { var st = CC.eds[id]; return st && st.ed ? st.ed.getDoc() : ((window._lastCodes || {})[id] || {}).code || ""; }
+function ccEl(id) { return document.querySelector('.cc[data-cc="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]'); }
+
+/* ---------------- F14 测试副本 ---------------- */
+function ccEditToggle(id, force) {
+  var st = CC.eds[id], el = ccEl(id); if (!st || !el) return;
+  st.editing = force === true ? true : !st.editing;
+  st.ed.setReadOnly(!st.editing);
+  el.querySelector(".cc-editbn").hidden = !st.editing;
+  el.classList.toggle("editing", st.editing);
+  var b = el.querySelector("[data-cc-edit]"); if (b) b.textContent = st.editing ? "🔒 只看原稿" : "✏️ 测试副本";
+  if (!st.editing) { // 回到原稿（副本还留着，再按一次就回来）
+    st.ed.setDoc(st.orig);
+  } else if (CC.drafts[id] != null) st.ed.setDoc(CC.drafts[id]);
+  ccStale(id);
+}
+async function ccReset(id) {
+  var st = CC.eds[id]; if (!st) return;
+  if (CC.drafts[id] != null && CC.drafts[id] !== st.orig && !(await ask({ title: "还原成原稿？", text: "测试副本改的东西会丢掉。", yes: "还原" }))) return;
+  delete CC.drafts[id]; st.ed.setDoc(st.orig); delete CC.drafts[id]; ccStale(id);
+}
+async function ccCopyDraft(btn, id) { flash(btn, (await copyText(ccCode(id))) ? "✅ 已复制" : "复制失败"); }
+function ccSearch(id) { var st = CC.eds[id]; if (st && st.ed) st.ed.openSearch(); }
+function ccFull(id) {
+  var el = ccEl(id); if (!el) return;
+  var on = !el.classList.contains("full");
+  el.classList.toggle("full", on);
+  document.body.classList.toggle("cc-full-on", on);
+  if (on) { var esc1 = function (e) { if (e.key === "Escape") { ccFull(id); document.removeEventListener("keydown", esc1, true); e.stopPropagation(); } }; document.addEventListener("keydown", esc1, true); }
+}
+
+/* ---------------- Verify（F03–F09） ---------------- */
+function ccStale(id) {
+  var el = ccEl(id), st = CC.eds[id]; if (!el || !st || !st.result) return;
+  ccSha(st.board + "\n" + ccCode(id)).then(function (h) {
+    var stale = h !== st.result.source_hash;
+    var r = el.querySelector(".cc-res"); if (r) r.classList.toggle("stale", stale);
+    var n = el.querySelector(".cc-stale"); if (n) n.hidden = !stale;
+  });
+}
+async function ccVerify(id) {
+  var st = CC.eds[id], el = ccEl(id); if (!el) return;
+  var code = ccCode(id), board = el.querySelector(".cc-board").value, res = el.querySelector(".cc-res");
+  if (!code.trim()) { toast("没有 Code 可以编译", true); return; }
+  var btn = el.querySelector(".cc-verify"); if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = "⏳ 编译中…";
+  res.className = "cc-res"; res.innerHTML = '<div class="cc-run"><span class="cc-spin"></span>' + (board === "esp32" ? "ESP32 编译比较久（第一次可能 30–90 秒）…" : "编译中…") + "</div>";
+  var r = await ccCompile(code, board);
+  btn.disabled = false; btn.textContent = "▶ Verify";
+  if (!el.isConnected) return;
+  if (st) st.result = r.ok ? r : null;
+  res.innerHTML = ccResultHTML(id, r, { copy: !!(st && st.editing && code !== st.orig) });
+  if (st && st.ed) st.ed.setDiagnostics(r.ok ? (r.diagnostics || []).filter(function (d) { return d.main; }) : []);
+  if (r.ok) ccSaveResult(id, r, !!(st && st.editing && code !== st.orig));
+}
+function ccResultHTML(id, r, o) {
+  if (!r.ok) {
+    if (r.status === "offline") return '<div class="cc-off"><b>🔌 编译服务没开</b> ' + tipI("Verify 要用你电脑上的编译服务：<br>1. 打开 Docker Desktop<br>2. 双击「启动编译服务.bat」<br>3. 回来再按 Verify<br>用手机或别的电脑检查时没办法编译，其他功能照常。") + '<div class="muted">只在你自己的电脑上才能编译。打开 Docker Desktop → 双击「启动编译服务.bat」→ 再按一次。</div><button class="btn ghost sm" onclick="ccRetry(' + jsq(id) + ')">↻ 重试</button></div>';
+    if (r.status === "busy") return '<div class="cc-off"><b>⏳ 编译服务正在忙</b><div class="muted">等几秒再按一次。</div></div>';
+    if (r.status === "cancelled") return "";
+    return '<div class="cc-off"><b>⚠ 编译服务出错</b><div class="muted">' + esc(r.error || "") + "</div></div>";
+  }
+  var errs = r.diagnostics.filter(function (d) { return d.severity === "error"; }), warns = r.diagnostics.filter(function (d) { return d.severity === "warning"; });
+  var head = r.status === "pass"
+    ? '<span class="cc-st pass">✓ 编译通过</span>' + (warns.length ? '<span class="cc-st warn">⚠ ' + warns.length + " 个警告</span>" : "")
+    : r.status === "timeout" ? '<span class="cc-st err">⏱ 超时</span><span class="muted">（' + r.seconds + "s，不一定是学生的错，可以再试一次）</span>"
+    : r.status === "error" ? '<span class="cc-st err">⚠ 编译服务的问题</span><span class="muted">（不是学生的 Code）</span>'
+    : '<span class="cc-st err">✗ ' + errs.length + " 个错误</span>" + (warns.length ? '<span class="cc-st warn">⚠ ' + warns.length + " 个警告</span>" : "");
+  var h = '<div class="cc-head">' + head + '<span class="muted">' + esc(CC_BOARD_NM[r.board] || r.board) + " · " + r.seconds + "s" + (o && o.copy ? " · 测试副本" : "") + '</span><span class="cc-stale" hidden>⚠ Code 或板子改过了，这是旧结果，再按一次 Verify</span></div>';
+  // F08 记忆体
+  if (r.memory && r.memory.flash_max) {
+    var bar = function (nm, used, max, pct) { var cls = pct >= 90 ? "bad" : pct >= 75 ? "warn" : ""; return '<div class="cc-mem"><span>' + nm + "</span><div class=\"cc-memb " + cls + '"><i style="width:' + Math.min(100, pct) + '%"></i></div><b>' + pct + "%</b><small>" + used.toLocaleString() + " / " + max.toLocaleString() + " bytes</small></div>"; };
+    h += bar("Flash", r.memory.flash_used, r.memory.flash_max, r.memory.flash_pct) + (r.memory.ram_max ? bar(r.board === "esp32" ? "RAM" : "SRAM", r.memory.ram_used, r.memory.ram_max, r.memory.ram_pct) : "");
+  } else if (r.status === "pass") h += '<div class="muted">这块板没有提供记忆体用量。</div>';
+  // F07 缺库
+  (r.missing || []).forEach(function (m) {
+    h += '<div class="cc-miss">📦 <b>' + esc(m.header) + "</b> " + (m.esp32_only ? "是 ESP32 才有的库 → 把上面的板子改成 <b>ESP32 Dev</b> 再试" : m.library ? "要用 Library「" + esc(m.library) + "」" + (/课程清单里没有/.test(m.library) ? "" : "：编译服务里本来就有，<b>检查 #include 名字有没有拼错</b>") : "不在课程 Library 清单里：可能拼错，或要在编译服务的 libraries.txt 加上") + "</div>";
+  });
+  // F05/F06 Problems
+  var list = errs.concat(warns);
+  if (list.length) {
+    h += '<div class="cc-probs">' + list.map(function (d, i) {
+      var ex = ccExplain(d.message), at = d.main && d.line ? "第 " + d.line + " 行" : d.file ? esc(d.file) + (d.line ? ":" + d.line : "") : "";
+      return '<button type="button" class="cc-prob ' + d.severity + '"' + (d.main && d.line ? ' onclick="ccGoto(' + jsq(id) + "," + d.line + "," + (d.col || 1) + ')"' : " disabled") + ">"
+        + '<span class="cc-sev">' + (d.severity === "error" ? "✗" : "⚠") + "</span><span class=\"cc-at\">" + at + '</span><span class="cc-msg">' + esc(d.message) + (ex ? "<em>💡 " + esc(ex) + "</em>" : "") + (!d.main && d.file && d.file !== "(linker)" ? "<em>（这个错误在 Library 里，不在学生的 Code）</em>" : "") + "</span></button>";
+    }).join("") + "</div>";
+  }
+  h += foldHTML("cc:log", false, "<b>📜 完整编译记录</b>", '<pre class="codev log cc-log">' + esc(r.raw_log || "") + "</pre>");
+  h += '<div class="muted cc-foot">编译通过 ≠ 接线对、逻辑对。只是语法和库没问题。</div>';
+  return h;
+}
+function ccRetry(id) { CC.health = null; ccVerify(id); }
+function ccGoto(id, line, col) { var st = CC.eds[id]; if (st && st.ed) st.ed.gotoLine(line, col); }
+
+/* ---------------- F12 编译记录 ---------------- */
+async function ccSaveResult(id, r, isCopy) {
+  if (CC.noTable) return;
+  var s = subById(id); if (!s) return;
+  var errs = (r.diagnostics || []).filter(function (d) { return d.severity === "error"; }).length, warns = (r.diagnostics || []).filter(function (d) { return d.severity === "warning"; }).length;
+  var row = { submission_id: id, student_id: s.student_id, board: r.board, source_hash: r.source_hash, status: r.status, errors: errs, warnings: warns, is_copy: !!isCopy,
+    memory: r.memory || {}, diagnostics: (r.diagnostics || []).slice(0, 40), toolchain: r.toolchain || {}, seconds: r.seconds, sub_version: String(s.created_at || "") + "|" + String(s.updated_at || "") };
+  var x = await sb.from("compile_results").insert(row);
+  if (x.error) { if (/compile_results/.test(x.error.message || "") || x.error.code === "42P01") CC.noTable = true; return; }
+  ccLoadHist([id]);
+}
+async function ccLoadHist(ids) {
+  if (CC.noTable || !ids.length) return;
+  var r = await sb.from("compile_results").select("id,submission_id,board,status,errors,warnings,is_copy,memory,seconds,created_at,sub_version").in("submission_id", ids).order("created_at", { ascending: false });
+  if (r.error) { if (/compile_results/.test(r.error.message || "") || r.error.code === "42P01") CC.noTable = true; return; }
+  var by = {}; (r.data || []).forEach(function (x) { (by[x.submission_id] = by[x.submission_id] || []).push(x); });
+  ids.forEach(function (id) {
+    CC.hist[id] = by[id] || [];
+    var el = ccEl(id); if (!el) return;
+    var s = subById(id), ver = s ? String(s.created_at || "") + "|" + String(s.updated_at || "") : "";
+    var L = CC.hist[id];
+    el.querySelector(".cc-hist").innerHTML = L.length ? '<div class="cc-hl"><span class="muted">🕘 编译记录：</span>' + L.map(function (x) {
+      var old = x.sub_version && x.sub_version !== ver;
+      return '<span class="cc-hc ' + x.status + (old ? " old" : "") + '" title="' + esc(fmtTime(x.created_at)) + (old ? "（学生后来重交了，这是旧版本的结果）" : "") + '">' + (x.status === "pass" ? "✓" : x.status === "fail" ? "✗ " + x.errors : "⚠") + " " + esc(CC_BOARD_NM[x.board] || x.board) + (x.is_copy ? " · 副本" : "") + (old ? " · 旧版" : "") + " · " + esc(fmtTime(x.created_at).slice(5, 16)) + "</span>";
+    }).join("") + "</div>" : "";
+  });
+}
+
+/* ---------------- F13 对比 ---------------- */
+function ccDiffMenu(id) {
+  var st = CC.eds[id], s = subById(id); if (!s) return;
+  var same = T.subs.filter(function (x) { return x.student_id === s.student_id && x.week === s.week && x.id !== id && x.kind !== "mblock"; });
+  var others = T.subs.filter(function (x) { return x.week === s.week && x.class_id === s.class_id && x.task === s.task && x.student_id !== s.student_id && x.kind !== "mblock"; });
+  var h = '<h2>⇄ 对比</h2><div class="muted" style="margin-bottom:8px">' + esc(s.name) + " · " + esc(s.week) + " · " + esc(subTaskName(s)) + "</div>";
+  var hasDraft = CC.drafts[id] != null && st && CC.drafts[id] !== st.orig;
+  h += '<button class="btn wide" ' + (hasDraft ? "" : "disabled ") + 'onclick="ccDiff(' + jsq(id) + ",'draft')\">原稿 ⇄ 测试副本" + (hasDraft ? "" : "（还没改过）") + "</button>";
+  if (same.length) h += '<div class="muted" style="margin:12px 0 4px">同一个学生、同一周的其他任务</div>' + same.map(function (x) { return '<button class="btn ghost wide" onclick="ccDiff(' + jsq(id) + "," + jsq(x.id) + ')">⇄ ' + esc(subTaskName(x)) + "</button>"; }).join("");
+  if (others.length) h += '<div class="muted" style="margin:12px 0 4px">同班同任务的其他学生（看看是不是抄的）</div><select id="ccOther" class="wide">' + others.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>"; }).join("") + '</select><button class="btn ghost wide" style="margin-top:6px" onclick="ccDiff(' + jsq(id) + ',$(\'ccOther\').value)">⇄ 对比这位</button>';
+  if (!hasDraft && !same.length && !others.length) h += '<div class="muted" style="margin-top:10px">没有别的版本可以比。学生重交会直接盖掉旧的，所以没有「上一版」。</div>';
+  openSheet(h);
+}
+async function ccDiff(id, other) {
+  var st = CC.eds[id], s = subById(id), a, b, la, lb;
+  if (other === "draft") { a = st.orig; b = CC.drafts[id]; la = "学生原稿"; lb = "测试副本"; }
+  else {
+    var o = subById(other); var codes = await fetchCode([id, other]);
+    a = (codes[other] || {}).code || ""; b = (codes[id] || {}).code || "";
+    la = o ? (o.student_id === s.student_id ? subTaskName(o) : o.name + " · " + subTaskName(o)) : "另一份"; lb = s.student_id === (o || {}).student_id ? subTaskName(s) : s.name + " · " + subTaskName(s);
+  }
+  closeSheets(true);
+  var wide = window.innerWidth >= 900;
+  var bx = openSheet('<h2>⇄ ' + esc(la) + " → " + esc(lb) + '</h2><div class="muted">' + (wide ? "左：" + esc(la) + "　右：" + esc(lb) : "红色 = 只在「" + esc(la) + "」，绿色 = 只在「" + esc(lb) + "」") + (a === b ? "　<b>两份完全一样</b>" : "") + '</div><div class="cc-diff"></div>');
+  var sh = bx.querySelector(".sheet"); if (wide) sh.classList.add("cc-wide");
+  var CV = await ccLoadCV();
+  var dv = CV.diff(bx.querySelector(".cc-diff"), { a: a, b: b, dark: ccDark(), sideBySide: wide });
+  var obs = new MutationObserver(function () { if (!bx.isConnected) { try { dv.destroy(); } catch (e) {} obs.disconnect(); } }); obs.observe(document.body, { childList: true, subtree: true });
+}
+
+/* ---------------- F11 批量编译 ---------------- */
+var CCB = null;
+async function ccBatch(ids) {
+  var subs = ids.map(subById).filter(Boolean);
+  var skipped = subs.filter(function (s) { return s.kind === "mblock"; }).length;
+  subs = subs.filter(function (s) { return s.kind !== "mblock"; });
+  if (!subs.length) { toast(skipped ? "选到的都是 mBlock，没有 Code 可以编译" : "没有选到作品", true); return; }
+  var h = await ccHealth(true);
+  if (!h.ok) { alertBox("🔌 编译服务没开。\n\n打开 Docker Desktop → 双击「启动编译服务.bat」→ 再按一次。\n（只在你自己的电脑上才能编译）"); return; }
+  var codes; try { codes = await fetchCode(subs.map(function (s) { return s.id; })); } catch (e) { alertBox(friendlyDbError(e)); return; }
+  // 同组 / 一样的 Code 只编一次
+  var jobs = [], byKey = {};
+  for (var i = 0; i < subs.length; i++) {
+    var s = subs[i], code = (codes[s.id] || {}).code || "", bf = ccBoardFor(s, code), key = bf.board + "|" + code;
+    if (!code.trim()) { jobs.push({ s: s, code: "", board: bf.board, st: "empty" }); continue; }
+    if (byKey[key]) { byKey[key].dups.push(s); continue; }
+    var j = { s: s, code: code, board: bf.board, st: "wait", dups: [] }; byKey[key] = j; jobs.push(j);
+  }
+  CCB = { jobs: jobs, ctl: new AbortController(), running: true, skipped: skipped };
+  var b = openSheet('<h2>▶ 批量 Verify ' + tipI("一次编译你勾选的作品。同组、Code 一模一样的只编一次。mBlock 没有文字 Code，会跳过。<br>编译通过 ≠ 接线对、逻辑对。") + '</h2><div id="ccbSum" class="muted"></div><div id="ccbList" class="cc-blist"></div><div class="row" style="margin-top:10px;gap:6px"><button class="btn ghost" id="ccbStop" onclick="ccBatchStop()">■ 停止</button><button class="btn ghost" id="ccbRetry" onclick="ccBatchRetry()" hidden>↻ 重试失败的</button></div>', function () { if (CCB) { CCB.ctl.abort(); CCB = null; } });
+  ccBatchDraw();
+  await ccBatchRun();
+}
+function ccBatchDraw() {
+  if (!CCB || !$("ccbList")) return;
+  var J = CCB.jobs, n = function (st) { return J.filter(function (j) { return j.st === st; }).length; };
+  $("ccbSum").innerHTML = "共 " + J.length + " 份" + (CCB.skipped ? "（另外 " + CCB.skipped + " 份 mBlock 跳过）" : "") + "　✓ " + n("pass") + "　✗ " + n("fail") + "　⏳ " + (n("wait") + n("run")) + (n("error") + n("offline") + n("timeout") ? "　⚠ " + (n("error") + n("offline") + n("timeout")) : "");
+  $("ccbList").innerHTML = J.map(function (j) {
+    var r = j.r, lab = { wait: "等待中", run: '<span class="cc-spin"></span>编译中', pass: "✓ 通过" + (r && r.memory && r.memory.flash_pct != null ? " · Flash " + r.memory.flash_pct + "%" : "") + (r && countSev(r, "warning") ? " · ⚠ " + countSev(r, "warning") : ""), fail: "✗ " + (r ? countSev(r, "error") : "") + " 个错误", timeout: "⏱ 超时", error: "⚠ 服务问题", offline: "🔌 服务断了", empty: "（空白）", cancelled: "已停止" }[j.st] || j.st;
+    var first = r && r.diagnostics ? r.diagnostics.filter(function (d) { return d.severity === "error"; })[0] : null;
+    return '<div class="cc-bi ' + j.st + '"><b>' + esc(j.s.name) + "</b>" + (j.dups && j.dups.length ? '<span class="muted">＋' + j.dups.map(function (d) { return esc(d.name); }).join("、") + "</span>" : "") + '<span class="muted">' + esc(subTaskName(j.s)) + " · " + esc(CC_BOARD_NM[j.board]) + '</span><span class="sp"></span><span class="cc-bl">' + lab + "</span>"
+      + '<button class="btn ghost sm" onclick="ccBatchOpen(' + jsq(j.s.id) + ')">打开</button>'
+      + (first ? '<div class="cc-bfirst">' + (first.main && first.line ? "第 " + first.line + " 行：" : "") + esc(first.message) + (ccExplain(first.message) ? "<em>💡 " + esc(ccExplain(first.message)) + "</em>" : "") + "</div>" : "") + "</div>";
+  }).join("");
+  var busy = J.some(function (j) { return j.st === "wait" || j.st === "run"; });
+  if ($("ccbStop")) $("ccbStop").style.display = busy ? "" : "none";
+  if ($("ccbRetry")) $("ccbRetry").style.display = !busy && J.some(function (j) { return ["error", "offline", "timeout", "cancelled"].indexOf(j.st) >= 0; }) ? "" : "none";
+}
+function countSev(r, sev) { return (r.diagnostics || []).filter(function (d) { return d.severity === sev; }).length; }
+async function ccBatchRun() {
+  var me = CCB; if (!me) return;
+  var next = function () { return me.jobs.filter(function (j) { return j.st === "wait"; })[0]; };
+  var worker = async function () {
+    var j;
+    while (CCB === me && (j = next())) {
+      j.st = "run"; ccBatchDraw();
+      var r = await ccCompile(j.code, j.board, me.ctl.signal);
+      if (CCB !== me) return;
+      if (!r.ok) { j.st = r.status === "offline" ? "offline" : r.status === "cancelled" ? "cancelled" : "error"; j.r = null; }
+      else {
+        j.st = r.status; j.r = r;
+        [j.s].concat(j.dups || []).forEach(function (s) { ccSaveResult(s.id, r, false); });
+      }
+      if (r.status === "offline") me.jobs.forEach(function (x) { if (x.st === "wait") x.st = "offline"; });
+      ccBatchDraw();
+    }
+  };
+  await Promise.all([worker(), worker()]);   // 同时最多 2 份
+  if (CCB === me) ccBatchDraw();
+}
+function ccBatchStop() { if (!CCB) return; CCB.ctl.abort(); CCB.jobs.forEach(function (j) { if (j.st === "wait") j.st = "cancelled"; }); var c = CCB; CCB.ctl = new AbortController(); ccBatchDraw(); }
+function ccBatchRetry() { if (!CCB) return; CCB.jobs.forEach(function (j) { if (["error", "offline", "timeout", "cancelled"].indexOf(j.st) >= 0) j.st = "wait"; }); CC.health = null; ccBatchDraw(); ccBatchRun(); }
+function ccBatchOpen(id) {
+  // 关掉批量视窗（结果已经存进编译记录），打开那份作品
+  var s = subById(id); if (!s) return;
+  closeSheets(true);
+  var ids = T.subs.filter(function (x) { return x.student_id === s.student_id && x.week === s.week; }).map(function (x) { return x.id; });
+  viewSubs(ids);
+}
+
+/* ---------------- 设定：编译服务网址 ---------------- */
+async function ccSettings() {
+  var h = await ccHealth(true);
+  var v = await ask({ title: "编译服务网址", text: (h.ok ? "✅ 连得上。" + (h.cores ? "\n开发板：" + Object.keys(h.cores).map(function (k) { return k + " " + h.cores[k]; }).join("、") : "") + (h.lib_failed && h.lib_failed.length ? "\n⚠ 没装到的 Library：" + h.lib_failed.join("、") : "") : "❌ 连不上。确认 Docker Desktop 开着，双击过「启动编译服务.bat」。") + "\n\n一般不用改。", input: true, value: CC.url, yes: "存" });
+  if (!v) return;
+  v = String(v).trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/[^\s]+$/.test(v)) { toast("网址格式不对", true); return; }
+  CC.url = v; try { localStorage.setItem("cc_url", v); } catch (e) {}
+  CC.health = null; var h2 = await ccHealth(true); toast(h2.ok ? "✅ 连上了" : "还是连不上", !h2.ok);
+}
+
+/* ---------------- 样式 ---------------- */
+(function () {
+  var css = ".cc{margin-top:8px}.cc [hidden]{display:none!important}.cc-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.cc-bar select{width:auto;padding:6px 8px;font-size:13px}"
+    + ".cc-note{font-size:12.5px;color:var(--muted);margin:0 0 6px}.cc-editbn{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:color-mix(in srgb,#f59e0b 16%,var(--panel));border:1px dashed #f59e0b;font-size:13px}"
+    + ".cc.editing .cc-ed{outline:2px dashed #f59e0b;border-radius:10px}.cc-ed .cm-editor{border:1px solid var(--line);border-radius:10px}"
+    + ".cc.full{position:fixed;inset:0;z-index:9500;background:var(--bg);padding:12px;overflow:auto;margin:0}.cc.full .cm-editor{max-height:calc(100vh - 140px)}body.cc-full-on{overflow:hidden}"
+    + ".cc-res{margin-top:8px}.cc-res.stale{opacity:.6}.cc-res:empty{display:none}.cc-run{display:flex;gap:8px;align-items:center;padding:10px;border-radius:10px;background:var(--panel2)}"
+    + ".cc-spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent,#0e7490);border-radius:50%;animation:ccspin .8s linear infinite;margin-right:4px;vertical-align:-2px}@keyframes ccspin{to{transform:rotate(360deg)}}"
+    + ".cc-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}.cc-st{font-weight:900;padding:3px 10px;border-radius:999px;font-size:13px}.cc-st.pass{background:#dcfce7;color:#166534}.cc-st.err{background:#fee2e2;color:#991b1b}.cc-st.warn{background:#fef3c7;color:#92400e}"
+    + ".cc-stale{color:#b45309;font-weight:800;font-size:12.5px}"
+    + ".cc-mem{display:grid;grid-template-columns:52px 1fr 44px auto;gap:8px;align-items:center;font-size:13px;margin:4px 0}.cc-mem small{color:var(--muted)}.cc-memb{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden}.cc-memb i{display:block;height:100%;background:#22c55e}.cc-memb.warn i{background:#f59e0b}.cc-memb.bad i{background:#ef4444}"
+    + ".cc-miss{margin:6px 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,#3b82f6 12%,var(--panel));font-size:13.5px}"
+    + ".cc-probs{display:flex;flex-direction:column;gap:4px;margin:6px 0}.cc-prob{display:grid;grid-template-columns:18px auto 1fr;gap:8px;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}.cc-prob:disabled{cursor:default}.cc-prob:not(:disabled):hover{border-color:var(--accent,#0e7490)}"
+    + ".cc-prob.error .cc-sev{color:#dc2626;font-weight:900}.cc-prob.warning .cc-sev{color:#d97706;font-weight:900}.cc-at{font-weight:800;white-space:nowrap;color:var(--muted)}.cc-msg{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-word}.cc-msg em,.cc-bfirst em{display:block;font-style:normal;font-family:inherit;color:var(--ink);opacity:.85;margin-top:2px}"
+    + ".cc-log{max-height:260px;overflow:auto;font-size:12px}.cc-foot{font-size:12px;margin-top:6px}.cc-off{padding:10px 12px;border-radius:10px;background:var(--panel2)}"
+    + ".cc-hl{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px;font-size:12px}.cc-hc{padding:2px 8px;border-radius:99px;border:1px solid var(--line)}.cc-hc.pass{color:#166534}.cc-hc.fail{color:#991b1b}.cc-hc.old{opacity:.55;text-decoration:line-through dotted}"
+    + ".cc-diff .cm-editor,.cc-diff .cm-mergeView{border:1px solid var(--line);border-radius:10px;max-height:70vh}.cc-diff .cm-mergeView .cm-editor{border:0}.sheet.cc-wide{max-width:min(1200px,96vw)}"
+    + ".cc-blist{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:60vh;overflow:auto}.cc-bi{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}.cc-bi.pass{border-color:color-mix(in srgb,#22c55e 50%,var(--line))}.cc-bi.fail{border-color:color-mix(in srgb,#ef4444 55%,var(--line))}.cc-bl{font-weight:800;font-size:13px}.cc-bfirst{flex-basis:100%;font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}"
+    + "html.dark .cc-st.pass{background:#14532d;color:#bbf7d0}html.dark .cc-st.err{background:#7f1d1d;color:#fecaca}html.dark .cc-st.warn{background:#78350f;color:#fde68a}html.dark .cc-hc.pass{color:#86efac}html.dark .cc-hc.fail{color:#fca5a5}"
+    + "@media (prefers-reduced-motion:reduce){.cc-spin{animation:none}}";
+  var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+})();
