@@ -77,7 +77,7 @@ var CC_EXPLAIN = [
   [/expected ['‘’]?;['‘’]? before/, "漏了分号：错误那一行的「上一行」最后，可能少了 ;", "Missing semicolon: the line BEFORE this one probably needs a ; at the end"],
   [/expected ['‘’]?\}['‘’]? at end of input/, "少了 }：有 { 没有配对的 }，数一数括号", "Missing }: a { has no matching }. Count your braces"],
   [/expected ['‘’]?\)['‘’]? before/, "少了 ) 或多写了符号：看看括号有没有配对", "Missing ) or an extra symbol: check the brackets"],
-  [/was not declared in this scope/, "没有宣告：变量或函数名字拼错（大小写也算），或忘了在上面宣告", "Not declared: the name is misspelled (case matters) or was never declared above"],
+  [/['‘’`]([^'‘’`]+)['‘’`] was not declared in this scope/, function (m) { return "「" + m[1] + "」没有宣告：名字拼错（大小写也算，例如 LED / led），或忘了在上面宣告这个变量 / 函数；如果是库的东西（例如 lcd），检查有没有 #include 和建立物件"; }, function (m) { return "\"" + m[1] + "\" is not declared: misspelled (case matters, e.g. LED vs led), or never declared above; if it comes from a library (e.g. lcd), check the #include and the object"; }],
   [/No such file or directory/, "找不到这个库：Library 没装，或 #include 的名字拼错", "Library not found: it isn't installed, or the #include name is misspelled"],
   [/stray ['‘’]?\\(3\d\d|2\d\d|342|357|302)/, "混进了全形符号：中文标点、智能引号（“ ” ‘ ’）、全形空格。改成英文半形", "A full-width character slipped in (Chinese punctuation, smart quotes, full-width space). Use plain ASCII"],
   [/stray ['‘’]?#/, "# 用错地方：#include / #define 要写在一行的开头", "# in the wrong place: #include / #define must start a line"],
@@ -85,13 +85,13 @@ var CC_EXPLAIN = [
   [/too few arguments to function/, "参数太少：这个函数要的东西没给齐", "Too few arguments for this function"],
   [/too many arguments to function/, "参数太多：这个函数不用这么多东西", "Too many arguments for this function"],
   [/(invalid conversion from|cannot convert)/, "类型不对：例如把文字给了要数字的地方", "Wrong type: e.g. text where a number is expected"],
-  [/redefinition of/, "重复了：同一个变量或函数写了两次", "Defined twice: the same variable or function appears two times"],
+  [/redefinition of ['‘’`]?([^'‘’`]+)/, function (m) { return "重复了：「" + m[1].replace(/^(int|void|float|long|bool|char|byte)\s+/, "") + "」写了两次，删掉其中一个"; }, function (m) { return "Defined twice: \"" + m[1] + "\" appears two times — remove one"; }],
   [/undefined reference to [`'‘]setup/, "少了 setup()：每个程序都要有 void setup()（拼对、小写）", "Missing setup(): every sketch needs void setup() (spelled in lowercase)"],
   [/undefined reference to [`'‘]loop/, "少了 loop()：每个程序都要有 void loop()（拼对、小写）", "Missing loop(): every sketch needs void loop() (spelled in lowercase)"],
   [/undefined reference to/, "找不到函数本体：有宣告但没有写出来，或缺库", "Function body not found: declared but never written, or a library is missing"],
   [/lvalue required as left operand of assignment/, "= 用错了：比较要用 ==，或者 = 左边不能放这个", "Wrong =: use == to compare, or the left side can't be assigned"],
   [/suggest parentheses around assignment used as truth value/, "if 里面写了 = ：比较要用 ==", "Using = inside if: comparison needs =="],
-  [/does not name a type/, "写在函数外面了：动作（例如 digitalWrite）要放进 setup() 或 loop() 里；也可能是缺库", "Code outside a function: actions must go inside setup() or loop(); or a library is missing"],
+  [/['‘’`]([^'‘’`]+)['‘’`] does not name a type/, function (m) { return "「" + m[1] + "」写在 setup() / loop() 外面，编译器看不懂它是什么。常见三种：① 打错字或多了一串乱码；② 动作写到函数外面了，要搬进 setup() 或 loop() 里；③ 用了库的类型（例如 LiquidCrystal_I2C、Servo）却忘了在最上面 #include"; }, function (m) { return "\"" + m[1] + "\" is outside setup()/loop() and the compiler doesn't know what it is. Usually: (1) a typo or stray text; (2) an action written outside a function — move it into setup() or loop(); (3) a library type (e.g. LiquidCrystal_I2C, Servo) used without its #include"; }],
   [/expected unqualified-id/, "多了符号或写错位置：常见是 } 太多，或 ; 放错", "Unexpected symbol: often an extra } or a misplaced ;"],
   [/expected primary-expression/, "式子不完整：可能少了数字或变量，或多了符号", "Incomplete expression: something is missing, or there's an extra symbol"],
   [/control reaches end of non-void function/, "函数少了 return：说要回传东西的函数，最后要 return", "Missing return: a non-void function must return a value"],
@@ -101,9 +101,14 @@ var CC_EXPLAIN = [
   [/Low memory available/, "RAM 快用完：可能会不稳定，长字串可以用 F(\"...\")", "Low RAM: may be unstable. Wrap long strings in F(\"...\")"],
 ];
 function ccExplain(msg) {
-  for (var i = 0; i < CC_EXPLAIN.length; i++) if (CC_EXPLAIN[i][0].test(msg)) return LANG === "en" ? CC_EXPLAIN[i][2] : CC_EXPLAIN[i][1];
+  for (var i = 0; i < CC_EXPLAIN.length; i++) {
+    var m = msg.match(CC_EXPLAIN[i][0]); if (!m) continue;
+    var t = LANG === "en" ? CC_EXPLAIN[i][2] : CC_EXPLAIN[i][1];
+    return typeof t === "function" ? t(m) : t;
+  }
   return "";
 }
+function ccName(msg) { var m = /['‘’`]([^'‘’`]+)['‘’`]/.exec(msg); return m ? m[1] : ""; }
 
 /* ---------------- 在 viewSubs 里面挂上去 ---------------- */
 function ccSlotHTML(s, code) {
