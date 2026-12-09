@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=91">
+<link rel="stylesheet" href="ui-refresh.css?v=92">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -4070,7 +4070,7 @@ async function takeFreeDecide(id, action) {
 }
 function pageTakehome() {
   var app = $("app"), c = thClass();
-  var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费。平常学生什么都不用按。到成品化周（3、7、11 月最后一个星期六），先「开始上课」，再按 <b>🛠 开放成品化挑选</b>，学生就能从<b>今年之前所有周</b>的作品里挑。<br>你也可以帮学生登记、改选项、标自费已付。点作品方块可以改。<br>免费名额：今年最早挑的 3 件免费，之后的自费。");
+  var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费；L1 W4 房门状态牌是赠送，不占名额。<br>一年 3 次成品化（设定 → 成品化日期），学生自己进「带回家」每次选 1 件，<b>成品化前 21 天锁定</b>；上一次锁定后就可以先选下一次。锁定了还没选的，在下面的成品化卡按名字帮他选。<br>东西交给学生时按「📦 实体交付」才扣库存。你也可以帮学生登记、改选项、标自费已付：点作品方块就能改。免费名额：今年最早选的 3 件免费，之后的自费。");
   var h = moreSeg("takehome") + '<div class="tc-shortcuts"><span class="tc-kicker">运营</span><button class="btn ghost sm" onclick="teacherReportFor()" style="position:relative">📨 家长月报' + (typeof repDueAny === "function" && repDueAny() ? '<span class="segdot"></span>' : '') + '</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">OPERATIONS / 运营管理</div><h1>作品带回家</h1><p>管理挑选记录、免费名额与付款状态</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box;
   var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
   h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
