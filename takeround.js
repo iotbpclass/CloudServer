@@ -1,0 +1,190 @@
+/* 自动工程实作课 · 成品化作品：学生自己选、前 3 周锁定（setup4d.sql）
+   学生：随时进「带回家」选这一次成品化要带的作品（1 件），锁定前可以改；上一次锁定后可以先选下一次
+   老师：不用开关；带回家页看每一次谁选了、谁没选（锁定了还没选 → 红点，帮他选）、成品化过了谁还没交付 */
+
+var TR = { s: null, sAt: 0, t: null, tAt: 0 };
+var TR_GIFT_FALLBACK = {};
+
+function trMD(d) { d = String(d || ""); return d.slice(5, 7).replace(/^0/, "") + "/" + d.slice(8, 10).replace(/^0/, ""); }
+function trWD(d) { if (LANG === "en") return ""; return "（星期" + ["日", "一", "二", "三", "四", "五", "六"][new Date(String(d) + "T12:00:00Z").getUTCDay()] + "）"; }
+function trT(zh, en) { return LANG === "en" ? en : zh; }
+
+// 课程表里的作品（同名连续周合成一个），只要「作品」那几周
+function trWorks(level) {
+  var c = (typeof CURR !== "undefined" && CURR[level]) || null, out = [];
+  if (!c || !c.works) return out;
+  c.works.forEach(function (w, i) {
+    var nm = String(w || "").trim(), kind = (c.kinds || [])[i];
+    if (!nm || (kind && kind !== "作品")) return;
+    nm = nm.replace(/（.*?）|\(.*?\)/g, "").trim() || nm;
+    var wk = "W" + (i + 1), last = out[out.length - 1];
+    if (last && last.name === nm && parseInt(last.weeks[last.weeks.length - 1].slice(1), 10) === i) last.weeks.push(wk);
+    else out.push({ name: nm, weeks: [wk] });
+  });
+  return out;
+}
+function trLast(p) { return p.weeks[p.weeks.length - 1]; }
+function trWn(w) { return parseInt(String(w).slice(1), 10) || 0; }
+
+/* ---------- 学生 ---------- */
+async function trLoad(force) {
+  if (!ME || ME.role !== "student") return null;
+  if (!force && TR.s && Date.now() - TR.sAt < 60000) return TR.s;
+  var r = await sb.rpc("my_take_rounds");
+  if (r.error || !r.data || !r.data.ok) { TR.s = null; return null; }
+  TR.s = r.data; TR.sAt = Date.now(); trStuDot();
+  return TR.s;
+}
+function trNeed(d) {   // 学生要不要被提醒：开放中还没选 / 锁定了还没选
+  d = d || TR.s; if (!d) return null;
+  return (d.rounds || []).filter(function (x) { return !x.pick && (x.state === "open" || x.state === "locked"); })[0] || null;
+}
+function trStuDot() {
+  if (typeof STU_DOTS !== "object") return;
+  var on = !!trNeed();
+  if (STU_DOTS.more !== on || STU_DOTS.take !== on) {
+    STU_DOTS.more = on; STU_DOTS.take = on;
+    var sp = (location.hash.split("/")[2] || "").split("?")[0];
+    if (location.hash.indexOf("#/s/") === 0 && typeof paintNav === "function") paintNav("s", studentNav(), stuNavActive(sp), STU_DOTS);
+  }
+}
+function trTodayBanner() {   // 学生今日页最上面的提醒
+  var n = trNeed(); if (!n) return "";
+  var txt = n.state === "open"
+    ? trT("📦 选第 " + n.k + " 次成品化要带回家的作品", "📦 Pick your project for finishing day " + n.k)
+    : trT("📦 第 " + n.k + " 次成品化已经锁定，你还没选", "📦 Finishing day " + n.k + " is locked and you haven't picked");
+  var sub = n.state === "open" ? trT(trMD(n.lock) + " 前要选好（之后就锁定）", "Pick before " + trMD(n.lock)) : trT("请问老师帮你选", "Ask your teacher to pick for you");
+  return '<button class="nextbar t-warn" style="width:100%;text-align:left;cursor:pointer;color:var(--ink);font-family:inherit" onclick="go(\'#/s/take\')"><div class="sp"><b>' + esc(txt) + '</b><div class="muted">' + esc(sub) + '</div></div><span class="btn sm">→</span></button>';
+}
+function trStudentHTML() {
+  var d = TR.s; if (!d) return "";
+  if (!d.year || !(d.rounds || []).length) return '<div class="card"><h2>' + trT("📦 成品化作品", "📦 Finishing projects") + '</h2><div class="muted">' + trT("老师还没设定成品化日期。", "Finishing dates are not set yet.") + "</div></div>";
+  var taken = {}; (d.taken || []).forEach(function (w) { taken[w] = 1; });
+  var gift = {}; (d.gift_weeks || []).forEach(function (w) { gift[w] = 1; });
+  var works = trWorks(d.level);
+  var h = '<div class="card glow"><h2>' + trT("📦 成品化：每次选 1 件带回家", "📦 Finishing: pick 1 project each time") + " " + tipI(trT("每次成品化前 3 个星期锁定，锁定前可以一直改。上一次锁定之后就可以先选下一次。", "Each pick locks 3 weeks before the finishing day; you can change it until then.")) + "</h2>";
+  d.rounds.forEach(function (x) {
+    var st = { open: ["warn", trT("可以选 · " + trMD(x.lock) + " 锁定", "Open · locks " + trMD(x.lock))], locked: ["", trT("🔒 已锁定", "🔒 Locked")], wait: ["", trT(trMD(x.opens) + " 后可以选", "Opens " + trMD(x.opens))], done: ["ok", trT("✅ 已带回家", "✅ Taken home")] }[x.state];
+    h += '<div class="tr-round"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + trT("第 " + x.k + " 次成品化 · " + trMD(x.day) + trWD(x.day), "Finishing " + x.k + " · " + trMD(x.day)) + '</b><span class="pill ' + st[0] + '">' + esc(st[1]) + "</span></div>";
+    if (x.pick) {
+      h += '<div class="file" style="margin-top:6px"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x.pick.week) + '</span><div class="sp"><b>' + esc(x.pick.project) + "</b>" + (x.pick.fee === "自费" ? ' <span class="pill bad">' + trT("自费", "Extra cost") + "</span>" : "") + "</div>"
+        + (x.state === "open" ? '<button class="btn ghost sm" onclick="trChange(' + x.k + ')">' + trT("换一件", "Change") + '</button><button class="btn ghost sm" onclick="trPick(' + x.k + ',null,null)">' + trT("不要了", "Remove") + "</button>" : "") + "</div>";
+    } else if (x.state === "open") {
+      h += trChoicesHTML(x, works, taken, gift);
+    } else if (x.state === "locked") {
+      h += '<div class="err" style="margin-top:6px">' + trT("你还没选，已经锁定了。请问老师帮你选。", "You didn't pick before it locked. Ask your teacher.") + "</div>";
+    }
+    h += "</div>";
+  });
+  return h + "</div>";
+}
+function trChoicesHTML(x, works, taken, gift) {
+  var can = works.filter(function (p) {
+    return trWn(trLast(p)) <= x.max_week && !p.weeks.some(function (w) { return taken[w] || gift[w]; });
+  });
+  if (!can.length) return '<div class="empty">' + trT("还没有可以选的作品", "Nothing to pick yet") + "</div>";
+  return '<div class="muted" style="font-size:12.5px;margin-top:4px">' + trT("从这些作品里选 1 件（成品化之前会做到的）：", "Pick 1 of these (done before the finishing day):") + "</div>"
+    + can.map(function (p) {
+      return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(p.weeks[0] + (p.weeks.length > 1 ? "–" + trLast(p) : "")) + '</span><div class="sp">' + esc(p.name) + "</div>"
+        + (typeof clWeekBtns === "function" ? clWeekBtns(trLast(p)) : "") + '<button class="btn sm" onclick="trPick(' + x.k + "," + jsq(trLast(p)) + "," + jsq(p.name) + ')">' + trT("选这件", "Pick") + "</button></div>";
+    }).join("");
+}
+function trChange(k) {
+  var d = TR.s, x = (d.rounds || []).filter(function (r) { return r.k === k; })[0]; if (!x) return;
+  var taken = {}; (d.taken || []).forEach(function (w) { if (!x.pick || w !== x.pick.week) taken[w] = 1; });
+  var gift = {}; (d.gift_weeks || []).forEach(function (w) { gift[w] = 1; });
+  openSheet("<h2>" + trT("换第 " + k + " 次成品化的作品", "Change pick " + k) + "</h2>" + trChoicesHTML(x, trWorks(d.level), taken, gift));
+}
+async function trPick(k, week, name) {
+  if (week && STU.th && STU.th.free_left <= 0) {
+    var x = (TR.s.rounds || []).filter(function (r) { return r.k === k; })[0];
+    if (!(x && x.pick) && !(await ask({ title: "?", text: thFill(t2("confirm_paid")), yes: tx("yes"), no: tx("cancel") }))) return;
+  }
+  if (!week && !(await ask({ title: trT("不要这件了？", "Remove this pick?"), text: trT("锁定前还可以再选。", "You can pick again before it locks."), yes: tx("yes"), no: tx("cancel") }))) return;
+  var r = await sb.rpc("take_round_pick", { p_round: k, p_week: week, p_project: name });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  if (!r.data.ok) { alertBox(r.data.error || "不成功"); return; }
+  closeSheets(true); toast(week ? "✅ " + name : trT("取消了", "Removed"));
+  await trLoad(true); if (typeof stuTake === "function") stuTake();
+}
+
+/* ---------- 老师 ---------- */
+async function trTeacherLoad(force) {
+  if (!ME || ME.role !== "teacher") return null;
+  if (!force && TR.t && Date.now() - TR.tAt < 60000) return TR.t;
+  var r = await sb.rpc("take_rounds_teacher");
+  if (r.error || !r.data || !r.data.ok) return null;
+  var ch = JSON.stringify(TR.t && TR.t.rows) !== JSON.stringify(r.data.rows);
+  TR.t = r.data; TR.tAt = Date.now();
+  if (ch && typeof paintNav === "function" && /^#\/t\//.test(location.hash)) paintNav("t", TEACHER_NAV, navActive(), navDots());
+  return TR.t;
+}
+// 每个班每一次：锁定了还没选的、成品化过了还没交付的
+function trClassRounds(cid) {
+  var rows = ((TR.t && TR.t.rows) || []).filter(function (x) { return x.class === cid; }), by = {};
+  rows.forEach(function (x) { (by[x.k] = by[x.k] || { k: x.k, day: x.day, lock: x.lock, state: x.state, rows: [] }).rows.push(x); });
+  return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.k - b.k; });
+}
+function trPending(cs) {
+  var out = [], today = (TR.t && TR.t.today) || todayMYT();
+  cs.forEach(function (c) {
+    trClassRounds(c.id).forEach(function (R) {
+      var unpicked = R.rows.filter(function (x) { return !x.pick && x.state === "locked"; });
+      var undeliv = R.rows.filter(function (x) { return x.pick && !x.pick.delivered && R.day < today; });
+      if (unpicked.length) out.push({ kind: "trpick", cid: c.id, name: c.name, k: R.k, day: R.day, names: unpicked.map(function (x) { return x.name; }) });
+      if (undeliv.length) out.push({ kind: "trdeliv", cid: c.id, name: c.name, k: R.k, day: R.day, names: undeliv.map(function (x) { return x.name; }) });
+    });
+  });
+  return out;
+}
+function trPendingRow(x) {
+  if (x.kind === "trpick") return { title: "📦 成品化 " + trMD(x.day) + " 已锁定，还有人没选", desc: x.name + "：" + x.names.join("、") + " → 帮他选", action: "UI.th.cls=" + jsq(x.cid) + ";go('#/t/takehome')", label: "去帮他选" };
+  if (x.kind === "trdeliv") return { title: "📦 成品化 " + trMD(x.day) + " 过了，还没实体交付", desc: x.name + "：" + x.names.join("、"), action: "UI.th.cls=" + jsq(x.cid) + ";go('#/t/takehome')", label: "去交付" };
+  return null;
+}
+// 带回家页：这个班每一次成品化的状况
+function trTeacherHTML(c) {
+  var Rs = trClassRounds(c.id); if (!Rs.length) return "";
+  var today = (TR.t && TR.t.today) || todayMYT();
+  var h = '<div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>📦 成品化作品（学生自己选，前 3 个星期锁定）</b>' + tipI("学生随时进「带回家」选，每次 1 件；成品化前 21 天锁定，你照这些去买零件。锁定后还没选的，按名字帮他选。上一次锁定后学生就可以先选下一次。") + "</div>";
+  Rs.forEach(function (R) {
+    var picked = R.rows.filter(function (x) { return x.pick; }), st = R.state === "open" ? "可以选 · " + trMD(R.lock) + " 锁定" : R.state === "locked" ? "🔒 已锁定" : R.state === "done" ? "✅ 交付了" : trMD(R.rows[0].opens) + " 后开放";
+    h += '<div class="tr-round"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>第 ' + R.k + " 次 · " + trMD(R.day) + trWD(R.day) + '</b><span class="muted">' + esc(st) + " · 选了 " + picked.length + " / " + R.rows.length + "</span></div>";
+    h += '<div class="tr-names">' + R.rows.map(function (x) {
+      var late = !x.pick && x.state === "locked", undel = x.pick && !x.pick.delivered && R.day < today;
+      var cls = x.pick ? (x.pick.delivered ? "ok" : undel ? "warn" : "acc") : late ? "bad" : "";
+      var lbl = esc(x.name) + (x.pick ? "：" + esc(x.pick.week + " " + x.pick.project) + (x.pick.delivered ? " ✅" : undel ? " · 还没交付" : "") : late ? "：还没选" : "：还没选");
+      return '<button type="button" class="pill ' + cls + '" onclick="trTeacherPick(' + jsq(x.student) + "," + R.k + ')" title="按一下帮他选 / 改">' + lbl + "</button>";
+    }).join(" ") + "</div></div>";
+  });
+  return h + "</div>";
+}
+function trTeacherPick(sid, k) {
+  var s = (T.students || []).filter(function (x) { return x.id === sid; })[0]; if (!s) return;
+  var row = ((TR.t && TR.t.rows) || []).filter(function (x) { return x.student === sid && x.k === k; })[0]; if (!row) return;
+  if (row.pick && row.pick.delivered) { alertBox(s.name + " 第 " + k + " 次的作品已经交付了。要撤销去「零件库存 → 交付」。"); return; }
+  var taken = {}; (T.takehome || []).forEach(function (t) { if (t.student_id === sid && (t.choice === "now" || t.choice === "picked") && (!row.pick || t.week !== row.pick.week)) taken[t.week] = 1; });
+  var gift = {}; ((INV && INV.d && INV.d.proj) || []).forEach(function (p) { if (p.gift && p.level === s.level) p.weeks.forEach(function (w) { gift[w] = 1; }); });
+  if (!Object.keys(gift).length && s.level === "L1") gift.W4 = 1;
+  var can = trWorks(s.level).filter(function (p) { return trWn(trLast(p)) <= row.max_week && !p.weeks.some(function (w) { return taken[w] || gift[w]; }); });
+  var b = openSheet("<h2>📦 " + esc(s.name) + " · 第 " + k + " 次成品化（" + trMD(row.day) + "）</h2><div class=\"muted\">" + (row.pick ? "现在：" + esc(row.pick.week + " " + row.pick.project) + "。" : "") + "老师可以在锁定后帮他选 / 改。</div>"
+    + (can.length ? can.map(function (p) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(p.weeks[0] + (p.weeks.length > 1 ? "–" + trLast(p) : "")) + '</span><div class="sp">' + esc(p.name) + '</div><button class="btn sm" data-w="' + esc(trLast(p)) + '" data-n="' + esc(p.name) + '">选这件</button></div>'; }).join("") : '<div class="empty">没有可以选的作品</div>')
+    + (row.pick ? '<div class="acts"><button class="btn ghost" id="trClr">取消他的选择</button></div>' : ""));
+  async function save(w, n) {
+    var r = await sb.rpc("take_round_set", { p_student: sid, p_round: k, p_week: w, p_project: n });
+    if (r.error || !r.data.ok) { alertBox(r.error ? friendlyDbError(r.error) : r.data.error); return; }
+    b.close(); toast(w ? "✅ " + s.name + "：" + n : "取消了");
+    try { T.takehome = await fetchAll("takehome", ["created_at"]); } catch (e) {}
+    await trTeacherLoad(true); if (location.hash === "#/t/takehome") pageTakehome();
+  }
+  b.querySelectorAll("[data-w]").forEach(function (x) { x.onclick = function () { save(x.getAttribute("data-w"), x.getAttribute("data-n")); }; });
+  var clr = b.querySelector("#trClr"); if (clr) clr.onclick = function () { save(null, null); };
+}
+
+(function () {
+  var st = document.createElement("style");
+  st.textContent = ".tr-round{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;background:var(--panel)}.tr-names{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tr-names .pill{cursor:pointer;font-family:inherit}";
+  document.head.appendChild(st);
+})();
+window.addEventListener("hashchange", function () { setTimeout(function () { if (ME && ME.role === "teacher") trTeacherLoad(false); else if (ME && ME.role === "student") trLoad(false); }, 900); });
+setTimeout(function () { if (typeof ME !== "undefined" && ME) { if (ME.role === "teacher") trTeacherLoad(true); else if (ME.role === "student") trLoad(true); } }, 3500);

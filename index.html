@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=89">
+<link rel="stylesheet" href="ui-refresh.css?v=90">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1242,6 +1242,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="petplus.js"></script>
 <script src="finplan.js"></script>
 <script src="sched.js"></script>
+<script src="takeround.js"></script>
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
@@ -1797,6 +1798,7 @@ function teacherClassPending() {
     if (typeof promoteDue === "function" && promoteDue(c)) out.push({ kind:"promote", cid:c.id, name:c.name, week:c.week, count:studentsOf(c).length });
   });
   if (typeof fpPending === "function") out = out.concat(fpPending(cs.filter(function (c) { return !c.archived && !c.demo; })));
+  if (typeof trPending === "function") out = out.concat(trPending(cs.filter(function (c) { return !c.archived && !c.demo; })));
   return out;
 }
 function navDots() {
@@ -1809,7 +1811,7 @@ function teacherPendingHTML(codeOnly) {
   if (!p.length) return codeOnly ? "" : '<div class="p52-sectionhead"><h2>课堂红点待办 · 全部班级</h2>' + (T.teacherDataStale ? "" : '<span class="pill">0 项</span>') + '</div><div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无红点待办") + '</div>';
   return '<section class="p521-pending" aria-label="课堂红点待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "课堂红点待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前红点的原因，点击对应项目即可处理。") + '</p>'
     + p.map(function (x) {
-      var title, desc, action, label, id=jsq(x.cid), fr = typeof fpPendingRow === "function" ? fpPendingRow(x) : null;
+      var title, desc, action, label, id=jsq(x.cid), fr = (typeof fpPendingRow === "function" ? fpPendingRow(x) : null) || (typeof trPendingRow === "function" ? trPendingRow(x) : null);
       if (fr) { title=fr.title; desc=fr.desc; action=fr.action; label=fr.label; }
       else if (x.kind === "code") { title="待检查 Code"; desc=x.week+" · "+x.date+" · "+x.count+" 条记录"; action="teacherCodeFor("+id+",true,true)"; label="去检查"; }
       else if (x.kind === "home") { title="在家交的 Code 待检查"; desc=x.count+" 条记录（不算出席）"; action="teacherCodeFor("+id+",false,true)"; label="去检查"; }
@@ -2329,7 +2331,7 @@ function classCardHTML(c, isNow) {
     : '<button class="btn sm" onclick="openClass(' + id + ')">▶ 开始上课</button>';
   body += '<div class="acts">' + prim + (demo ? "" : '<button class="btn ghost sm" onclick="trackerFor(' + id + ')">📊 追踪表</button>')
     + (c.open ? '<button class="btn ghost sm" onclick="openClass(' + id + ')"><span class=ui-glyph data-ui-icon=settings aria-hidden=true></span> 换周 / 下课</button>' : "")
-    + (demo ? "" : '<button class="btn sm ' + (c.finishing ? "" : "ghost") + '" onclick="toggleFinishing(' + id + ')" title="开了，学生就可以在「带回家」挑作品">' + (c.finishing ? "📦 成品化中 ✓" : "📦 开放成品化") + "</button>")
+    + ""
     + dots(c.name, [
       c.open ? null : ["⚙ 日期、时间、问答", function () { openClass(c.id); }],
       ["📥 看交的 Code", function () { teacherCodeFor(c.id, false, false); }],
@@ -4057,20 +4059,20 @@ function pageTakehome() {
   h += '<div class="card"><div class="row"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + "</span><span class=\"muted\">现在上到 " + esc(c.week) + " " + esc(topicOf(c.level, c.week)) + "</span></div>"
     + '<div class="muted" style="margin-top:4px">📏 ' + esc(rule.rule || ("一" + (rule.mode === "year" ? "年" : "学期") + " " + free + " 件免费")) + "</div>"
     + '<div class="row" style="margin-top:10px">' + (periods.length > 1 ? '<div class="seg">' + periods.map(function (p) { return '<button class="' + (p === sem ? "on" : "") + '" onclick="UI.th.sem=\'' + p + '\';pageTakehome()">' + p + "</button>"; }).join("") + "</div>" : '<span class="pill">' + year + " 全年</span>")
-    + '<span class="sp"></span><button class="btn ghost sm" id="invDelivBtn" hidden onclick="invDeliverSheet()" title="东西真的交给学生时按：照作品的带回家清单扣库存">📦 实体交付</button><button class="btn ' + (c.finishing ? "green" : "ghost") + ' sm" onclick="toggleFinishing(' + jsq(c.id) + ')">🛠 ' + (c.finishing ? "成品化挑选开放中（按这里关）" : "开放成品化挑选") + "</button></div>";
+    + '<span class="sp"></span><button class="btn ghost sm" id="invDelivBtn" hidden onclick="invDeliverSheet()" title="东西真的交给学生时按：照作品的带回家清单扣库存">📦 实体交付</button></div>' + (typeof trTeacherHTML === "function" ? trTeacherHTML(c) : "");
   var students = studentsOf(c), unpaid = [], freeLeft = [], noPick = [];
   students.forEach(function (s) {
     var recs = thRecords(c, s.id, year, sem), nf = recs.filter(function (r) { return r.fee === "免费"; }).length;
     if (nf < free) freeLeft.push(s.name + (free > 1 ? "（剩 " + (free - nf) + "）" : ""));
     recs.forEach(function (r) { if (r.fee === "自费" && !r.paid) unpaid.push(s.name + " " + r.week); });
-    if (c.finishing && !recs.some(function (r) { return r.choice === "picked"; })) noPick.push(s.name);
+
   });
   var thF = UI.th.filter || "";
   h += '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button type="button" class="pill ok' + (thF === "free" ? " on" : "") + '" onclick="navThFilter(\'free\')" title="按一下只看这些学生">🎁 还有免费名额 ' + (freeLeft.length) + " 人</button>" + (freeLeft.length ? tipI("免费名额还没用完：" + esc(freeLeft.join("、"))) : "")
     + (unpaid.length ? '<button type="button" class="pill bad' + (thF === "unpaid" ? " on" : "") + '" onclick="navThFilter(\'unpaid\')" title="按一下只看这些学生">💰 自费还没付 ' + unpaid.length + " 笔</button>" + tipI(esc(unpaid.join("、"))) : "")
-    + (c.finishing ? '<button type="button" class="pill warn' + (thF === "nopick" ? " on" : "") + '" onclick="navThFilter(\'nopick\')" title="按一下只看这些学生">🛠 成品化还没挑 ' + noPick.length + " 人</button>" : "") + "</div>"
+    + "</div>"
     + (thF ? '<div class="navchips"><button type="button" class="chip on" onclick="navThFilter(\'\')">只看：' + ({ free: "还有免费名额", unpaid: "自费还没付", nopick: "成品化还没挑" })[thF] + " ✕ 显示全部</button></div>" : "")
-    + (c.finishing && !inClassToday(c) ? '<div class="row" style="margin-top:6px;gap:6px"><span class="pill warn">⚠ 今天没在上课</span>' + tipI("这个班今天没在上课，学生要等你按「开始上课」才挑得到。") + "</div>" : "") + "</div>";
+    + "</div>";
   h += takeFreeAlertHTML();
   if (!students.length) { app.innerHTML = h + '<div class="card">' + emptyState("none", "这个班还没有学生") + "</div>"; return; }
   h += '<div class="grid">';
@@ -4091,6 +4093,7 @@ function pageTakehome() {
   });
   app.innerHTML = h + "</div>";
   if (typeof invThMark === "function") invThMark();   // 每条标「已交付 / 待交付」、显示「📦 实体交付」按钮
+  if (typeof trTeacherLoad === "function" && (!TR.t || Date.now() - TR.tAt > 60000)) trTeacherLoad(true).then(function (d) { if (d && location.hash === "#/t/takehome" && !document.querySelector("#modals .back")) pageTakehome(); });
 }
 async function toggleFinishing(cid) {
   var c = findClass(cid), on = !c.finishing;
@@ -4402,7 +4405,7 @@ async function stuSubmit(force) {
   if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
   var d = loadDraft(), tasks = studentTasks(false), subd = studentTaskStates(tasks,STU.week), curTask = studentTaskChoice(tasks,subd,d);
   var h = whoHTML() + studentTodayHTML(false) + '<div id="quizBanner"></div><div id="dailyBanner"></div>';
-  if (ME.finishing) h += '<button class="nextbar t-ok" style="width:100%;text-align:left;cursor:pointer;color:var(--ink);font-family:inherit" onclick="go(\'#/s/take\')"><div class="sp"><b>' + esc(t2("fin_bar")) + '</b><div class="muted">' + esc(t2("fin_bar_d")) + '</div></div><span class="btn sm">📦 →</span></button>';
+  if (typeof trTodayBanner === "function") h += trTodayBanner();   // 成品化作品：还没选 → 提醒
   if (!ME.class_id) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_noclass")) + "</div></div>"; return; }
   if (ME.archived) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_arch")) + "</div></div>"; return; }
   var ip = infoPair(esc(t2("st_home")));
@@ -4640,7 +4643,7 @@ function thFill(x) {
 function choiceText(c) { return c === "now" ? t2("c_now") : (c === "picked" ? t2("c_picked") : t2("c_later")); }
 async function stuTake() {
   var r = await sb.rpc("my_takehome");
-  if (ME.role === "student") { try { await clLoad(); } catch (e) {} }
+  if (ME.role === "student") { try { await clLoad(); } catch (e) {} try { await trLoad(true); } catch (e) {} }
   STU.th = r.data || { ok: false, error: r.error ? friendlyDbError(r.error) : "" };
   var j = STU.th, rt0 = j.ok ? ((LANG === "en" ? j.rule.rule_en : j.rule.rule) || "") : "";
   var h = whoHTML() + "<h1>" + esc(t2("take_h")) + " " + (rt0 || (j.ok && j.allow_now) ? tipI((j.ok && j.allow_now ? esc(t2("take_sub")) + "<br>" : "") + (rt0 ? "📏 " + esc(rt0) : "")) : "") + "</h1>";
@@ -4649,17 +4652,7 @@ async function stuTake() {
   var used = (j.records || []).filter(function (x) { return x.fee === "免费"; }).map(function (x) { return "<b>" + esc(x.week) + " " + esc(x.project) + "</b>"; }).join("、");
   h += j.free_left <= 0 ? '<div class="card"><div class="err" style="margin:0">' + t2("free_used") + used + "<br>" + t2("free_used2") + "</div></div>"
     : '<div class="card glow"><div class="okbox" style="margin:0">' + t2("free_left") + (used ? "<br>" + t2("used_on") + used : "") + "</div></div>";
-  if (j.finishing) {
-    // 成品化周：这一期从 W1 到现在，每一周的作品都可以挑（已经带回家的不列）
-    var taken = {}; (j.records || []).forEach(function (x) { if (x.choice === "now" || x.choice === "picked") taken[x.week] = 1; });
-    var can = [];
-    for (var n = weekNum(j.week); n >= 1; n--) {
-      var w = "W" + n, tp = topicOf(j.level, w);
-      if (taken[w] || !tp || tp.indexOf("（前段）") >= 0 || periodOf(j.level, w) !== j.semester) continue;
-      can.push([w, tp]);
-    }
-    h += '<div class="card glow"><h2>' + t2("finishing") + "</h2>" + (can.length ? can.map(function (x) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x[0]) + '</span><div class="sp">' + esc(x[1]) + '</div>' + clWeekBtns(x[0]) + '<button class="btn sm" onclick="pickWeek(' + jsq(x[0]) + "," + jsq(x[1]) + ')">' + t2("pick") + "</button></div>"; }).join("") : '<div class="empty">' + t2("no_later") + "</div>") + "</div>";
-  }
+  if (typeof trStudentHTML === "function") h += trStudentHTML();   // 成品化：每次选 1 件，前 3 周锁定
   h += '<div class="card"><h2>' + t2("this_week") + '：<span class="mono" style="color:var(--accent)">' + esc(j.week) + "</span> " + esc(topicOf(j.level, j.week)) + "</h2>";
   if (!j.allow_now) h += '<div class="row" style="margin:8px 0;gap:6px"><span class="pill">' + (LANG === "en" ? "Pick at finishing week" : "成品化周再挑") + "</span>" + tipI(t2("no_now")) + "</div>";
   else if (!j.open) h += '<div class="empty">' + t2("not_open") + "</div>";
