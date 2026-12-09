@@ -895,3 +895,7 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .st-next-ic{font-size:28px}
 .st-skip{margin-top:6px;font-size:13px;font-weight:700;color:#b45309}
 @media (max-width:600px){.ov-cn{display:none}}
+/* v84：12 月自动补课、全部班按钮 */
+.k-mk12 .mc-b,.mc-lg.k-mk12 i{background:#ea580c;color:#fff}
+.mc-day.k-mk12{background:color-mix(in srgb,#ea580c 10%,var(--panel));border:1px dashed color-mix(in srgb,#ea580c 60%,transparent)}
+.ov-acts{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line,#e2e8f0)}

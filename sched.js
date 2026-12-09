@@ -17,6 +17,17 @@ async function schCalLoad() {
 function schCal() { return (T && T.calendar) || { fifth_off: true, dec_off: true, holidays: [], review: [] }; }
 function schIsAuto(c) { return !!(c && c.auto && c.first_day && c.t_start && c.t_end && !c.demo && !c.archived); }
 function schHM(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? v : ""; }
+function schWk(x) { var w = weekdayOf(x); return w === null ? x : fpAdd(x, -w); }   // 那一星期的星期一
+function schInWeek(list, d) { var k = schWk(d); return (list || []).filter(function (x) { return schWk(x) === k; }); }
+function schIsMk12(x) { return !!x && x.kind === "lesson" && x.note === "12月补课"; }
+async function schPatchClass(cid, obj) {
+  var epoch = SESSION_EPOCH;
+  var r = await sb.from("classes").update(obj).eq("id", cid).select().single();
+  if (!sessionAlive(epoch)) return false;
+  if (r.error) { alertBox(/review|column/i.test(errText(r.error)) ? "还没跑 setup3y.sql。先去 Supabase 跑一次。" : friendlyDbError(r.error)); return false; }
+  var i = T.classes.findIndex(function (x) { return x.id === cid; }); if (i >= 0) T.classes[i] = Object.assign(T.classes[i], r.data);
+  schClear(cid); return true;
+}
 function schMD(d) { return String(d || "").slice(5).replace("-", "/"); }
 function schWD(d) { var w = weekdayOf(d); return w === null ? "" : "星期" + WD[w]; }
 
@@ -74,7 +85,7 @@ async function schMount(body, cid) {
       else h += '<h3 class="sch-h">接下来</h3><div class="sch-list">' + nx.map(function (x) {
         var lesson = x.kind === "lesson", canCancel = (x.kind === "lesson" && x.note !== "补课"), isExtra = x.note === "补课";
         return '<div class="sch-row k-' + esc(x.kind) + '"><span class="sch-d">' + esc(schMD(x.d)) + ' <small>' + esc(schWD(x.d)) + "</small></span>"
-          + '<span class="sch-k">' + (lesson ? "<b>" + esc(x.week) + "</b>" + (isExtra ? ' <span class="pill">补课</span>' : "") + ' <small class="muted">' + esc(x.t_start) + "–" + esc(x.t_end) + (topicOf(c.level, x.week) ? " · " + esc(topicOf(c.level, x.week)) : "") + "</small>" : esc(SCH_KIND[x.kind] || x.kind) + (x.note ? ' <small class="muted">' + esc(x.note) + "</small>" : "")) + "</span>"
+          + '<span class="sch-k">' + (lesson ? "<b>" + esc(x.week) + "</b>" + (isExtra ? ' <span class="pill">补课</span>' : schIsMk12(x) ? ' <span class="pill warn">12 月补课</span>' : "") + ' <small class="muted">' + esc(x.t_start) + "–" + esc(x.t_end) + (topicOf(c.level, x.week) ? " · " + esc(topicOf(c.level, x.week)) : "") + "</small>" : esc(SCH_KIND[x.kind] || x.kind) + (x.note ? ' <small class="muted">' + esc(x.note) + "</small>" : "")) + "</span>"
           + (canCancel ? '<button class="btn ghost sm" type="button" data-cancel="' + esc(x.d) + '">停课</button>' : "")
           + (x.kind === "cancel" ? '<button class="btn ghost sm" type="button" data-uncancel="' + esc(x.d) + '">恢复</button>' : "")
           + (isExtra ? '<button class="btn ghost sm" type="button" data-unextra="' + esc(x.d) + '">删掉补课</button>' : "")
@@ -91,10 +102,14 @@ async function schMount(body, cid) {
     body.querySelectorAll(".mc-day[data-d]").forEach(function (cell) { cell.addEventListener("click", function () {
       var d = cell.getAttribute("data-d"), k = cell.getAttribute("data-k") || "", past = d < todayMYT();
       if (k === "extra") { if (past) { toast("已经过了的补课不能删"); return; } listEdit("extra", d, false); return; }
-      if (k === "lesson") { if (past) { toast("已经过了的课不能停"); return; } schDayMenu(d, function (act) { if (act === "cancel") listEdit("cancel", d, true, true); else schReviewToggle(d, true, function () { draw(true); }); }); return; }
+      if (k === "lesson" || k === "mk12") { if (past) { toast("已经过了的课不能停"); return; } schDayMenu(d, function (act) { if (act === "cancel") listEdit("cancel", d, true, true); else classReview(d, true); }, c.name); return; }
       if (k === "cancel") { listEdit("cancel", d, false); return; }
       if (k === "holiday" || k === "fifth" || k === "dec") { toast((cell.getAttribute("title") || "") + " · 要改的话去「⚙️ 设定 → 🗓 行事历」"); return; }
-      if (k === "review") { if (past) { toast("复习周 · 不算课程周"); return; } schReviewToggle(d, false, function () { draw(true); }); return; }
+      if (k === "review") {
+        if (past) { toast("复习周 · 不算课程周"); return; }
+        if (schInWeek(c.review, d).length) { classReview(d, false); return; }
+        toast("这是「全部班」的复习周 · 要取消去上面「全部班」点那一天"); return;
+      }
       if (k === "fin") { toast((cell.getAttribute("title") || "") + " · 不算课程周"); return; }
       if (past) { toast("已经过了的日子不能加补课"); return; }
       var xd = body.querySelector("#schXd"); if (!xd) return;
@@ -127,6 +142,14 @@ async function schMount(body, cid) {
     if (s && e && e <= s) { alertBox("下课要比上课晚。"); return; }
     if (await patch({ first_day: f || null, t_start: s || null, t_end: e || null, auto: !!a }, "📅 时间表存好了")) { await draw(true); schTickNow(); }
   }
+  async function classReview(d, on) {
+    c = findClass(cid);
+    var list = (c.review || []).slice(), hit = schInWeek(list, d);
+    if (on && hit.length) { toast("这一星期已经是复习周了"); return; }
+    if (!(await ask({ title: on ? "这一星期当复习周？（只有 " + c.name + "）" : "取消这个复习周？", text: on ? schMD(d) + " 那一星期，" + c.name + " 上复习课：照样自动开课、记出席，但不算课程周，后面的周次往后推一周。别的班不受影响。" : schMD(d) + " 那一星期变回正常上课，后面的周次往前拉一周（只有 " + c.name + "）。", yes: on ? "当复习周" : "取消复习周" }))) return;
+    list = list.filter(function (x) { return schWk(x) !== schWk(d); }); if (on) list.push(d); list.sort();
+    if (await schPatchClass(cid, { review: list })) { toast(on ? "📚 加好复习周（只有这个班）" : "复习周取消了"); draw(true); if ($("schYear")) schYearCheck(); }
+  }
   async function listEdit(field, val, add, noAsk) {
     c = findClass(cid);
     var list = (c[field] || []).slice();
@@ -135,37 +158,37 @@ async function schMount(body, cid) {
     list.sort(function (a, b) { var x = a.d || a, y = b.d || b; return x < y ? -1 : x > y ? 1 : 0; });
     if (field === "cancel" && add && !noAsk && !(await ask({ title: "这天停课？", text: schMD(val) + " " + schWD(val) + " 停课。\n后面的周次会自动往后推一周。", yes: "停课" }))) return;
     var o = {}; o[field] = list;
-    if (await patch(o, field === "cancel" ? (add ? "⛔ 停课了，后面的周次往后推" : "↩ 恢复上课") : (add ? "＋ 补课加好了" : "删掉补课了"))) draw(true);
+    if (await patch(o, field === "cancel" ? (add ? "⛔ 停课了，后面的周次往后推" : "↩ 恢复上课") : (add ? "＋ 补课加好了" : "删掉补课了"))) { draw(true); if ($("schYear")) schYearCheck(); }
   }
   draw(false);
 }
 
 /* ---------- 月历 ---------- */
-var MC_LABEL = { lesson: "", extra: "补课", fin: "成品化", review: "复习周", holiday: "假期", fifth: "第五周", dec: "12月休", cancel: "停课", over: "已上完" };
+var MC_LABEL = { lesson: "", extra: "补课", mk12: "12月补", fin: "成品化", review: "复习周", holiday: "假期", fifth: "第五周", dec: "12月休", cancel: "停课", over: "已上完" };
 function schStartYM(c) { var t = todayMYT(); return (c.first_day && c.first_day > t ? c.first_day : t).slice(0, 7); }
 function schYMAdd(ym, n) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + String(m + 1).padStart(2, "0"); }
 function schMonthHTML(c, rows, ym) {
   var by = {}; (rows || []).forEach(function (x) { if (x.d.slice(0, 7) === ym) (by[x.d] = by[x.d] || []).push(x); });
   var hol = {}; (schCal().holidays || []).forEach(function (h) { if (String(h.d).slice(0, 7) === ym) hol[h.d] = h; });
   var y = +ym.slice(0, 4), m = +ym.slice(5, 7), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = weekdayOf(ym + "-01"), today = todayMYT();
-  var lessons = (rows || []).filter(function (x) { return x.d.slice(0, 7) === ym && x.kind === "lesson"; });
+  var lessons = (rows || []).filter(function (x) { return x.d.slice(0, 7) === ym && x.kind === "lesson"; });   // 含补课、12 月补课
   var h = '<div class="mc"><div class="mc-nav"><button class="btn ghost sm" type="button" data-ym="' + schYMAdd(ym, -1) + '" aria-label="上个月">‹</button><b>' + y + " 年 " + m + ' 月</b><button class="btn ghost sm" type="button" data-ym="' + schYMAdd(ym, 1) + '" aria-label="下个月">›</button>'
     + (ym !== today.slice(0, 7) ? '<button class="btn ghost sm" type="button" data-ym="' + today.slice(0, 7) + '">今天</button>' : "") + '<span class="sp"></span><small class="muted">' + (lessons.length ? "这个月 " + lessons.length + " 堂 · " + lessons[0].week + (lessons.length > 1 ? "–" + lessons[lessons.length - 1].week : "") : "这个月没有课") + "</small></div>"
     + '<div class="mc-grid" role="grid">' + ["一", "二", "三", "四", "五", "六", "日"].map(function (w) { return '<div class="mc-wd">' + w + "</div>"; }).join("");
   for (var i = 0; i < lead; i++) h += '<div class="mc-pad"></div>';
   for (var dnum = 1; dnum <= days; dnum++) {
     var d = ym + "-" + String(dnum).padStart(2, "0"), list = by[d] || [], x = list.filter(function (r) { return r.note === "补课"; })[0] || list[0], hd = hol[d];
-    var k = x ? (x.note === "补课" ? "extra" : x.kind) : "", lab = "", title = "";
+    var k = x ? (x.note === "补课" ? "extra" : schIsMk12(x) ? "mk12" : x.kind) : "", lab = "", title = "";
     if (x) {
-      if (k === "lesson" || k === "extra") { lab = x.week; title = x.week + " · " + x.t_start + "–" + x.t_end + (topicOf(c.level, x.week) ? " · " + topicOf(c.level, x.week) : "") + (k === "extra" ? "（补课）" : "") + (d >= today ? " · 点一下" + (k === "extra" ? "删掉补课" : "停课") : ""); }
+      if (k === "lesson" || k === "extra" || k === "mk12") { lab = x.week; title = x.week + " · " + x.t_start + "–" + x.t_end + (topicOf(c.level, x.week) ? " · " + topicOf(c.level, x.week) : "") + (k === "extra" ? "（补课）" : k === "mk12" ? "（12 月自动补课：前面停课太多，W36 还没上完）" : "") + (d >= today ? " · 点一下" + (k === "extra" ? "删掉补课" : "停课 / 复习周") : ""); }
       else { lab = MC_LABEL[k] || k; title = (SCH_KIND[k] || k) + (x.note ? "：" + x.note : "") + (x.week && k !== "over" ? "（上一堂 " + x.week + "）" : ""); if (k === "cancel") title += " · 点一下恢复"; }
     } else if (hd) { title = "🎉 " + (hd.n || "假期") + (hd.off === false ? "（照常上课）" : ""); }
     else if (d >= today && c.first_day && d >= c.first_day) title = "点一下加补课";
     h += '<button type="button" class="mc-day' + (k ? " k-" + k : "") + (d === today ? " today" : "") + (d < today ? " past" : "") + (hd && !x ? " hol-dot" : "") + '" data-d="' + d + '" data-k="' + k + '" title="' + esc(title) + '" aria-label="' + esc(schMD(d) + " " + (title || "")) + '"><span class="mc-n">' + dnum + "</span>" + (lab ? '<span class="mc-b">' + esc(lab) + "</span>" : "") + "</button>";
   }
   h += "</div>";
-  h += '<div class="mc-legend">' + [["lesson", "上课（W 几）"], ["extra", "补课"], ["cancel", "停课"], ["holiday", "公共假期"], ["fin", "成品化"], ["review", "复习周"], ["fifth", "第五个星期六 / 12 月"]].map(function (l) { return '<span class="mc-lg k-' + l[0] + '"><i></i>' + l[1] + "</span>"; }).join("") + "</div>"
-    + '<div class="muted" style="font-size:12px;margin-top:4px">点上课日 = 停课 · 点停课 = 恢复 · 点空白日子 = 加补课。停课、假期、补课都会让后面的周次自动往后推。</div></div>';
+  h += '<div class="mc-legend">' + [["lesson", "上课（W 几）"], ["extra", "补课"], ["mk12", "12 月自动补课"], ["cancel", "停课"], ["holiday", "公共假期"], ["fin", "成品化"], ["review", "复习周"], ["fifth", "第五个星期六 / 12 月"]].map(function (l) { return '<span class="mc-lg k-' + l[0] + '"><i></i>' + l[1] + "</span>"; }).join("") + "</div>"
+    + '<div class="muted" style="font-size:12px;margin-top:4px">点上课日 = 停课 / 复习周（只有这个班）· 点停课 = 恢复 · 点空白日子 = 加补课。停课、假期都会让后面的周次往后推；W36 到 11 月底还没上完，就自动补在 12 月。</div></div>';
   return h;
 }
 
@@ -254,10 +277,11 @@ function schTickStart() { if (SCH.tickT) return; SCH.tickT = setInterval(functio
 
 
 /* ---------- 点上课日：停课 or 当复习周 ---------- */
-function schDayMenu(d, cb) {
-  var b = openSheet('<h2>' + esc(schMD(d)) + " " + esc(schWD(d)) + '</h2><div class="muted">这一天要怎样？</div>'
+function schDayMenu(d, cb, cname) {
+  var b = openSheet('<h2>' + esc(schMD(d)) + " " + esc(schWD(d)) + (cname ? " · " + esc(cname) : "") + '</h2><div class="muted">这一天要怎样？（只影响这个班）</div>'
     + '<div class="sch-menu"><button class="btn red" type="button" data-act="cancel">⛔ 这天停课<small>只有这个班；后面的周次往后推一周</small></button>'
-    + '<button class="btn" type="button" data-act="review">📚 这一星期当复习周<small>全部班一起；照样自动开课、记出席，不算课程周</small></button></div>'
+    + '<button class="btn" type="button" data-act="review">📚 这一星期当复习周<small>只有这个班；照样自动开课、记出席，不算课程周</small></button></div>'
+    + '<div class="muted" style="font-size:12px;margin-top:8px">要全部班一起停课 / 复习周 → 去上面「全部班」点那一天。</div>'
     + '<div class="acts"><button class="btn ghost" type="button" onclick="closeSheets()">算了</button></div>', null, {});
   b.querySelectorAll("[data-act]").forEach(function (x) { x.addEventListener("click", function () { var a = x.getAttribute("data-act"); closeSheets(true); cb(a); }); });
 }
@@ -332,14 +356,44 @@ async function schOverview(box) {
     h += '<div class="ov-detail"><h3>' + esc(schMD(od)) + " " + esc(schWD(od)) + (hol[od] ? ' <span class="pill warn">🎉 ' + esc(hol[od].n || "假期") + "</span>" : "") + "</h3>"
       + (L.length ? L.map(function (it) {
         var k = it.x.note === "补课" ? "extra" : it.x.kind, on = k === "lesson" || k === "extra";
-        return '<div class="ov-row"><i style="background:' + col[it.c.id] + '"></i><b>' + esc(it.c.name) + '</b><span class="sp">' + (on ? "<b>" + esc(it.x.week) + "</b> · " + esc(it.x.t_start) + "–" + esc(it.x.t_end) + (k === "extra" ? ' <span class="pill">补课</span>' : "") + (topicOf(it.c.level, it.x.week) ? ' <small class="muted">' + esc(topicOf(it.c.level, it.x.week)) + "</small>" : "") : '<span class="muted">' + esc(SCH_KIND[k] || k) + (it.x.note && k !== "extra" ? "：" + esc(it.x.note) : "") + "</span>") + '</span><button class="btn ghost sm" type="button" onclick="SCH.tab=' + jsq(it.c.id).replace(/"/g, "&quot;") + ";SCH.ym[" + jsq(it.c.id).replace(/"/g, "&quot;") + "]=" + jsq(od.slice(0, 7)).replace(/"/g, "&quot;") + ';pageSchedule()">看这个班 ›</button></div>';
-      }).join("") : '<div class="muted">这天没有班上课。</div>') + "</div>";
+        return '<div class="ov-row"><i style="background:' + col[it.c.id] + '"></i><b>' + esc(it.c.name) + '</b><span class="sp">' + (on ? "<b>" + esc(it.x.week) + "</b> · " + esc(it.x.t_start) + "–" + esc(it.x.t_end) + (k === "extra" ? ' <span class="pill">补课</span>' : schIsMk12(it.x) ? ' <span class="pill warn">12 月补课</span>' : "") + (topicOf(it.c.level, it.x.week) ? ' <small class="muted">' + esc(topicOf(it.c.level, it.x.week)) + "</small>" : "") : '<span class="muted">' + esc(SCH_KIND[k] || k) + (it.x.note && k !== "extra" ? "：" + esc(it.x.note) : "") + "</span>") + '</span><button class="btn ghost sm" type="button" onclick="SCH.tab=' + jsq(it.c.id).replace(/"/g, "&quot;") + ";SCH.ym[" + jsq(it.c.id).replace(/"/g, "&quot;") + "]=" + jsq(od.slice(0, 7)).replace(/"/g, "&quot;") + ';pageSchedule()">看这个班 ›</button></div>';
+      }).join("") : '<div class="muted">这天没有班上课。</div>') + schOvActs(od, L) + "</div>";
   } else h += '<div class="muted" style="font-size:12.5px;margin-top:8px">点任何一天，下面会列出那天全部班：几点、W 几、上课还是停课。</div>';
   if (noAuto.length) h += '<div class="nextbar t-warn" style="margin-top:10px"><div class="sp"><b>⚠ 还没设定自动上课</b><div class="muted">' + esc(noAuto.map(function (c) { return c.name; }).join("、")) + "：不会出现在总览里。在上面切到那个班，填好第一堂日期和时间。</div></div></div>";
   h += "</div>";
   box.innerHTML = h;
   box.querySelectorAll("[data-oym]").forEach(function (x) { x.addEventListener("click", function () { SCH.oym = x.getAttribute("data-oym"); SCH.oday = null; schOverview(box); }); });
   box.querySelectorAll("[data-oday]").forEach(function (x) { x.addEventListener("click", function () { SCH.oday = x.getAttribute("data-oday"); schOverview(box); }); });
+  box.querySelectorAll("[data-oact]").forEach(function (x) { x.addEventListener("click", function () { schOvAct(x.getAttribute("data-oact"), od, byDay[od] || [], function () { schOverview(box); if ($("schYear")) schYearCheck(); }); }); });
+}
+/* 全部班月历：点了那天之后，下面的「全部班一起」按钮 */
+function schOvActs(d, L) {
+  if (d < todayMYT()) return "";
+  var lessonN = L.filter(function (it) { return it.x.kind === "lesson" && it.x.note !== "补课"; }).length;
+  var cancelN = L.filter(function (it) { return it.x.kind === "cancel"; }).length;
+  var gRev = schInWeek(schCal().review, d).length > 0;
+  var b = [];
+  if (lessonN) b.push('<button class="btn red sm" type="button" data-oact="cancel">⛔ 这天全部班停课（' + lessonN + ' 个班）</button>');
+  if (cancelN) b.push('<button class="btn ghost sm" type="button" data-oact="uncancel">↩ 全部班恢复上课（' + cancelN + ' 个班）</button>');
+  if (gRev) b.push('<button class="btn ghost sm" type="button" data-oact="unreview">取消全部班复习周</button>');
+  else if (lessonN) b.push('<button class="btn sm" type="button" data-oact="review">📚 这一星期全部班复习周</button>');
+  return b.length ? '<div class="ov-acts"><div class="muted" style="font-size:12px">全部班一起（只改一个班 → 按「看这个班」去那个班的月历点）</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + b.join("") + "</div></div>" : "";
+}
+async function schOvAct(act, d, L, after) {
+  if (act === "review" || act === "unreview") { await schReviewToggle(d, act === "review", after); return; }
+  var add = act === "cancel";
+  var hit = L.filter(function (it) { return add ? (it.x.kind === "lesson" && it.x.note !== "补课") : it.x.kind === "cancel"; });
+  if (!hit.length) return;
+  var names = hit.map(function (it) { return it.c.name; }).join("、");
+  if (!(await ask({ title: add ? "这天全部班停课？" : "全部班恢复上课？", text: schMD(d) + " " + schWD(d) + "：" + names + (add ? "\n都停课，每个班后面的周次往后推一周（W36 排不完的话会自动补在 12 月）。" : "\n都恢复上课，后面的周次往前拉回来。"), yes: add ? "全部停课" : "恢复上课" }))) return;
+  var okN = 0;
+  for (var i = 0; i < hit.length; i++) {
+    var c = findClass(hit[i].c.id); if (!c) continue;
+    var list = (c.cancel || []).filter(function (x) { return x !== d; }); if (add) list.push(d); list.sort();
+    if (await schPatchClass(c.id, { cancel: list })) okN++; else break;
+  }
+  toast(add ? "⛔ " + okN + " 个班停课了" : "↩ " + okN + " 个班恢复上课");
+  if (after) after();
 }
 
 /* 年度检查：今年 W36 落在哪天、W36 之后还有几个空的上课日、排不排得完 */
@@ -357,7 +411,8 @@ async function schYearCheck() {
     var lessons = inY.filter(function (x) { return x.kind === "lesson"; });
     var empty = inY.filter(function (x) { return x.kind === "over"; });
     if (!inY.length) return;
-    if (!w36) out.push({ lv: "bad", html: "<b>" + esc(c.name) + "</b>：" + y + " 年只排得到 <b>" + esc((lessons[lessons.length - 1] || {}).week || "W0") + "</b>，还差 <b>" + (36 - lessons.length) + " 堂</b>。可以少设复习周、加补课，或把第五个星期六改成上课。" });
+    if (!w36) out.push({ lv: "bad", html: "<b>" + esc(c.name) + "</b>：" + y + " 年只排得到 <b>" + esc((lessons[lessons.length - 1] || {}).week || "W0") + "</b>，连 12 月都补完了还差 <b>" + (36 - lessons.length) + " 堂</b>。可以少设复习周、加补课，或把第五个星期六改成上课。" });
+    else if (w36.d.slice(5, 7) === "12") { var mk = inY.filter(schIsMk12); out.push({ lv: "warn", html: "<b>" + esc(c.name) + "</b>：停课 / 假期太多，W36 要补到 <b>" + esc(schMD(w36.d)) + "</b>（12 月自动补 " + mk.length + " 堂：" + esc(mk.map(function (x) { return schMD(x.d); }).join("、")) + "）。不想补到 12 月 → 少设复习周，或平常加补课。" }); }
     else if (empty.length) out.push({ lv: "warn", html: "<b>" + esc(c.name) + "</b>：W36 在 <b>" + esc(schMD(w36.d)) + "</b> 就上完，之后还有 <b>" + empty.length + " 个空的上课日</b>（" + esc(empty.map(function (x) { return schMD(x.d); }).join("、")) + "）→ 可以插复习周，W36 会往后推。" });
     else out.push({ lv: "ok", html: "<b>" + esc(c.name) + "</b>：W36 在 <b>" + esc(schMD(w36.d)) + "</b>，没有空档 👍" });
   });
@@ -385,7 +440,7 @@ async function stuNextFill() {
   if (decs.length > 1) skips = skips.filter(function (x) { return x.kind !== "dec"; }).concat([decs[0]]).sort(function (a, b) { return a.d < b.d ? -1 : 1; });   // 12 月连续好几个星期六：合成一行
   var wd = weekdayOf(nx.d), wdT = wd === null ? "" : studentText("星期" + WD[wd], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][wd]);
   var when = nx.d === today ? studentText("今天", "Today") : schMD(nx.d) + "（" + wdT + "）";
-  var what = nx.kind === "lesson" ? nx.week + (topicOf(ME.level, nx.week) ? " · " + topicOf(ME.level, nx.week) : "") : nx.kind === "review" ? studentText("📚 复习课（可以补做旧周）", "📚 Review class") : studentText("📦 成品化（挑一件作品带回家）", "📦 Finishing day");
+  var what = nx.kind === "lesson" ? nx.week + (topicOf(ME.level, nx.week) ? " · " + topicOf(ME.level, nx.week) : "") + (nx.note === "12月补课" ? studentText("（12 月补课）", " (December make-up)") : nx.note === "补课" ? studentText("（补课）", " (make-up)") : "") : nx.kind === "review" ? studentText("📚 复习课（可以补做旧周）", "📚 Review class") : studentText("📦 成品化（挑一件作品带回家）", "📦 Finishing day");
   var why = { holiday: studentText("公共假期", "Public holiday"), cancel: studentText("停课", "No class"), fifth: studentText("第五个星期六", "5th week"), dec: studentText("12 月不上课", "December break") };
   box.innerHTML = '<div class="st-next-cls"><div class="sp"><div class="st-kicker">' + studentText("下一堂课", "NEXT CLASS") + '</div><b>' + esc(when) + " " + esc(nx.t_start) + "–" + esc(nx.t_end) + '</b><div class="muted">' + esc(what) + "</div>"
     + skips.map(function (x) { var w = weekdayOf(x.d); return '<div class="st-skip">⚠ ' + esc(schMD(x.d)) + (w === null ? "" : "（" + esc(studentText("星期" + WD[w], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][w])) + "）") + " " + esc(why[x.kind] || "") + (x.note && x.kind === "holiday" ? " · " + esc(x.note) : "") + " — " + esc(studentText("不上课", "no class")) + "</div>"; }).join("")
