@@ -467,6 +467,7 @@ function invProjEdit(pid) {
   b.querySelector("#ivPgen").onclick = function () {
     var mx = {};
     INV.d.bom.forEach(function (x) { if (x.level === p.level && (p.weeks || []).indexOf(x.week) >= 0) { var o = invItem(x.item); if (o && o.cat !== "tool") mx[x.item] = Math.max(mx[x.item] || 0, x.qty); } });
+    if (mx.uno && !mx.bb && invItem("bb")) mx.bb = 1;   // 带回家的成品要有自己的面包板（专属那份留在中心）
     rows = Object.keys(mx).map(function (k) { return { item: k, qty: mx[k] }; }); status = "draft";
     b.querySelectorAll("#ivPst button").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-st") === status); });
     paint(); toast("↻ 草稿：同一个零件取最多的那一周（还没存）");
