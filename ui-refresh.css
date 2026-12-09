@@ -899,3 +899,5 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .k-mk12 .mc-b,.mc-lg.k-mk12 i{background:#ea580c;color:#fff}
 .mc-day.k-mk12{background:color-mix(in srgb,#ea580c 10%,var(--panel));border:1px dashed color-mix(in srgb,#ea580c 60%,transparent)}
 .ov-acts{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line,#e2e8f0)}
+.k-mk12o .mc-b,.mc-lg.k-mk12o i{background:transparent;color:#ea580c;border:1px dashed #ea580c}
+.mc-day.k-mk12o{border:1px dashed color-mix(in srgb,#ea580c 60%,transparent)}

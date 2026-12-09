@@ -20,6 +20,7 @@ function schHM(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? v
 function schWk(x) { var w = weekdayOf(x); return w === null ? x : fpAdd(x, -w); }   // 那一星期的星期一
 function schInWeek(list, d) { var k = schWk(d); return (list || []).filter(function (x) { return schWk(x) === k; }); }
 function schIsMk12(x) { return !!x && x.kind === "lesson" && x.note === "12月补课"; }
+function schIsMk12Free(x) { return !!x && x.kind === "over" && x.note === "12月补课"; }   // 留给补课的 12 月日子，但 W36 已经上完
 async function schPatchClass(cid, obj) {
   var epoch = SESSION_EPOCH;
   var r = await sb.from("classes").update(obj).eq("id", cid).select().single();
@@ -110,6 +111,7 @@ async function schMount(body, cid) {
         if (schInWeek(c.review, d).length) { classReview(d, false); return; }
         toast("这是「全部班」的复习周 · 要取消去上面「全部班」点那一天"); return;
       }
+      if (k === "mk12o") { toast("12 月补课日 · W36 已经上完，前面插复习周 / 成品化，这天才会排到课"); return; }
       if (k === "fin") { toast((cell.getAttribute("title") || "") + " · 不算课程周"); return; }
       if (past) { toast("已经过了的日子不能加补课"); return; }
       var xd = body.querySelector("#schXd"); if (!xd) return;
@@ -164,7 +166,7 @@ async function schMount(body, cid) {
 }
 
 /* ---------- 月历 ---------- */
-var MC_LABEL = { lesson: "", extra: "补课", mk12: "12月补", fin: "成品化", review: "复习周", holiday: "假期", fifth: "第五周", dec: "12月休", cancel: "停课", over: "已上完" };
+var MC_LABEL = { lesson: "", extra: "补课", mk12: "12月补", mk12o: "补课日", fin: "成品化", review: "复习周", holiday: "假期", fifth: "第五周", dec: "12月休", cancel: "停课", over: "已上完" };
 function schStartYM(c) { var t = todayMYT(); return (c.first_day && c.first_day > t ? c.first_day : t).slice(0, 7); }
 function schYMAdd(ym, n) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + String(m + 1).padStart(2, "0"); }
 function schMonthHTML(c, rows, ym) {
@@ -178,17 +180,18 @@ function schMonthHTML(c, rows, ym) {
   for (var i = 0; i < lead; i++) h += '<div class="mc-pad"></div>';
   for (var dnum = 1; dnum <= days; dnum++) {
     var d = ym + "-" + String(dnum).padStart(2, "0"), list = by[d] || [], x = list.filter(function (r) { return r.note === "补课"; })[0] || list[0], hd = hol[d];
-    var k = x ? (x.note === "补课" ? "extra" : schIsMk12(x) ? "mk12" : x.kind) : "", lab = "", title = "";
+    var k = x ? (x.note === "补课" ? "extra" : schIsMk12(x) ? "mk12" : schIsMk12Free(x) ? "mk12o" : x.kind) : "", lab = "", title = "";
     if (x) {
       if (k === "lesson" || k === "extra" || k === "mk12") { lab = x.week; title = x.week + " · " + x.t_start + "–" + x.t_end + (topicOf(c.level, x.week) ? " · " + topicOf(c.level, x.week) : "") + (k === "extra" ? "（补课）" : k === "mk12" ? "（12 月自动补课：前面停课太多，W36 还没上完）" : "") + (d >= today ? " · 点一下" + (k === "extra" ? "删掉补课" : "停课 / 复习周") : ""); }
+      else if (k === "mk12o") { lab = MC_LABEL[k]; title = "12 月补课日（前面停了课留的），但 W36 已经上完了 → 在前面插复习周 / 成品化，这天才会排到课"; }
       else { lab = MC_LABEL[k] || k; title = (SCH_KIND[k] || k) + (x.note ? "：" + x.note : "") + (x.week && k !== "over" ? "（上一堂 " + x.week + "）" : ""); if (k === "cancel") title += " · 点一下恢复"; }
     } else if (hd) { title = "🎉 " + (hd.n || "假期") + (hd.off === false ? "（照常上课）" : ""); }
     else if (d >= today && c.first_day && d >= c.first_day) title = "点一下加补课";
     h += '<button type="button" class="mc-day' + (k ? " k-" + k : "") + (d === today ? " today" : "") + (d < today ? " past" : "") + (hd && !x ? " hol-dot" : "") + '" data-d="' + d + '" data-k="' + k + '" title="' + esc(title) + '" aria-label="' + esc(schMD(d) + " " + (title || "")) + '"><span class="mc-n">' + dnum + "</span>" + (lab ? '<span class="mc-b">' + esc(lab) + "</span>" : "") + "</button>";
   }
   h += "</div>";
-  h += '<div class="mc-legend">' + [["lesson", "上课（W 几）"], ["extra", "补课"], ["mk12", "12 月自动补课"], ["cancel", "停课"], ["holiday", "公共假期"], ["fin", "成品化"], ["review", "复习周"], ["fifth", "第五个星期六 / 12 月"]].map(function (l) { return '<span class="mc-lg k-' + l[0] + '"><i></i>' + l[1] + "</span>"; }).join("") + "</div>"
-    + '<div class="muted" style="font-size:12px;margin-top:4px">点上课日 = 停课 / 复习周（只有这个班）· 点停课 = 恢复 · 点空白日子 = 加补课。停课、假期都会让后面的周次往后推；W36 到 11 月底还没上完，就自动补在 12 月。</div></div>';
+  h += '<div class="mc-legend">' + [["lesson", "上课（W 几）"], ["extra", "补课"], ["mk12", "12 月补课"], ["cancel", "停课"], ["holiday", "公共假期"], ["fin", "成品化"], ["review", "复习周"], ["fifth", "第五个星期六 / 12 月"]].map(function (l) { return '<span class="mc-lg k-' + l[0] + '"><i></i>' + l[1] + "</span>"; }).join("") + "</div>"
+    + '<div class="muted" style="font-size:12px;margin-top:4px">点上课日 = 停课 / 复习周（只有这个班）· 点停课 = 恢复 · 点空白日子 = 加补课。停课、假期都会让后面的周次往后推；停了几次课，12 月就从第一个星期开始补几堂。</div></div>';
   return h;
 }
 
@@ -335,7 +338,7 @@ async function schOverview(box) {
   Object.keys(byDay).forEach(function (d) { byDay[d].sort(function (a, b) { return (a.x.t_start || "") < (b.x.t_start || "") ? -1 : 1; }); });
   var hol = {}; (schCal().holidays || []).forEach(function (h) { if (String(h.d).slice(0, 7) === ym && h.off !== false) hol[h.d] = h; });
   var y = +ym.slice(0, 4), m = +ym.slice(5, 7), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = weekdayOf(ym + "-01");
-  var chipTxt = function (it) { var k = it.x.note === "补课" ? "extra" : it.x.kind; return (k === "lesson" || k === "extra") ? it.x.week : (MC_LABEL[k] || k); };
+  var chipTxt = function (it) { if (schIsMk12Free(it.x)) return "补课日"; var k = it.x.note === "补课" ? "extra" : it.x.kind; return (k === "lesson" || k === "extra") ? it.x.week : (MC_LABEL[k] || k); };
   var h = '<div class="mc ov"><div class="mc-nav"><button class="btn ghost sm" type="button" data-oym="' + schYMAdd(ym, -1) + '" aria-label="上个月">‹</button><b>' + y + " 年 " + m + ' 月</b><button class="btn ghost sm" type="button" data-oym="' + schYMAdd(ym, 1) + '" aria-label="下个月">›</button>'
     + (ym !== today.slice(0, 7) ? '<button class="btn ghost sm" type="button" data-oym="' + today.slice(0, 7) + '">今天</button>' : "") + '<span class="sp"></span>'
     + '<span class="ov-keys">' + autos.map(function (c) { return '<span class="ov-key"><i style="background:' + col[c.id] + '"></i>' + esc(c.name) + "</span>"; }).join("") + "</span></div>"
@@ -409,10 +412,12 @@ async function schYearCheck() {
     var inY = rows.filter(function (x) { return x.d.slice(0, 4) === y; });
     var w36 = inY.filter(function (x) { return x.kind === "lesson" && x.week === "W36"; })[0];
     var lessons = inY.filter(function (x) { return x.kind === "lesson"; });
-    var empty = inY.filter(function (x) { return x.kind === "over"; });
+    var empty = inY.filter(function (x) { return x.kind === "over" && !schIsMk12Free(x); });
+    var freeMk = inY.filter(schIsMk12Free);
     if (!inY.length) return;
     if (!w36) out.push({ lv: "bad", html: "<b>" + esc(c.name) + "</b>：" + y + " 年只排得到 <b>" + esc((lessons[lessons.length - 1] || {}).week || "W0") + "</b>，连 12 月都补完了还差 <b>" + (36 - lessons.length) + " 堂</b>。可以少设复习周、加补课，或把第五个星期六改成上课。" });
     else if (w36.d.slice(5, 7) === "12") { var mk = inY.filter(schIsMk12); out.push({ lv: "warn", html: "<b>" + esc(c.name) + "</b>：停课 / 假期太多，W36 要补到 <b>" + esc(schMD(w36.d)) + "</b>（12 月自动补 " + mk.length + " 堂：" + esc(mk.map(function (x) { return schMD(x.d); }).join("、")) + "）。不想补到 12 月 → 少设复习周，或平常加补课。" }); }
+    else if (freeMk.length) out.push({ lv: "warn", html: "<b>" + esc(c.name) + "</b>：12 月留了 <b>" + freeMk.length + " 个补课日</b>（" + esc(freeMk.map(function (x) { return schMD(x.d); }).join("、")) + "），但 W36 在 <b>" + esc(schMD(w36.d)) + "</b> 就上完了" + (empty.length ? "，中间还空 " + empty.length + " 个上课日（" + esc(empty.map(function (x) { return schMD(x.d); }).join("、")) + "）" : "") + " → 再插 <b>" + (empty.length + freeMk.length) + " 个复习周 / 成品化</b>，W36 就会刚好落在 " + esc(schMD(freeMk[freeMk.length - 1].d)) + " 补课日。" });
     else if (empty.length) out.push({ lv: "warn", html: "<b>" + esc(c.name) + "</b>：W36 在 <b>" + esc(schMD(w36.d)) + "</b> 就上完，之后还有 <b>" + empty.length + " 个空的上课日</b>（" + esc(empty.map(function (x) { return schMD(x.d); }).join("、")) + "）→ 可以插复习周，W36 会往后推。" });
     else out.push({ lv: "ok", html: "<b>" + esc(c.name) + "</b>：W36 在 <b>" + esc(schMD(w36.d)) + "</b>，没有空档 👍" });
   });
