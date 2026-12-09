@@ -89,8 +89,8 @@ async function partsCheck(announce) {
 function partSetDot(n) {
   var d = document.getElementById("partDot"); if (d) { d.textContent = n > 9 ? "9+" : String(n); d.style.display = n > 0 ? "" : "none"; }
   // 底部导航「互动」也亮红点 → 进去后「图鉴」分页有数字 → 图鉴页最上面有「查看」
-  if (typeof STU_DOTS === "object" && STU_DOTS.pet !== (n > 0)) {
-    STU_DOTS.pet = n > 0;
+  if (typeof STU_DOTS === "object" && STU_DOTS.pet !== (n > 0 ? "yellow" : false)) {
+    STU_DOTS.pet = n > 0 ? "yellow" : false;   // 🟡 通知
     var sp = (location.hash.split("/")[2] || "").split("?")[0];
     if (location.hash.indexOf("#/s/") === 0 && typeof paintNav === "function") paintNav("s", studentNav(), stuNavActive(sp), STU_DOTS);
   }

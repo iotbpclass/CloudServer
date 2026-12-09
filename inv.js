@@ -75,7 +75,7 @@ async function invReload() { var r = await sb.rpc("inv_data"); if (!r.error) { I
 function invDraw() {
   var el = $("invMain"), d = INV.d; if (!el || !d) return;
   var a = d.alerts, h = "";
-  if (a.daily) h += '<div class="nextbar t-warn" id="invDaily"><div class="sp"><b>🔢 今天还没确认库存</b><div class="muted">每天点一次货（或看一眼数量对不对），确认没问题按「✔ 确定」，今天的红点就会消失。' + (a.daily_last ? "上次确认：" + esc(String(a.daily_last).slice(5).replace("-", "/")) : "") + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="invCountBulk()">🔢 去点货</button><button class="btn sm" onclick="invDailyOk()">✔ 确定，今天库存正确</button></div></div></div>';
+  if (a.daily) h += '<div class="nextbar t-warn" id="invDaily"><div class="sp"><b><i class="p521-dot d-red"></i>🔢 今天还没确认库存</b><div class="muted">每天点一次货（或看一眼数量对不对），确认没问题按「✔ 确定」，今天的红点就会消失。' + (a.daily_last ? "上次确认：" + esc(String(a.daily_last).slice(5).replace("-", "/")) : "") + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="invCountBulk()">🔢 去点货</button><button class="btn sm" onclick="invDailyOk()">✔ 确定，今天库存正确</button></div></div></div>';
   // 提醒（红点的最后一步）
   if ((a.n - (a.daily ? 1 : 0)) > 0 || a.uncounted > 0 || a.draft > 0 || a.pending > 0 || a.buy > 0) {
     var rows = [];
@@ -84,8 +84,8 @@ function invDraw() {
     a.low.forEach(function (x) { rows.push(['🟡 <b>' + esc(x.name) + "</b> 低于最低库存：" + x.qty + " / " + x.min, x.id, "buy"]); });
     a.cons.forEach(function (x) { rows.push([INV_ST[x.status][0] + " <b>" + esc(x.name) + "</b> " + INV_ST[x.status][1], x.id, "cons"]); });
     h += '<div class="nextbar ' + (a.n - (a.daily ? 1 : 0) ? "t-warn" : "") + '"><div class="sp"><b>' + (a.n - (a.daily ? 1 : 0) ? "⚠️ " + (a.n - (a.daily ? 1 : 0)) + " 样要处理" : "✅ 没有要处理的") + "</b>"
-      + (a.buy ? '<div><b>🛒 成品化 ' + esc(String(a.fin).slice(5).replace("-", "/")) + ' 前要买 ' + a.buy + ' 样</b> <button class="btn sm" onclick="INV.tab=\'buy\';INV.buyDays=\'fin\';invDraw()">看采购建议</button></div>' : "")
-      + (a.draft ? '<div class="muted">📋 ' + a.draft + ' 个作品的带回家清单还没确认（没确认就不能交付） <button class="btn ghost sm" onclick="INV.tab=\'proj\';invDraw()">去确认</button></div>' : "")
+      + (a.buy ? '<div><b><i class="p521-dot d-orange"></i>🛒 成品化 ' + esc(String(a.fin).slice(5).replace("-", "/")) + ' 前要买 ' + a.buy + ' 样</b> <button class="btn sm" onclick="INV.tab=\'buy\';INV.buyDays=\'fin\';invDraw()">看采购建议</button></div>' : "")
+      + (a.draft ? '<div class="muted"><i class="p521-dot d-purple"></i>📋 ' + a.draft + ' 个作品的带回家清单还没确认（没确认就不能交付） <button class="btn ghost sm" onclick="INV.tab=\'proj\';invDraw()">去确认</button></div>' : "")
       + (a.pending ? '<div class="muted">📦 ' + a.pending + ' 件带回家还没实体交付（交给学生时去带回家页按「📦 实体交付」）</div>' : "")
       + (a.uncounted ? '<div class="muted">还有 ' + a.uncounted + ' 样下 2 周要用的零件<b>没点过货</b>，不知道够不够 <button class="btn ghost sm" onclick="INV.tab=\'stock\';INV.filter=\'uncounted\';invDraw()">去点货</button></div>' : "")
       + '<div class="inv-alert">' + rows.map(function (x) {

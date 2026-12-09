@@ -41,7 +41,7 @@ function trNeed(d) {   // 学生要不要被提醒：开放中还没选 / 锁定
 }
 function trStuDot() {
   if (typeof STU_DOTS !== "object") return;
-  var on = !!trNeed();
+  var n = trNeed(), on = n ? (n.state === "locked" ? "red" : "orange") : false;   // 🟠 快到锁定；🔴 已锁定还没选
   if (STU_DOTS.more !== on || STU_DOTS.take !== on) {
     STU_DOTS.more = on; STU_DOTS.take = on;
     var sp = (location.hash.split("/")[2] || "").split("?")[0];

@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=90">
+<link rel="stylesheet" href="ui-refresh.css?v=91">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1154,6 +1154,8 @@ body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);
 /* V5.2.1: explain every classroom notification */
 .p521-pending{border:1px solid var(--line2);border-left:3px solid var(--warn);background:var(--panel);border-radius:14px;padding:14px;margin:0 0 16px}
 .p521-dot{display:inline-block;vertical-align:middle;width:9px;height:9px;border-radius:50%;background:#ef4444;margin-right:5px}
+.dot.d-orange,.segdot.d-orange,.p521-dot.d-orange{background:#f97316!important}.dot.d-purple,.segdot.d-purple,.p521-dot.d-purple{background:#8b5cf6!important}.dot.d-yellow,.segdot.d-yellow,.p521-dot.d-yellow{background:#eab308!important}.dot.d-red,.segdot.d-red,.p521-dot.d-red{background:#ef4444!important}
+.dot-legend{display:inline-flex;flex-wrap:wrap;gap:10px;font-size:12px;margin-left:4px}.dot-legend span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
 .p521-pending>.muted{font-size:12px;margin:0 0 8px}
 .p521-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .p521-item .sp{min-width:0;overflow-wrap:anywhere}
@@ -1801,15 +1803,35 @@ function teacherClassPending() {
   if (typeof trPending === "function") out = out.concat(trPending(cs.filter(function (c) { return !c.archived && !c.demo; })));
   return out;
 }
+/* 提醒颜色：🔴 今天要处理　🟠 快到期限　🟣 资料要补　🟡 通知（导航点用最急的那个颜色） */
+var DOT_ORDER = ["red", "orange", "purple", "yellow"];
+var DOT_KIND = { code: "red", home: "red", help: "red", week: "red", finday: "red",
+  finbuy: "orange", trpick: "orange", trdeliv: "orange",
+  finset: "purple", promote: "purple" };
+var DOT_NAME = { red: "今天要处理", orange: "快到期限", purple: "资料要补", yellow: "通知" };
+function dotOf(kind) { return DOT_KIND[kind] || "yellow"; }
+function dotTop() {   // 传进几个颜色（或 false），回最急的那个
+  var best = null;
+  [].slice.call(arguments).forEach(function (c) { if (c && (best === null || DOT_ORDER.indexOf(c) < DOT_ORDER.indexOf(best))) best = c; });
+  return best || false;
+}
+function dotLegendHTML() { return '<span class="dot-legend">' + DOT_ORDER.map(function (c) { return '<span><i class="p521-dot d-' + c + '"></i>' + DOT_NAME[c] + "</span>"; }).join("") + "</span>"; }
+function invDotLevel() {
+  var a = window.INV && INV.alerts; if (!a || !(INV.alertN > 0)) return false;
+  return dotTop((a.daily || (a.short || []).length || (a.neg || []).length) && "red", a.buy > 0 && "orange", ((a.low || []).length || (a.cons || []).length) && "yellow");
+}
 function navDots() {
   if (!T) return {};
   var p = teacherClassPending();
-  return { classes: p.length > 0, code: p.some(function (x) { return x.kind === "code" || x.kind === "home"; }), quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }), takehome: !!(window.INV && INV.alertN > 0) || (typeof repDueAny === "function" && repDueAny()) || (T.takehome || []).some(function (r) { return r.can_free; }), tracker: typeof repDueAny === "function" && repDueAny() };
+  var rep = typeof repDueAny === "function" && repDueAny();
+  return { classes: dotTop.apply(null, p.map(function (x) { return dotOf(x.kind); })), code: p.some(function (x) { return x.kind === "code" || x.kind === "home"; }) && "red",
+    quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }) && "yellow",
+    takehome: dotTop(invDotLevel(), rep && "orange", (T.takehome || []).some(function (r) { return r.can_free; }) && "yellow"), tracker: rep && "orange" };
 }
 function teacherPendingHTML(codeOnly) {
   var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code" || x.kind === "home"; });
-  if (!p.length) return codeOnly ? "" : '<div class="p52-sectionhead"><h2>课堂红点待办 · 全部班级</h2>' + (T.teacherDataStale ? "" : '<span class="pill">0 项</span>') + '</div><div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无红点待办") + '</div>';
-  return '<section class="p521-pending" aria-label="课堂红点待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "课堂红点待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前红点的原因，点击对应项目即可处理。") + '</p>'
+  if (!p.length) return codeOnly ? "" : '<div class="p52-sectionhead"><h2>课堂待办 · 全部班级</h2>' + (T.teacherDataStale ? "" : '<span class="pill">0 项</span>') + '</div><div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无待办") + '</div>';
+  return '<section class="p521-pending" aria-label="课堂待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "课堂待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前提醒的原因，点击对应项目即可处理。") + " " + dotLegendHTML() + '</p>'
     + p.map(function (x) {
       var title, desc, action, label, id=jsq(x.cid), fr = (typeof fpPendingRow === "function" ? fpPendingRow(x) : null) || (typeof trPendingRow === "function" ? trPendingRow(x) : null);
       if (fr) { title=fr.title; desc=fr.desc; action=fr.action; label=fr.label; }
@@ -1818,7 +1840,7 @@ function teacherPendingHTML(codeOnly) {
       else if (x.kind === "help") { title="学生举手"; desc=x.count+" 位等待协助"; action="teacherHelpFocus("+id+")"; label="看举手"; }
       else if (x.kind === "week") { title="下次课需换周"; desc="上次 "+x.week+" · "+x.date+"。下次上课时确认周次即可，不必提前开课。"; action="openClass("+id+")"; label="查看周次"; }
       else { title="学生升级提醒"; desc=x.week+" · "+x.count+" 位学生待处理"; action="promoteSheet("+id+")"; label="查看升级"; }
-      return '<div class="p521-item"><div class="sp"><b>'+esc(title)+' · '+esc(x.name)+'</b><small>'+esc(desc)+'</small></div><button class="btn ghost sm" onclick="'+action+'">'+label+'</button></div>';
+      return '<div class="p521-item"><div class="sp"><b><i class="p521-dot d-'+dotOf(x.kind)+'" title="'+DOT_NAME[dotOf(x.kind)]+'"></i>'+esc(title)+' · '+esc(x.name)+'</b><small>'+esc(desc)+'</small></div><button class="btn ghost sm" onclick="'+action+'">'+label+'</button></div>';
     }).join("") + '</section>';
 }
 // 教师二级导航：课堂、互动、设定、运营。保留原页面路由。
@@ -1827,8 +1849,8 @@ function moreSeg(active) {
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
   var pending = teacherClassPending();
-  var dot = { classes: pending.some(function (x) { return x.kind !== "code" && x.kind !== "home"; }), code: pending.some(function (x) { return x.kind === "code" || x.kind === "home"; }), games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })), inv: !!(window.INV && INV.alertN > 0), takehome: typeof repDueAny === "function" && repDueAny() };
-  return '<div class="seg p51-seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + ({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]] ? uiIcon({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]]) + " " + y[1].slice(y[1].indexOf(" ")+1) : y[1]) + (dot[y[0]] ? '<span class="segdot"></span>' : "") + "</button>"; }).join("") + "</div>";
+  var dot = { classes: dotTop.apply(null, pending.filter(function (x) { return x.kind !== "code" && x.kind !== "home"; }).map(function (x) { return dotOf(x.kind); })), code: pending.some(function (x) { return x.kind === "code" || x.kind === "home"; }) && "red", games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })) && "yellow", inv: invDotLevel(), takehome: typeof repDueAny === "function" && repDueAny() && "orange" };
+  return '<div class="seg p51-seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + ({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]] ? uiIcon({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]]) + " " + y[1].slice(y[1].indexOf(" ")+1) : y[1]) + (dot[y[0]] ? '<span class="segdot' + (typeof dot[y[0]] === "string" ? " d-" + dot[y[0]] : "") + '"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
   var nav = $("nav"), body = document.body;
@@ -1839,8 +1861,8 @@ function paintNav(prefix, items, active, dots) {
   nav.setAttribute("aria-label", prefix === "t" || LANG !== "en" ? "主要导航" : "Main navigation");
   var icons = {classes:"classroom",sched:"calendar",tracker:"users",files:"book",quiz:"game",takehome:"box",settings:"settings",submit:"home",progress:"chart",chal:"puzzle",pet:"paw",take:"box",more:"more"};
   $("navIn").innerHTML = items.map(function (it) {
-    var current = it[0] === active, pending = !!(dots && dots[it[0]]);
-    return '<a href="#/' + prefix + "/" + it[0] + '" class="' + (current ? "on" : "") + '"' + (current ? ' aria-current="page"' : '') + '><i aria-hidden="true">' + uiIcon(icons[it[0]] || "more") + '</i><span class="p51-nav-label">' + esc(it[2]) + '</span>' + (pending ? '<span class="dot" aria-hidden="true"></span><span class="p51-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">' + (prefix === "t" || LANG !== "en" ? "有待处理事项" : "Pending items") + '</span>' : "") + "</a>";
+    var current = it[0] === active, pending = !!(dots && dots[it[0]]), dcl = pending && typeof dots[it[0]] === "string" ? " d-" + dots[it[0]] : "";
+    return '<a href="#/' + prefix + "/" + it[0] + '" class="' + (current ? "on" : "") + '"' + (current ? ' aria-current="page"' : '') + '><i aria-hidden="true">' + uiIcon(icons[it[0]] || "more") + '</i><span class="p51-nav-label">' + esc(it[2]) + '</span>' + (pending ? '<span class="dot' + dcl + '" aria-hidden="true"></span><span class="p51-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">' + (prefix === "t" || LANG !== "en" ? "有待处理事项" : "Pending items") + '</span>' : "") + "</a>";
   }).join("");
 }
 
