@@ -120,6 +120,8 @@ async function fpSave(plan) {
   if (!sessionAlive(epoch)) return false;
   if (r.error) { alertBox("存不进去：" + friendlyDbError(r.error)); return false; }
   T.finPlan = plan;
+  if (typeof schClear === "function") schClear();   // 成品化日期变了 → 周次重算
+  if (location.hash === "#/t/sched" && typeof pageSchedule === "function") pageSchedule();
   if (typeof paintNav === "function" && typeof TEACHER_NAV !== "undefined") paintNav("t", TEACHER_NAV, navActive(), navDots());
   return true;
 }

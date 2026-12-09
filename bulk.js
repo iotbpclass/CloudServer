@@ -14,7 +14,7 @@ function bkResetAll() {
     UI.picks = {}; UI.pickMode = false; UI.bulk = false; UI.ubPicks = {}; UI.filePicks = {}; UI.upQ = null;
     if (UI.code) UI.code.picks = {};
   }
-  if (typeof STU !== "undefined" && STU) { STU.filePicks = {}; STU.filePick = false; STU.codePicks = {}; STU.codePick = false; }
+  if (typeof STU !== "undefined" && STU) { STU.nextCls = null; STU.filePicks = {}; STU.filePick = false; STU.codePicks = {}; STU.codePick = false; }
   BK_ZIP.cancel = true;
 }
 

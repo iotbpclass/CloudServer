@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=82">
+<link rel="stylesheet" href="ui-refresh.css?v=83">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1732,7 +1732,7 @@ function paintTop() {
   h += '<button class="ibtn" onclick="toggleTheme()" title="深色 / 浅色" aria-label="' + (LANG === "en" && role !== "teacher" ? "Toggle dark theme" : "切换深色主题") + '" aria-pressed="' + dark + '">' + uiIcon(dark ? "sun" : "moon") + "</button>";
   $("topbar").innerHTML = h;
 }
-var TEACHER_NAV = [["classes", "🏫", "课堂"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["quiz", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
+var TEACHER_NAV = [["classes", "🏫", "课堂"], ["sched", "📅", "时间表"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["quiz", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
 // Student workflow: the original submit route doubles as the Today workspace.
 var STU_DOTS = {}, STU_DOTS_T = 0;   // 6.1：学生底部导航红点（新碎片）
 function studentNav() {
@@ -1835,7 +1835,7 @@ function paintNav(prefix, items, active, dots) {
   body.dataset.p51Role = prefix;
   nav.style.display = "";
   nav.setAttribute("aria-label", prefix === "t" || LANG !== "en" ? "主要导航" : "Main navigation");
-  var icons = {classes:"classroom",tracker:"users",files:"book",quiz:"game",takehome:"box",settings:"settings",submit:"home",progress:"chart",chal:"puzzle",pet:"paw",take:"box",more:"more"};
+  var icons = {classes:"classroom",sched:"calendar",tracker:"users",files:"book",quiz:"game",takehome:"box",settings:"settings",submit:"home",progress:"chart",chal:"puzzle",pet:"paw",take:"box",more:"more"};
   $("navIn").innerHTML = items.map(function (it) {
     var current = it[0] === active, pending = !!(dots && dots[it[0]]);
     return '<a href="#/' + prefix + "/" + it[0] + '" class="' + (current ? "on" : "") + '"' + (current ? ' aria-current="page"' : '') + '><i aria-hidden="true">' + uiIcon(icons[it[0]] || "more") + '</i><span class="p51-nav-label">' + esc(it[2]) + '</span>' + (pending ? '<span class="dot" aria-hidden="true"></span><span class="p51-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">' + (prefix === "t" || LANG !== "en" ? "有待处理事项" : "Pending items") + '</span>' : "") + "</a>";
@@ -4318,6 +4318,7 @@ function studentTodayHTML(demo) {
   else if (ME.in_class && available) desc = studentText("交作品算出席；有问题可举手请老师协助。","In-class submissions count for attendance. Raise your hand if you need help.");
   var h = '<section class="st-today"><div class="st-today-top"><div><div class="st-kicker">TODAY · ' + studentText("学习工作台","LEARNING SPACE") + '</div><h1>' + studentText("今天学什么？","What are we learning?") + '</h1><p>' + esc(available && !demo ? topicOf(ME.level,ME.class_week) || ME.class_week || "" : ME.class_name || "") + '</p></div><span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0"><span class="st-mode ' + (available && ME.in_class ? "live" : "") + '">' + (available && ME.in_class ? "● " : "○ ") + esc(mode) + '</span>' + tipI(esc(desc)) + '</span></div>';
   h += '<div id="p53TodayNext" class="p53-today-next" aria-live="polite">' + studentNextHTML(demo) + '</div>';
+  if (!demo && available && !ME.in_class && typeof stuNextFill === "function") { h += '<div id="stNextClass"></div>'; setTimeout(stuNextFill, 30); }   // 下一堂课（自动上课的班才有）
   if (available) h += '<div class="st-quick"><button class="btn" onclick="studentJump(\'stTasks\')">' + "<span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> " + studentText("做任务 / 提交","Tasks / submit") + '</button><button class="btn ghost" onclick="go(\'#/s/files\')">' + "<span class=ui-glyph data-ui-icon=book aria-hidden=true></span> " + studentText("课程资料","Resources") + '</button><button class="btn ghost" onclick="studentJump(\'stHelp\')">' + "<span class=ui-glyph data-ui-icon=help aria-hidden=true></span> " + studentText("需要帮助","Get help") + '</button>' + (!demo ? '<button class="btn ghost" onclick="go(\'#/s/code\')">' + "<span class=ui-glyph data-ui-icon=file aria-hidden=true></span> " + studentText("我的 Code","My Code") + '</button>' : "") + '</div>';
   if (!demo) h += '<div class="st-quick secondary"><button class="btn ghost sm" onclick="go(\'#/s/progress\')">' + "<span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> " + studentText("成长地图","Growth map") + '</button><button class="btn ghost sm" onclick="go(\'#/s/take\')">' + "<span class=ui-glyph data-ui-icon=box aria-hidden=true></span> " + studentText("带回家","Take home") + '</button><button class="btn ghost sm" onclick="go(\'#/s/daily\')">' + "<span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> " + studentText("每日练习","Daily practice") + '</button></div>';
   return h + '<div class="row st-refresh-row"><span id="stFresh" role="status">' + (STU.dataStale ? studentText("资料可能不是最新","Data may be out of date") : "") + '</span><span class="sp"></span><button class="btn ghost sm" id="stRefresh" onclick="studentRefreshToday()">' + "<span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> " + studentText("刷新课堂","Refresh class") + '</button></div></section>';
@@ -5139,7 +5140,7 @@ async function pagePrecheck() {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests", inv: "pageInv" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", sched: "pageSchedule", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests", inv: "pageInv" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页
