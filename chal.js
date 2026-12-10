@@ -56,6 +56,7 @@ async function stuChal() {
   var tasks=ws.flatMap(function(w){return [w.det,w.wire].filter(Boolean);}), done=tasks.filter(function(x){return x.done;}).length;
   var current=now?[now.det,now.wire].filter(Boolean):[], currentDone=current.filter(function(x){return x.done;}).length;
   var h='<div class="g4-hero"><div><small>'+cT("本周学习挑战","This week’s challenges")+'</small><h2>'+currentDone+' / '+current.length+'</h2><div class="g4-meter"><i style="width:'+(current.length?currentDone/current.length*100:0)+'%"></i></div><small>'+cT("按自己的节奏完成","Learn at your own pace")+'</small></div><div><b>'+cT("历周完成","All weeks completed")+' · '+done+' / '+tasks.length+'</b><small>'+cT("每项挑战第一次通过才有奖励。","Rewards are granted on the first clear only.")+'</small></div></div>';
+  h += '<div id="chalRev"></div>';   // 🔁 没上课的星期：复习案（setup_review.sql）
   if (now && now.det) h += chalCard("det", now.week, now.det, true);
   if (now && now.wire) h += chalCard("wire", now.week, now.wire, true);
   if (!now) h += '<div class="card"><div class="empty">' + cT("这一周没有侦探和接线题。下面可以补做之前的周。", "No new puzzles this week. Catch up on earlier weeks below.") + "</div></div>";
@@ -69,7 +70,24 @@ async function stuChal() {
       }).join(""));
   }
   el.innerHTML = h;
+  revFill(epoch);
 }
+/* 🔁 复习案：没上新课的星期，侦探 / 接线各一题（从错过的题里挑） */
+async function revFill(epoch) {
+  var box = $("chalRev"); if (!box || ME.role !== "student") return;
+  var r; try { r = await sb.rpc("rev_list"); } catch (e) { return; }
+  if (!sessionAlive(epoch) || !$("chalRev") || r.error || !r.data || !r.data.on) return;
+  var h = "";
+  ["det", "wire"].forEach(function (k) {
+    var x = r.data[k]; if (!x) return;
+    var nm = k === "det" ? cT("代码侦探", "Code detective") : cT("接线挑战", "Wiring challenge"), ic = k === "det" ? "🕵️" : "🔌";
+    var sub = x.done ? "✅ " + cT("复习过关", "Review cleared") + (x.bones ? " · +" + x.bones + " ⚡" : "")
+      : (x.started ? (x.bad ? cT("你之前错过这题 · 一次就对 +15 ⚡", "You missed this before · first try +15 ⚡") : cT("答对 +10 ⚡", "Correct: +10 ⚡")) : cT("这个星期没上新课，来复习一题 · 答对 +10～15 ⚡", "No new class this week — review one · +10–15 ⚡"));
+    h += '<div class="card ccard ' + (x.done ? "ok" : "todo") + '" onclick="go(\'#/s/' + k + '/R\')"><span class="ic">🔁</span><div class="sp"><div class="muted">' + ic + " " + nm + " · " + cT("本周复习", "This week's review") + (x.week ? " · " + esc(x.week) : "") + "</div><b>" + esc(x.title || cT("复习案", "Review case")) + '</b><div class="muted">' + sub + "</div></div><span>›</span></div>";
+  });
+  box.innerHTML = h;
+}
+function chalRevParam() { return (location.hash.split("/")[3] || "") === "R"; }
 function chalGamesBtn() {
   return '<div class="card ccard" onclick="go(\'#/s/games\')"><span class="ic">🎮</span><div class="sp"><b>' + cT("语法小游戏", "Syntax games") + '</b><div class="muted">' + cT("老师开给你班的游戏", "Games your teacher opened for your class") + "</div></div><span>›</span></div>";
 }
@@ -95,12 +113,13 @@ function detHL(s) {
     .replace(/\b([a-zA-Z_][a-zA-Z0-9_]*)(?=\()/g, '<span class="fn">$1</span>');
   return s + cm;
 }
+var DET_REV = false;
 async function stuDet() {
-  var w = chalWeekParam(); if (!w) { go("#/s/chal"); return; }
+  var w = chalWeekParam(); DET_REV = chalRevParam(); if (!w && !DET_REV) { go("#/s/chal"); return; }
   DET = null; DETUI = {};
   $("app").innerHTML = '<div class="card detpg" id="detView"><div class="loading"><i></i><i></i><i></i></div></div>';
   var epoch=SESSION_EPOCH, view=$("detView"), r;
-  try {r=await sb.rpc("det_get",{p_week:w});}catch(e){r={error:e};}
+  try {r=DET_REV?await sb.rpc("rev_det_get"):await sb.rpc("det_get",{p_week:w});}catch(e){r={error:e};}
   if(!sessionAlive(epoch)||$("detView")!==view)return;
   DET = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data; detDraw();
 }
@@ -109,7 +128,7 @@ function detDraw() {
   var back = '<button class="btn ghost sm" onclick="go(\'#/s/chal\')">← ' + cT("挑战", "Challenges") + "</button>";
   if (!DET || !DET.ok) { v.innerHTML = back + '<div class="bad" style="margin-top:12px">' + esc((DET && DET.error) || "?") + "</div>"; return; }
   var d = DET, st = d.step;
-  var h = back + '<div class="row" style="gap:12px;align-items:flex-start;margin-top:10px"><div style="font-size:40px;line-height:1">' + esc(d.badge || "🕵️") + '</div><div class="sp"><div class="muted">🕵️ ' + cT("代码侦探", "Code detective") + " · " + d.week + "</div><h1 style=\"margin:2px 0\">" + esc(d.title) + '</h1><div class="story">' + esc(d.story) + "</div></div></div>" + (d.pre ? '<div class="msg" style="background:var(--panel2);border:1px solid var(--line);margin-top:10px"><b>📋 ' + cT("前置条件", "Setup") + "</b><br>" + esc(d.pre) + "</div>" : "");
+  var h = back + '<div class="row" style="gap:12px;align-items:flex-start;margin-top:10px"><div style="font-size:40px;line-height:1">' + esc(d.badge || "🕵️") + '</div><div class="sp"><div class="muted">' + (d.review ? "🔁 " + cT("复习", "Review") + " · " : "") + "🕵️ " + cT("代码侦探", "Code detective") + " · " + d.week + "</div><h1 style=\"margin:2px 0\">" + esc(d.title) + '</h1><div class="story">' + esc(d.story) + "</div></div></div>" + (d.pre ? '<div class="msg" style="background:var(--panel2);border:1px solid var(--line);margin-top:10px"><b>📋 ' + cT("前置条件", "Setup") + "</b><br>" + esc(d.pre) + "</div>" : "");
   h += '<div class="steps"><i class="' + (st > 1 ? "done" : "on") + '"></i><i class="' + (st > 2 ? "done" : st === 2 ? "on" : "") + '"></i><i class="' + (d.done ? "done" : "") + '"></i></div>';
   h += '<div class="ask">' + (st === 1 ? cT("① 哪一行有问题？点它。", "① Which line is wrong? Tap it.") : (d.done ? cT("✅ 破案了", "✅ Case closed") : "② " + esc(d.ask))) + "</div>";
   h += '<div class="code">' + d.code.map(function (l, k) {
@@ -117,7 +136,7 @@ function detDraw() {
     return '<div class="ln ' + cls + '" onclick="detLine(' + n + ')"><span class="n">' + n + "</span><pre>" + (detHL(l) || " ") + "</pre></div>";
   }).join("") + "</div>";
   if (st === 1) {
-    h += '<div class="row" style="margin-top:10px;gap:8px"><button class="btn ghost sm" onclick="detHint()" ' + (d.hint || DETUI.busy || DETUI.unconfirmed ? "disabled" : "") + ">🔎 " + cT("线索", "Clue") + "</button>" + (d.hint ? "" : '<span class="muted">' + cT("看线索奖励会减半", "Using the clue halves the reward") + "</span>") + '<span class="sp"></span>' + (d.misses ? '<span class="muted">' + cT("点错 " + d.misses + " 次", d.misses + " wrong") + "</span>" : "") + "</div>";
+    h += '<div class="row" style="margin-top:10px;gap:8px"><button class="btn ghost sm" onclick="detHint()" ' + (d.hint || DETUI.busy || DETUI.unconfirmed ? "disabled" : "") + ">🔎 " + cT("线索", "Clue") + "</button>" + (d.hint ? "" : '<span class="muted">' + (d.review ? (d.bad ? cT("看线索就拿不到 +15", "Using the clue loses the +15") : "") : cT("看线索奖励会减半", "Using the clue halves the reward")) + "</span>") + '<span class="sp"></span>' + (d.misses ? '<span class="muted">' + cT("点错 " + d.misses + " 次", d.misses + " wrong") + "</span>" : "") + "</div>";
     if (DETUI.wrongLine) h += '<div class="msg bad">' + cT("这一行看起来没问题，再找找。", "This line looks fine. Keep looking.") + "</div>";
   } else if (d.opts) {
     h += '<div class="opts" style="margin-top:4px">' + d.opts.map(function (o, k) {
@@ -139,7 +158,7 @@ async function detAction(fn,args,after){
   var ui=DETUI, epoch=SESSION_EPOCH, view=$("detView");
   ui.busy=true; detDraw();
   try{
-    var r=await sb.rpc(fn,Object.assign({p_week:DET.week},args));
+    var r=DET_REV?await sb.rpc("rev_"+fn,args):await sb.rpc(fn,Object.assign({p_week:DET.week},args));
     if(!sessionAlive(epoch)||DETUI!==ui||$("detView")!==view)return;
     if(r.error || !r.data || r.data.ok===false)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
     DET=r.data; after(r.data);
@@ -206,13 +225,14 @@ function wDrawESP(B) {
   return s;
 }
 var WIRE = null, WG = null;
+var WIRE_REV = false;
 async function stuWire() {
-  var w = chalWeekParam(); if (!w) { go("#/s/chal"); return; }
+  var w = chalWeekParam(); WIRE_REV = chalRevParam(); if (!w && !WIRE_REV) { go("#/s/chal"); return; }
   WIRE = null; WG = { sel: null, w: [], res: null, busy: false, L: null };
   if (!$("wtip")) { var t = document.createElement("div"); t.id = "wtip"; t.className = "wtip"; document.body.appendChild(t); }
   $("app").innerHTML = '<div class="card wirepg" id="wireView"><div class="loading"><i></i><i></i><i></i></div></div>';
   var epoch=SESSION_EPOCH, view=$("wireView"), r;
-  try {r=await sb.rpc("wire_get",{p_week:w});}catch(e){r={error:e};}
+  try {r=WIRE_REV?await sb.rpc("rev_wire_get"):await sb.rpc("wire_get",{p_week:w});}catch(e){r={error:e};}
   if(!sessionAlive(epoch)||$("wireView")!==view)return;
   WIRE = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
   if (WIRE && WIRE.ok && WIRE.last) wRestore(WIRE.last);
@@ -337,7 +357,7 @@ function wireDraw() {
   var back = '<button class="btn ghost sm" onclick="go(\'#/s/chal\')">← ' + cT("挑战", "Challenges") + "</button>";
   if (!WIRE || !WIRE.ok) { v.innerHTML = back + '<div class="bad" style="margin-top:12px">' + esc((WIRE && WIRE.error) || "?") + "</div>"; return; }
   var L = wLayout();
-  var h = back + '<div class="muted" style="margin-top:10px">🔌 ' + cT("接线挑战", "Wiring challenge") + " · " + WIRE.week + '</div><h1 style="margin:2px 0">' + esc(WIRE.title) + '</h1>';
+  var h = back + '<div class="muted" style="margin-top:10px">' + (WIRE.review ? "🔁 " + cT("复习", "Review") + " · " : "") + "🔌 " + cT("接线挑战", "Wiring challenge") + " · " + WIRE.week + (WIRE.review && WIRE.bad && !WIRE.done ? " · " + cT("你之前错过这题，一次就对 +15 ⚡", "You missed this before — first try +15 ⚡") : "") + '</div><h1 style="margin:2px 0">' + esc(WIRE.title) + '</h1>';
   var sp = String(WIRE.story || "").split("📋");
   h += '<div class="muted" style="font-size:15px">' + esc(sp[0].trim()) + "</div>";
   if (sp[1]) h += '<div class="msg hint" style="margin-top:8px;background:var(--panel2);border:1px solid var(--line)"><b>📋 ' + cT("任务单", "Task") + '</b><ul class="res" style="margin-top:4px">' + sp[1].replace(/。$/, "").split("；").map(function (t) { return "<li>" + esc(t.trim()) + "</li>"; }).join("") + "</ul></div>";
@@ -370,7 +390,7 @@ async function wCheck() {
   WG.w.forEach(function(w){m[L.src[w.k].key]=wTarget(w.to).norm;});
   model.busy=true;wireDraw();
   try{
-    var r=await sb.rpc("wire_check",{p_week:WIRE.week,p_wires:m});
+    var r=WIRE_REV?await sb.rpc("rev_wire_check",{p_wires:m}):await sb.rpc("wire_check",{p_week:WIRE.week,p_wires:m});
     if(!sessionAlive(epoch)||WG!==model||$("wireView")!==view)return;
     if(r.error||!r.data||!r.data.ok)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
     WIRE=Object.assign(WIRE,r.data);model.res=r.data.result||null;

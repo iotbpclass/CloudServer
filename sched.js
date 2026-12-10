@@ -80,9 +80,31 @@ function schSessFillAll() {
 (function () {
   if (typeof MutationObserver !== "function") return;
   var pend = false;
-  new MutationObserver(function () { if (pend) return; pend = true; setTimeout(function () { pend = false; if (typeof T !== "undefined" && T && typeof ME !== "undefined" && ME && ME.role === "teacher") schSessFillAll(); }, 80); })
+  new MutationObserver(function () { if (pend) return; pend = true; setTimeout(function () { pend = false; if (typeof ME === "undefined" || !ME) return; if (ME.role === "teacher" && typeof T !== "undefined" && T) schSessFillAll(); else if (ME.role === "student") schStuSkipFill(); }, 80); })
     .observe(document.documentElement, { childList: true, subtree: true });
 })();
+
+/* 学生「成长地图」：自己班跳过的那几格变灰（不写「跳过」） */
+var SCH_MYSKIP = { at: 0, ep: 0, list: null, busy: false };
+function schStuSkipPaint() {
+  var L = SCH_MYSKIP.list || [];
+  document.querySelectorAll(".st-week[data-growth-week]").forEach(function (b) {
+    var on = L.indexOf(b.getAttribute("data-growth-week")) >= 0 && b.classList.contains("st-empty");
+    b.classList.toggle("st-skipw", on);
+  });
+}
+async function schStuSkipFill() {
+  if (typeof ME === "undefined" || !ME || ME.role !== "student" || !document.querySelector(".st-week[data-growth-week]")) return;
+  var epoch = SESSION_EPOCH;
+  if (SCH_MYSKIP.list && SCH_MYSKIP.ep === epoch && Date.now() - SCH_MYSKIP.at < 300000) { schStuSkipPaint(); return; }
+  if (SCH_MYSKIP.busy) return; SCH_MYSKIP.busy = true;
+  try {
+    var r = await sb.rpc("my_skip");
+    if (!sessionAlive(epoch)) return;
+    SCH_MYSKIP = { at: Date.now(), ep: epoch, list: (!r.error && Array.isArray(r.data)) ? r.data : [], busy: false };
+    schStuSkipPaint();
+  } catch (e) {} finally { SCH_MYSKIP.busy = false; }
+}
 
 /* 一年可以上几次课（只扣第五个星期 + 公共假期），算到 11 月最后一堂；细节放进 ⓘ */
 function schYearOf(c) { var t = todayMYT(); return c.first_day > t ? c.first_day.slice(0, 4) : (t.slice(5, 7) === "12" ? String(+t.slice(0, 4) + 1) : t.slice(0, 4)); }

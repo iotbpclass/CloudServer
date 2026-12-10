@@ -314,6 +314,7 @@ body.dragon::after{content:attr(data-drop);position:fixed;inset:12px;z-index:999
 .heat i.h-p{background:var(--warn);border-color:var(--warn)}
 .heat i.h-b{background:#86efac;border-color:#86efac}
 .heat i.h-c{background:#059669;border-color:#059669}
+.heat i.h-s{background:repeating-linear-gradient(135deg,var(--line2) 0 3px,transparent 3px 6px);border-color:var(--line2);opacity:.7;cursor:default}.heat th.skip{opacity:.4;text-decoration:line-through}
 html.dark .heat i.h-b{background:#2f855a;border-color:#2f855a}
 html.dark .heat i.h-c{background:#34d399;border-color:#34d399}
 .heat td.cur i{outline:2px solid var(--accent);outline-offset:1px}
@@ -2899,18 +2900,20 @@ document.addEventListener("click", function (e) { var p = $("heatPop"); if (p &&
 window.addEventListener("scroll", heatPopClose, { passive: true });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") heatPopClose(); });
 function heatHTML(c, list, cur) {
-  var h = '<div class="heat"><div class="scroll"><table><tr><th></th>' + WEEKS.map(function (w) { return '<th class="' + (w === cur ? "cur" : "") + '" onclick="setWeek(\'' + w + '\')">' + weekNum(w) + "</th>"; }).join("") + "</tr>";
+  var skipW = (c && Array.isArray(c.skip)) ? c.skip : [];
+  var h = '<div class="heat"><div class="scroll"><table><tr><th></th>' + WEEKS.map(function (w) { return '<th class="' + (w === cur ? "cur" : "") + (skipW.indexOf(w) >= 0 ? " skip" : "") + '" onclick="setWeek(\'' + w + '\')"' + (skipW.indexOf(w) >= 0 ? ' title="' + w + ' 跳过"' : "") + '>' + weekNum(w) + "</th>"; }).join("") + "</tr>";
   list.forEach(function (s) {
     h += '<tr><td class="l">' + esc(s.name) + "</td>";
     WEEKS.forEach(function (w) {
       var p = cellOf(s.id, w), rk = completeRank(p.complete);
       var cls = rk >= 2 ? "h-c" : (rk === 1 ? "h-b" : (p.pending ? "h-p" : (p.attend === "缺" ? "h-x" : (isPresent(p.attend) ? "h-a" : ""))));
       var tip = w + " · " + (p.complete && rk ? p.complete : (p.pending ? "待检查：" + p.pending : (p.attend === "缺" ? "缺席" : (isPresent(p.attend) ? "有出席，还没完成" : "—"))));
+      if (!cls && skipW.indexOf(w) >= 0) { cls = "h-s"; tip = w + " · 跳过（这个班不上）"; }   // ⏭ 跳过的那堂：灰色，不算未完成
       h += '<td class="' + (w === cur ? "cur" : "") + '"><i class="' + cls + '" data-s="' + esc(s.id) + '" data-w="' + w + '" title="' + esc(s.name + " · " + tip) + '" onclick="heatPick(' + jsq(s.id) + ",'" + w + "')\"></i></td>";
     });
     h += "</tr>";
   });
-  return h + '</table></div><div class="legend"><span><i class="h-c" style="display:inline-block;border-radius:4px"></i>挑战</span><span><i class="h-b" style="display:inline-block;border-radius:4px"></i>基础</span><span><i class="h-p" style="display:inline-block;border-radius:4px"></i>待检查</span><span><i class="h-a" style="display:inline-block;border-radius:4px"></i>有来还没完成</span><span><i class="h-x" style="display:inline-block;border-radius:4px"></i>缺席</span></div></div>';
+  return h + '</table></div><div class="legend"><span><i class="h-c" style="display:inline-block;border-radius:4px"></i>挑战</span><span><i class="h-b" style="display:inline-block;border-radius:4px"></i>基础</span><span><i class="h-p" style="display:inline-block;border-radius:4px"></i>待检查</span><span><i class="h-a" style="display:inline-block;border-radius:4px"></i>有来还没完成</span><span><i class="h-x" style="display:inline-block;border-radius:4px"></i>缺席</span>' + (skipW.length ? '<span><i class="h-s" style="display:inline-block;border-radius:4px"></i>跳过</span>' : "") + '</div></div>';
 }
 async function saveCell(sid, field, value, week) {
   week = week || UI.week;

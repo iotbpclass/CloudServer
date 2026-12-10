@@ -909,3 +909,4 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .sch-ycount{display:inline-flex;align-items:center;gap:6px}
 .sch-skips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .sch-skips .pill{display:inline-flex;align-items:center;gap:6px}
+.st-week.st-skipw{opacity:.35;filter:grayscale(1);background:repeating-linear-gradient(135deg,var(--line2) 0 3px,transparent 3px 7px)}
