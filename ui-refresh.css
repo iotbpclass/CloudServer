@@ -901,3 +901,11 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .ov-acts{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line,#e2e8f0)}
 .k-mk12o .mc-b,.mc-lg.k-mk12o i{background:transparent;color:#ea580c;border:1px dashed #ea580c}
 .mc-day.k-mk12o{border:1px dashed color-mix(in srgb,#ea580c 60%,transparent)}
+
+/* ⏭ 跳过 + 第几堂（setup_skip.sql） */
+.sch-sess{font-size:12.5px;color:var(--ink3);font-weight:600;white-space:nowrap}
+.sch-skipn{font-size:10.5px;font-weight:500;opacity:.65;margin-left:3px;white-space:nowrap}
+.sch-yline{margin:10px 0 2px;font-size:15px}.sch-yline.sm{margin:4px 0 0 22px;font-size:12.5px;opacity:.9}
+.sch-ycount{display:inline-flex;align-items:center;gap:6px}
+.sch-skips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.sch-skips .pill{display:inline-flex;align-items:center;gap:6px}
