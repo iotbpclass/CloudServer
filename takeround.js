@@ -71,6 +71,11 @@ function trStudentHTML() {
     if (x.pick) {
       h += '<div class="file" style="margin-top:6px"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x.pick.week) + '</span><div class="sp"><b>' + esc(x.pick.project) + "</b>" + (x.pick.fee === "自费" ? ' <span class="pill bad">' + trT("自费", "Extra cost") + "</span>" : "") + "</div>"
         + (x.state === "open" ? '<button class="btn ghost sm" onclick="trChange(' + x.k + ')">' + trT("换一件", "Change") + '</button><button class="btn ghost sm" onclick="trPick(' + x.k + ',null,null)">' + trT("不要了", "Remove") + "</button>" : "") + "</div>";
+      (x.extras || []).forEach(function (e) {
+        h += '<div class="file" style="margin-top:6px"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(e.week) + '</span><div class="sp"><b>' + esc(e.project) + '</b> <span class="pill bad">' + trT("多带 · 自费", "Extra · paid") + (e.paid ? " ✅" : "") + "</span>" + (e.delivered ? ' <span class="pill ok">✅</span>' : "") + "</div>"
+          + (x.state === "open" && !e.paid && !e.delivered ? '<button class="btn ghost sm" onclick="trExtraDel(' + x.k + "," + jsq(e.id) + ')">' + trT("不要了", "Remove") + "</button>" : "") + "</div>";
+      });
+      if (x.state === "open" && (x.extras || []).length < 3) h += '<button class="btn ghost sm" style="margin-top:6px" onclick="trExtraOpen(' + x.k + ')">' + trT("＋ 多带一件（自费）", "＋ Take one more (paid)") + "</button>";
     } else if (x.state === "open") {
       h += trChoicesHTML(x, works, taken, gift);
     } else if (x.state === "locked") {
@@ -81,7 +86,7 @@ function trStudentHTML() {
   if (giftR.length) h += '<div class="muted" style="font-size:12.5px;margin-top:8px">' + giftR.map(function (x) { return trT("🎁 " + trMD(x.day) + " 那次成品化带回的是赠送作品，不用选，也不占名额。", "🎁 " + trMD(x.day) + ": you take home the gift project — nothing to pick."); }).join("<br>") + "</div>";
   return h + "</div>";
 }
-function trChoicesHTML(x, works, taken, gift) {
+function trChoicesHTML(x, works, taken, gift, extra) {
   var can = works.filter(function (p) {
     return trWn(trLast(p)) <= x.max_week && !p.weeks.some(function (w) { return taken[w] || gift[w]; });
   });
@@ -89,7 +94,7 @@ function trChoicesHTML(x, works, taken, gift) {
   return '<div class="muted" style="font-size:12.5px;margin-top:4px">' + trT("从这些作品里选 1 件（成品化之前会做到的）：", "Pick 1 of these (done before the finishing day):") + "</div>"
     + can.map(function (p) {
       return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(p.weeks[0] + (p.weeks.length > 1 ? "–" + trLast(p) : "")) + '</span><div class="sp">' + esc(p.name) + "</div>"
-        + (typeof clWeekBtns === "function" ? clWeekBtns(trLast(p)) : "") + '<button class="btn sm" onclick="trPick(' + x.k + "," + jsq(trLast(p)) + "," + jsq(p.name) + ')">' + trT("选这件", "Pick") + "</button></div>";
+        + (typeof clWeekBtns === "function" ? clWeekBtns(trLast(p)) : "") + '<button class="btn sm" onclick="' + (extra ? "trExtraAdd" : "trPick") + "(" + x.k + "," + jsq(trLast(p)) + "," + jsq(p.name) + ')">' + trT("选这件", "Pick") + "</button></div>";
     }).join("");
 }
 function trChange(k) {
@@ -97,6 +102,27 @@ function trChange(k) {
   var taken = {}; (d.taken || []).forEach(function (w) { if (!x.pick || w !== x.pick.week) taken[w] = 1; });
   var gift = {}; (d.gift_weeks || []).forEach(function (w) { gift[w] = 1; });
   openSheet("<h2>" + trT("换第 " + (x.n || k) + " 次成品化的作品", "Change pick " + (x.n || k)) + "</h2>" + trChoicesHTML(x, trWorks(d.level), taken, gift));
+}
+function trExtraOpen(k) {
+  var d = TR.s, x = (d.rounds || []).filter(function (r) { return r.k === k; })[0]; if (!x) return;
+  var taken = {}; (d.taken || []).forEach(function (w) { taken[w] = 1; });
+  var gift = {}; (d.gift_weeks || []).forEach(function (w) { gift[w] = 1; });
+  openSheet("<h2>" + trT("多带一件（自费）", "Take one more (paid)") + '</h2><div class="muted">' + trT("免费名额只算每次 1 件。多带的要自费（价钱老师会通知），一样在 " + trMD(x.lock) + " 锁定。", "Free picks are 1 per finishing day. Extra ones are paid (your teacher will tell you the price) and lock on " + trMD(x.lock) + ".") + "</div>" + trChoicesHTML(x, trWorks(d.level), taken, gift, true));
+}
+async function trExtraAdd(k, week, name) {
+  if (!(await ask({ title: trT("多带这件？", "Take this one too?"), text: trT(week + " " + name + " 要自费，确定吗？", week + " " + name + " is paid. Sure?"), yes: tx("yes"), no: tx("cancel") }))) return;
+  var r = await sb.rpc("take_round_extra", { p_round: k, p_week: week, p_project: name, p_remove: null });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  if (!r.data.ok) { alertBox(r.data.error || "不成功"); return; }
+  closeSheets(true); toast("✅ " + name + trT("（自费）", " (paid)"));
+  await trLoad(true); if (typeof stuTake === "function") stuTake();
+}
+async function trExtraDel(k, id) {
+  if (!(await ask({ title: trT("不多带这件了？", "Remove this extra?"), text: trT("锁定前还可以再加。", "You can add again before it locks."), yes: tx("yes"), no: tx("cancel") }))) return;
+  var r = await sb.rpc("take_round_extra", { p_round: k, p_week: null, p_project: null, p_remove: id });
+  if (r.error) { alertBox(friendlyDbError(r.error)); return; }
+  if (!r.data.ok) { alertBox(r.data.error || "不成功"); return; }
+  toast(trT("取消了", "Removed")); await trLoad(true); if (typeof stuTake === "function") stuTake();
 }
 async function trPick(k, week, name) {
   if (week && STU.th && STU.th.free_left <= 0) {
@@ -144,7 +170,7 @@ function trPending(cs) {
   cs.forEach(function (c) {
     trClassRounds(c.id).forEach(function (R) {
       var unpicked = R.rows.filter(function (x) { return !x.pick && x.state === "locked"; });
-      var undeliv = R.rows.filter(function (x) { return x.pick && !x.pick.delivered && R.day < today; });
+      var undeliv = R.rows.filter(function (x) { return R.day < today && ((x.pick && !x.pick.delivered) || (x.extras || []).some(function (e) { return !e.delivered; })); });
       if (unpicked.length) out.push({ kind: "trpick", cid: c.id, name: c.name, k: R.k, day: R.day, names: unpicked.map(function (x) { return x.name; }) });
       if (undeliv.length) out.push({ kind: "trdeliv", cid: c.id, name: c.name, k: R.k, day: R.day, names: undeliv.map(function (x) { return x.name; }) });
     });
@@ -168,6 +194,7 @@ function trTeacherHTML(c) {
       var late = !x.pick && x.state === "locked", undel = x.pick && !x.pick.delivered && R.day < today;
       var cls = x.pick ? (x.pick.delivered ? "ok" : undel ? "warn" : "acc") : late ? "bad" : "";
       var lbl = esc(x.name) + (x.pick ? "：" + esc(x.pick.week + " " + x.pick.project) + (x.pick.delivered ? " ✅" : undel ? " · 还没交付" : "") : late ? "：还没选" : "：还没选");
+      lbl += (x.extras || []).map(function (e) { return " ＋" + esc(e.week + " " + e.project) + "（自费" + (e.paid ? "✅" : "") + (e.delivered ? " · 交付了" : "") + "）"; }).join("");
       return '<button type="button" class="pill ' + cls + '" onclick="trTeacherPick(' + jsq(x.student) + "," + R.k + ')" title="按一下帮他选 / 改">' + lbl + "</button>";
     }).join(" ") + "</div></div>";
   });
@@ -180,9 +207,11 @@ function trTeacherPick(sid, k) {
   var taken = {}; (T.takehome || []).forEach(function (t) { if (t.student_id === sid && (t.choice === "now" || t.choice === "picked") && (!row.pick || t.week !== row.pick.week)) taken[t.week] = 1; });
   var gift = {}; ((INV && INV.d && INV.d.proj) || []).forEach(function (p) { if (p.gift && p.level === s.level) p.weeks.forEach(function (w) { gift[w] = 1; }); });
   if (!Object.keys(gift).length && s.level === "L1") gift.W4 = 1;
+  (row.extras || []).forEach(function (e) { taken[e.week] = 1; });
   var can = trWorks(s.level).filter(function (p) { return trWn(trLast(p)) <= row.max_week && !p.weeks.some(function (w) { return taken[w] || gift[w]; }); });
   var b = openSheet("<h2>📦 " + esc(s.name) + " · 第 " + (row.n || k) + " 次成品化（" + trMD(row.day) + "）</h2><div class=\"muted\">" + (row.pick ? "现在：" + esc(row.pick.week + " " + row.pick.project) + "。" : "") + "老师可以在锁定后帮他选 / 改。</div>"
-    + (can.length ? can.map(function (p) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(p.weeks[0] + (p.weeks.length > 1 ? "–" + trLast(p) : "")) + '</span><div class="sp">' + esc(p.name) + '</div><button class="btn sm" data-w="' + esc(trLast(p)) + '" data-n="' + esc(p.name) + '">选这件</button></div>'; }).join("") : '<div class="empty">没有可以选的作品</div>')
+    + (row.extras || []).map(function (e) { return '<div class="file"><span class="mono">' + esc(e.week) + '</span><div class="sp">' + esc(e.project) + ' <span class="pill bad">多带 · 自费' + (e.paid ? " ✅已付" : "") + "</span></div>" + (e.delivered ? '<span class="pill ok">交付了</span>' : '<button class="btn ghost sm" data-xr="' + esc(e.id) + '">取消</button>') + "</div>"; }).join("")
+    + (can.length ? can.map(function (p) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(p.weeks[0] + (p.weeks.length > 1 ? "–" + trLast(p) : "")) + '</span><div class="sp">' + esc(p.name) + '</div><button class="btn sm" data-w="' + esc(trLast(p)) + '" data-n="' + esc(p.name) + '">' + (row.pick ? "换成这件" : "选这件") + "</button>" + (row.pick ? '<button class="btn ghost sm" data-xw="' + esc(trLast(p)) + '" data-n="' + esc(p.name) + '">＋自费多带</button>' : "") + "</div>"; }).join("") : '<div class="empty">没有可以选的作品</div>')
     + (row.pick ? '<div class="acts"><button class="btn ghost" id="trClr">取消他的选择</button></div>' : ""));
   async function save(w, n) {
     var r = await sb.rpc("take_round_set", { p_student: sid, p_round: k, p_week: w, p_project: n });
@@ -192,6 +221,15 @@ function trTeacherPick(sid, k) {
     await trTeacherLoad(true); if (location.hash === "#/t/takehome") pageTakehome();
   }
   b.querySelectorAll("[data-w]").forEach(function (x) { x.onclick = function () { save(x.getAttribute("data-w"), x.getAttribute("data-n")); }; });
+  async function extra(w, n, rm) {
+    var r = await sb.rpc("take_round_extra_set", { p_student: sid, p_round: k, p_week: w, p_project: n, p_remove: rm });
+    if (r.error || !r.data.ok) { alertBox(r.error ? friendlyDbError(r.error) : r.data.error); return; }
+    b.close(); toast(rm ? "取消了" : "✅ " + s.name + "：＋" + n + "（自费）");
+    try { T.takehome = await fetchAll("takehome", ["created_at"]); } catch (e) {}
+    await trTeacherLoad(true); if (location.hash === "#/t/takehome") pageTakehome();
+  }
+  b.querySelectorAll("[data-xw]").forEach(function (x) { x.onclick = function () { extra(x.getAttribute("data-xw"), x.getAttribute("data-n"), null); }; });
+  b.querySelectorAll("[data-xr]").forEach(function (x) { x.onclick = function () { extra(null, null, x.getAttribute("data-xr")); }; });
   var clr = b.querySelector("#trClr"); if (clr) clr.onclick = function () { save(null, null); };
 }
 

@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=93">
+<link rel="stylesheet" href="ui-refresh.css?v=94">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1755,9 +1755,24 @@ function stuNavActive(sp) {
   return sp;
 }
 function stuMore() {
-  var it = [["files", "book", tx("nav_files"), t2("more_files_d")], ["code", "file", studentText("我的 Code","My Code"), studentText("保存的程序和提交记录","Saved code and submissions")], ["history", "chart", studentText("历年记录","Past years"), studentText("查看以前的学习记录","View previous learning records")], ["take", "box", t2("nav_take"), t2("more_take_d")]];
+  var it = [["files", "book", tx("nav_files"), t2("more_files_d")], ["code", "file", studentText("我的 Code","My Code"), studentText("保存的程序和提交记录","Saved code and submissions")], ["history", "chart", studentText("历年记录","Past years"), studentText("查看以前的学习记录","View previous learning records")], ["take", "box", t2("nav_take"), t2("more_take_d")], ["pin", "settings", studentText("改登入 PIN","Change login PIN"), studentText("换成你自己记得住的 6 位数字","Pick 6 digits you can remember")]];
   $("app").innerHTML = whoHTML() + "<h1>⋯ " + esc(t2("more_h")) + '</h1><div class="actlist p53-more">'
-    + it.map(function (x) { var dt = typeof STU_DOTS === "object" && STU_DOTS[x[0]]; return '<button type="button" style="position:relative" onclick="go(\'#/s/' + x[0] + '\')">' + uiIcon(x[1]) + " " + esc(x[2]) + (dt ? '<span class="segdot' + (typeof dt === "string" ? " d-" + dt : "") + '" style="top:12px;right:12px;width:10px;height:10px"></span>' : "") + "<small>" + esc(x[3]) + "</small></button>"; }).join("") + "</div>";
+    + it.map(function (x) { var dt = typeof STU_DOTS === "object" && STU_DOTS[x[0]]; return '<button type="button" style="position:relative" onclick="' + (x[0] === "pin" ? "stuPinSheet()" : "go(\'#/s/" + x[0] + "\')") + '">' + uiIcon(x[1]) + " " + esc(x[2]) + (dt ? '<span class="segdot' + (typeof dt === "string" ? " d-" + dt : "") + '" style="top:12px;right:12px;width:10px;height:10px"></span>' : "") + "<small>" + esc(x[3]) + "</small></button>"; }).join("") + "</div>";
+}
+function stuPinSheet() {
+  var T2 = function (zh, en) { return studentText(zh, en); };
+  var b = openSheet("<h2>🔑 " + T2("改登入 PIN", "Change login PIN") + '</h2><div class="muted">' + T2("改了之后，下次登入就要用新的 PIN。老师那边看到的也会变成新的。", "Next time you log in, use the new PIN. Your teacher will see the new one too.") + "</div>"
+    + "<label>" + T2("现在的 PIN", "Current PIN") + '</label><input id="pnOld" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off">'
+    + "<label>" + T2("新的 PIN（6 位数字）", "New PIN (6 digits)") + '</label><input id="pnNew" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off">'
+    + "<label>" + T2("再输入一次", "Type it again") + '</label><input id="pnNew2" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off">'
+    + '<div id="pnErr"></div><div class="acts"><button class="btn" id="pnGo">' + T2("改好了", "Save") + "</button></div>");
+  b.querySelector("#pnGo").onclick = async function () {
+    var o = b.querySelector("#pnOld").value.trim(), n = b.querySelector("#pnNew").value.trim(), n2 = b.querySelector("#pnNew2").value.trim(), e = b.querySelector("#pnErr");
+    if (n !== n2) { e.innerHTML = '<div class="err">' + esc(T2("两次输入的新 PIN 不一样", "The two new PINs don't match")) + "</div>"; return; }
+    var r = await sb.rpc("change_my_pin", { p_old: o, p_new: n });
+    if (r.error || !r.data || !r.data.ok) { e.innerHTML = '<div class="err">' + esc(r.error ? friendlyDbError(r.error) : r.data.error) + "</div>"; return; }
+    b.close(); alertBox(T2("✅ PIN 改好了。下次登入用新的 PIN，记好哦（可以告诉爸妈）。", "✅ PIN changed. Use the new one next time you log in."));
+  };
 }
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
@@ -2715,7 +2730,12 @@ function openStudent(sid, tab, keepNav) {
   tab = tabs.some(function (t) { return t[0] === tab; }) ? tab : "info";
   var seg = '<div class="seg sp-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" data-sptab="' + t[0] + '" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? "on" : "") + '" onclick="spTab(this,' + jsq(t[0]) + ')">' + t[1] + "</button>"; }).join("") + "</div>";
   var pane = function (k, html) { return '<div class="sp-pane" role="tabpanel" data-sppane="' + k + '"' + (k === tab ? "" : " hidden") + ">" + html + "</div>"; };
-  var info = '<div class="tile" style="text-align:center"><small>学生 PIN（登入用）</small><b class="mono" style="font-size:32px;letter-spacing:6px" id="pinShow">' + esc(s.pin) + '</b><button class="btn ghost sm" style="margin-top:6px" onclick="regenPin(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> 重设 PIN</button></div>'
+  // 学生可能自己改过 PIN：打开就抓最新的
+  sb.from("students").select("pin,pin_changed_at").eq("id", sid).maybeSingle().then(function (q) {
+    if (!q || q.error || !q.data || q.data.pin === s.pin) return;
+    s.pin = q.data.pin; s.pin_changed_at = q.data.pin_changed_at; var el = $("pinShow"); if (el) el.textContent = s.pin;
+  });
+  var info = '<div class="tile" style="text-align:center"><small>学生 PIN（登入用）</small><b class="mono" style="font-size:32px;letter-spacing:6px" id="pinShow">' + esc(s.pin) + '</b>' + (s.pin_changed_at ? '<small class="muted" style="display:block">学生 ' + esc(String(s.pin_changed_at).slice(5, 10).replace("-", "/")) + ' 自己改过</small>' : "") + '<button class="btn ghost sm" style="margin-top:6px" onclick="regenPin(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> 重设 PIN</button></div>'
     + '<div class="grid2">' + f("name", "学生姓名") + "<div><label>班</label>" + classSelect("e_class", s.level, s.class_id || "").replace("<select ", '<select onchange="saveStudentField(' + jsq(sid) + ",'class_id',this.value)\" ") + "</div>"
     + f("grade", "年级") + f("school", "学校") + f("join_date", "加入日期", "date") + f("start_date", "开课日期（自动算，可以改）", "date") + "</div>"
     + '<label>备注</label><input value="' + esc(s.note || "") + '" onchange="saveStudentField(' + jsq(sid) + ",'note',this.value)\">"
@@ -2777,7 +2797,7 @@ async function regenPin(sid) {
   if (!await ask({ title: "重设 PIN？", text: "重设 " + s.name + " 的 PIN？旧的 PIN 就不能用了。", yes: "↻ 重设" })) return;
   var r = await sb.rpc("regen_pin", { p_student: sid });
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
-  s.pin = r.data; var el = $("pinShow"); if (el) el.textContent = r.data; toast("新 PIN：" + r.data);
+  s.pin = r.data; s.pin_changed_at = null; var el = $("pinShow"); if (el) el.textContent = r.data; toast("新 PIN：" + r.data);
 }
 async function deleteStudent(sid) {
   var s = findStudent(sid);
@@ -4039,7 +4059,10 @@ function thClass() {
   if (!c || c.demo) { c = classesByNow().filter(function (x) { return !x.archived && !x.demo; })[0] || null; UI.th.cls = c ? c.id : ""; }
   return c;
 }
-function thYear(c) { return String(c.date || todayMYT()).slice(0, 4); }
+function thYear(c) {   // 有成品化轮次 → 用成品化那一年（12 月就在选明年的）
+  var r = typeof TR === "object" && TR.t && (TR.t.rows || []).filter(function (x) { return x.class === c.id && x.year; })[0];
+  return r ? String(r.year) : String(c.date || todayMYT()).slice(0, 4);
+}
 function thRecords(c, sid, year, sem) {
   return (T.takehome || []).filter(function (r) { return r.student_id === sid && r.year === year && r.semester === sem; }).sort(function (a, b) { return weekNum(a.week) - weekNum(b.week); });
 }
@@ -4675,6 +4698,8 @@ async function stuTake() {
   h += j.free_left <= 0 ? '<div class="card"><div class="err" style="margin:0">' + t2("free_used") + used + "<br>" + t2("free_used2") + "</div></div>"
     : '<div class="card glow"><div class="okbox" style="margin:0">' + t2("free_left") + (used ? "<br>" + t2("used_on") + used : "") + "</div></div>";
   if (typeof trStudentHTML === "function") h += trStudentHTML();   // 成品化：每次选 1 件，前 3 周锁定
+  var trOn = typeof TR === "object" && TR.s && (TR.s.rounds || []).length;   // 有成品化轮次 → 旧的「这周的作品」不用了
+  if (!trOn) {
   h += '<div class="card"><h2>' + t2("this_week") + '：<span class="mono" style="color:var(--accent)">' + esc(j.week) + "</span> " + esc(topicOf(j.level, j.week)) + "</h2>";
   if (!j.allow_now) h += '<div class="row" style="margin:8px 0;gap:6px"><span class="pill">' + (LANG === "en" ? "Pick at finishing week" : "成品化周再挑") + "</span>" + tipI(t2("no_now")) + "</div>";
   else if (!j.open) h += '<div class="empty">' + t2("not_open") + "</div>";
@@ -4684,6 +4709,7 @@ async function stuTake() {
       + '<div class="row" style="margin-top:8px;gap:6px"><span class="muted">' + t2("later_t") + "</span>" + tipI(t2("later_d")) + "</div>";
   } else h += '<div class="row" style="margin:8px 0;gap:6px"><span class="pill">' + (LANG === "en" ? "Pick at finishing week" : "成品化周再挑") + "</span>" + tipI(t2("no_now")) + "</div>";
   h += "</div>";
+  }
   h += '<div class="sec">' + t2("list") + "</div>";
   if (!(j.records || []).some(function (x) { return x.choice !== "later"; })) h += '<div class="card"><div class="empty">' + t2("none") + "</div></div>";
   (j.records || []).filter(function (x) { return x.choice !== "later"; }).forEach(function (x) {
