@@ -957,7 +957,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=92">
+<link rel="stylesheet" href="ui-refresh.css?v=93">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1245,7 +1245,6 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="finplan.js"></script>
 <script src="sched.js"></script>
 <script src="takeround.js"></script>
-<script src="ical.js"></script>
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
@@ -1758,7 +1757,7 @@ function stuNavActive(sp) {
 function stuMore() {
   var it = [["files", "book", tx("nav_files"), t2("more_files_d")], ["code", "file", studentText("我的 Code","My Code"), studentText("保存的程序和提交记录","Saved code and submissions")], ["history", "chart", studentText("历年记录","Past years"), studentText("查看以前的学习记录","View previous learning records")], ["take", "box", t2("nav_take"), t2("more_take_d")]];
   $("app").innerHTML = whoHTML() + "<h1>⋯ " + esc(t2("more_h")) + '</h1><div class="actlist p53-more">'
-    + it.map(function (x) { return '<button type="button" onclick="go(\'#/s/' + x[0] + '\')">' + uiIcon(x[1]) + " " + esc(x[2]) + "<small>" + esc(x[3]) + "</small></button>"; }).join("") + "</div>";
+    + it.map(function (x) { var dt = typeof STU_DOTS === "object" && STU_DOTS[x[0]]; return '<button type="button" style="position:relative" onclick="go(\'#/s/' + x[0] + '\')">' + uiIcon(x[1]) + " " + esc(x[2]) + (dt ? '<span class="segdot' + (typeof dt === "string" ? " d-" + dt : "") + '" style="top:12px;right:12px;width:10px;height:10px"></span>' : "") + "<small>" + esc(x[3]) + "</small></button>"; }).join("") + "</div>";
 }
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
@@ -1827,7 +1826,7 @@ function navDots() {
   var rep = typeof repDueAny === "function" && repDueAny();
   return { classes: dotTop.apply(null, p.map(function (x) { return dotOf(x.kind); })), code: p.some(function (x) { return x.kind === "code" || x.kind === "home"; }) && "red",
     quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }) && "yellow",
-    takehome: dotTop(invDotLevel(), rep && "orange", (T.takehome || []).some(function (r) { return r.can_free; }) && "yellow"), tracker: rep && "orange" };
+    takehome: dotTop(invDotLevel(), rep && "orange", typeof trPending === "function" && dotTop.apply(null, trPending(T.classes || []).map(function (x) { return dotOf(x.kind); })), (T.takehome || []).some(function (r) { return r.can_free; }) && "yellow"), tracker: rep && "orange" };
 }
 function teacherPendingHTML(codeOnly) {
   var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code" || x.kind === "home"; });
@@ -1850,7 +1849,7 @@ function moreSeg(active) {
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
   var pending = teacherClassPending();
-  var dot = { classes: dotTop.apply(null, pending.filter(function (x) { return x.kind !== "code" && x.kind !== "home"; }).map(function (x) { return dotOf(x.kind); })), code: pending.some(function (x) { return x.kind === "code" || x.kind === "home"; }) && "red", games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })) && "yellow", inv: invDotLevel(), takehome: typeof repDueAny === "function" && repDueAny() && "orange" };
+  var dot = { classes: dotTop.apply(null, pending.filter(function (x) { return x.kind !== "code" && x.kind !== "home"; }).map(function (x) { return dotOf(x.kind); })), code: pending.some(function (x) { return x.kind === "code" || x.kind === "home"; }) && "red", games: !!(T && typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; })) && "yellow", inv: invDotLevel(), takehome: dotTop(typeof repDueAny === "function" && repDueAny() && "orange", typeof trPending === "function" && dotTop.apply(null, trPending(T.classes || []).map(function (x) { return dotOf(x.kind); }))) };
   return '<div class="seg p51-seg" style="margin-top:8px">' + g.map(function (y) { return '<button class="' + (y[0] === active ? "on" : "") + '" onclick="go(\'#/t/' + y[0] + '\')">' + ({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]] ? uiIcon({classes:"classroom",code:"download",quiz:"clipboard",settings:"settings",tests:"clipboard",precheck:"check",takehome:"box",inv:"box"}[y[0]]) + " " + y[1].slice(y[1].indexOf(" ")+1) : y[1]) + (dot[y[0]] ? '<span class="segdot' + (typeof dot[y[0]] === "string" ? " d-" + dot[y[0]] : "") + '"></span>' : "") + "</button>"; }).join("") + "</div>";
 }
 function paintNav(prefix, items, active, dots) {
@@ -3314,7 +3313,6 @@ async function pageSettings() {
     + "</div>"
     + (typeof schSettingsCard === "function" ? schSettingsCard() : "")
     + (typeof fpSettingsCard === "function" ? fpSettingsCard() : "")
-    + (typeof icalSettingsCard === "function" ? icalSettingsCard() : "")
     + '<div class="card"><h2>🧪 Arduino 编译服务 ' + tipI("老师检查 Code 时按「Verify」用的。服务装在<b>你自己的电脑</b>（Docker），只有本机连得到，学生看不到也用不到。<br>开机后要先开 Docker Desktop；没开的话 Verify 会提示，其他检查功能照常。<br>换电脑：装 Docker Desktop → 复制编译服务资料夹 → 双击「START.bat」。") + '</h2><div id="ccSetSt" class="muted">检查中…</div><div class="acts"><button class="btn ghost" onclick="ccSettings()">⚙ 网址 / 状态</button></div></div>'
     + '<div class="card"><h2>🔔 6 天没登入提醒 ' + ipP.btn + "</h2>" + ipP.box
     + (!pushOk ? '<div class="err">这个浏览器不支援推播（iPhone 要先加到主画面）。</div>'

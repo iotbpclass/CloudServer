@@ -46,13 +46,14 @@ function trStuDot() {
     STU_DOTS.more = on; STU_DOTS.take = on;
     var sp = (location.hash.split("/")[2] || "").split("?")[0];
     if (location.hash.indexOf("#/s/") === 0 && typeof paintNav === "function") paintNav("s", studentNav(), stuNavActive(sp), STU_DOTS);
+    if (sp === "more" && typeof stuMore === "function") stuMore();
   }
 }
 function trTodayBanner() {   // 学生今日页最上面的提醒
   var n = trNeed(); if (!n) return "";
   var txt = n.state === "open"
-    ? trT("📦 选第 " + n.k + " 次成品化要带回家的作品", "📦 Pick your project for finishing day " + n.k)
-    : trT("📦 第 " + n.k + " 次成品化已经锁定，你还没选", "📦 Finishing day " + n.k + " is locked and you haven't picked");
+    ? trT("📦 选第 " + (n.n || n.k) + " 次成品化要带回家的作品", "📦 Pick your project for finishing day " + (n.n || n.k))
+    : trT("📦 第 " + (n.n || n.k) + " 次成品化已经锁定，你还没选", "📦 Finishing day " + (n.n || n.k) + " is locked and you haven't picked");
   var sub = n.state === "open" ? trT(trMD(n.lock) + " 前要选好（之后就锁定）", "Pick before " + trMD(n.lock)) : trT("请问老师帮你选", "Ask your teacher to pick for you");
   return '<button class="nextbar t-warn" style="width:100%;text-align:left;cursor:pointer;color:var(--ink);font-family:inherit" onclick="go(\'#/s/take\')"><div class="sp"><b>' + esc(txt) + '</b><div class="muted">' + esc(sub) + '</div></div><span class="btn sm">→</span></button>';
 }
@@ -63,9 +64,10 @@ function trStudentHTML() {
   var gift = {}; (d.gift_weeks || []).forEach(function (w) { gift[w] = 1; });
   var works = trWorks(d.level);
   var h = '<div class="card glow"><h2>' + trT("📦 成品化：每次选 1 件带回家", "📦 Finishing: pick 1 project each time") + " " + tipI(trT("每次成品化前 3 个星期锁定，锁定前可以一直改。上一次锁定之后就可以先选下一次。", "Each pick locks 3 weeks before the finishing day; you can change it until then.")) + "</h2>";
-  d.rounds.forEach(function (x) {
+  var giftR = d.rounds.filter(function (x) { return x.skip; });
+  d.rounds.filter(function (x) { return !x.skip; }).forEach(function (x) {
     var st = { open: ["warn", trT("可以选 · " + trMD(x.lock) + " 锁定", "Open · locks " + trMD(x.lock))], locked: ["", trT("🔒 已锁定", "🔒 Locked")], wait: ["", trT(trMD(x.opens) + " 后可以选", "Opens " + trMD(x.opens))], done: ["ok", trT("✅ 已带回家", "✅ Taken home")] }[x.state];
-    h += '<div class="tr-round"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + trT("第 " + x.k + " 次成品化 · " + trMD(x.day) + trWD(x.day), "Finishing " + x.k + " · " + trMD(x.day)) + '</b><span class="pill ' + st[0] + '">' + esc(st[1]) + "</span></div>";
+    h += '<div class="tr-round"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + trT("第 " + (x.n || x.k) + " 次成品化 · " + trMD(x.day) + trWD(x.day), "Finishing " + (x.n || x.k) + " · " + trMD(x.day)) + '</b><span class="pill ' + st[0] + '">' + esc(st[1]) + "</span></div>";
     if (x.pick) {
       h += '<div class="file" style="margin-top:6px"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(x.pick.week) + '</span><div class="sp"><b>' + esc(x.pick.project) + "</b>" + (x.pick.fee === "自费" ? ' <span class="pill bad">' + trT("自费", "Extra cost") + "</span>" : "") + "</div>"
         + (x.state === "open" ? '<button class="btn ghost sm" onclick="trChange(' + x.k + ')">' + trT("换一件", "Change") + '</button><button class="btn ghost sm" onclick="trPick(' + x.k + ',null,null)">' + trT("不要了", "Remove") + "</button>" : "") + "</div>";
@@ -76,6 +78,7 @@ function trStudentHTML() {
     }
     h += "</div>";
   });
+  if (giftR.length) h += '<div class="muted" style="font-size:12.5px;margin-top:8px">' + giftR.map(function (x) { return trT("🎁 " + trMD(x.day) + " 那次成品化带回的是赠送作品，不用选，也不占名额。", "🎁 " + trMD(x.day) + ": you take home the gift project — nothing to pick."); }).join("<br>") + "</div>";
   return h + "</div>";
 }
 function trChoicesHTML(x, works, taken, gift) {
@@ -93,7 +96,7 @@ function trChange(k) {
   var d = TR.s, x = (d.rounds || []).filter(function (r) { return r.k === k; })[0]; if (!x) return;
   var taken = {}; (d.taken || []).forEach(function (w) { if (!x.pick || w !== x.pick.week) taken[w] = 1; });
   var gift = {}; (d.gift_weeks || []).forEach(function (w) { gift[w] = 1; });
-  openSheet("<h2>" + trT("换第 " + k + " 次成品化的作品", "Change pick " + k) + "</h2>" + trChoicesHTML(x, trWorks(d.level), taken, gift));
+  openSheet("<h2>" + trT("换第 " + (x.n || k) + " 次成品化的作品", "Change pick " + (x.n || k)) + "</h2>" + trChoicesHTML(x, trWorks(d.level), taken, gift));
 }
 async function trPick(k, week, name) {
   if (week && STU.th && STU.th.free_left <= 0) {
@@ -109,6 +112,17 @@ async function trPick(k, week, name) {
 }
 
 /* ---------- 老师 ---------- */
+// 课程表里有哪些作品 → 存到云端，伺服器才知道「只有赠品」的那一次成品化不用选（setup4e）
+async function trSyncWorks() {
+  if (!ME || ME.role !== "teacher" || typeof CURR === "undefined") return;
+  var m = {};
+  Object.keys(CURR).forEach(function (lv) { var g = trWorks(lv).map(function (p) { return p.weeks; }); if (g.length) m[lv] = g; });
+  if (!Object.keys(m).length) return;
+  var j = JSON.stringify(m), key = "trWorks:" + (ME.id || "");
+  try { if (localStorage.getItem(key) === j) return; } catch (e) {}
+  var r = await sb.rpc("set_course_works", { p: m });
+  if (!r.error && r.data && r.data.ok) { try { localStorage.setItem(key, j); } catch (e) {} TR.tAt = 0; }
+}
 async function trTeacherLoad(force) {
   if (!ME || ME.role !== "teacher") return null;
   if (!force && TR.t && Date.now() - TR.tAt < 60000) return TR.t;
@@ -121,8 +135,8 @@ async function trTeacherLoad(force) {
 }
 // 每个班每一次：锁定了还没选的、成品化过了还没交付的
 function trClassRounds(cid) {
-  var rows = ((TR.t && TR.t.rows) || []).filter(function (x) { return x.class === cid; }), by = {};
-  rows.forEach(function (x) { (by[x.k] = by[x.k] || { k: x.k, day: x.day, lock: x.lock, state: x.state, rows: [] }).rows.push(x); });
+  var rows = ((TR.t && TR.t.rows) || []).filter(function (x) { return x.class === cid && !x.skip; }), by = {};
+  rows.forEach(function (x) { (by[x.k] = by[x.k] || { k: x.k, n: x.n || x.k, day: x.day, lock: x.lock, state: x.state, rows: [] }).rows.push(x); });
   return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.k - b.k; });
 }
 function trPending(cs) {
@@ -149,7 +163,7 @@ function trTeacherHTML(c) {
   var h = '<div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>📦 成品化作品（学生自己选，前 3 个星期锁定）</b>' + tipI("学生随时进「带回家」选，每次 1 件；成品化前 21 天锁定，你照这些去买零件。锁定后还没选的，按名字帮他选。上一次锁定后学生就可以先选下一次。") + "</div>";
   Rs.forEach(function (R) {
     var picked = R.rows.filter(function (x) { return x.pick; }), st = R.state === "open" ? "可以选 · " + trMD(R.lock) + " 锁定" : R.state === "locked" ? "🔒 已锁定" : R.state === "done" ? "✅ 交付了" : trMD(R.rows[0].opens) + " 后开放";
-    h += '<div class="tr-round"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>第 ' + R.k + " 次 · " + trMD(R.day) + trWD(R.day) + '</b><span class="muted">' + esc(st) + " · 选了 " + picked.length + " / " + R.rows.length + "</span></div>";
+    h += '<div class="tr-round"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>第 ' + R.n + " 次 · " + trMD(R.day) + trWD(R.day) + '</b><span class="muted">' + esc(st) + " · 选了 " + picked.length + " / " + R.rows.length + "</span></div>";
     h += '<div class="tr-names">' + R.rows.map(function (x) {
       var late = !x.pick && x.state === "locked", undel = x.pick && !x.pick.delivered && R.day < today;
       var cls = x.pick ? (x.pick.delivered ? "ok" : undel ? "warn" : "acc") : late ? "bad" : "";
@@ -162,12 +176,12 @@ function trTeacherHTML(c) {
 function trTeacherPick(sid, k) {
   var s = (T.students || []).filter(function (x) { return x.id === sid; })[0]; if (!s) return;
   var row = ((TR.t && TR.t.rows) || []).filter(function (x) { return x.student === sid && x.k === k; })[0]; if (!row) return;
-  if (row.pick && row.pick.delivered) { alertBox(s.name + " 第 " + k + " 次的作品已经交付了。要撤销去「零件库存 → 交付」。"); return; }
+  if (row.pick && row.pick.delivered) { alertBox(s.name + " 第 " + (row.n || k) + " 次的作品已经交付了。要撤销去「零件库存 → 交付」。"); return; }
   var taken = {}; (T.takehome || []).forEach(function (t) { if (t.student_id === sid && (t.choice === "now" || t.choice === "picked") && (!row.pick || t.week !== row.pick.week)) taken[t.week] = 1; });
   var gift = {}; ((INV && INV.d && INV.d.proj) || []).forEach(function (p) { if (p.gift && p.level === s.level) p.weeks.forEach(function (w) { gift[w] = 1; }); });
   if (!Object.keys(gift).length && s.level === "L1") gift.W4 = 1;
   var can = trWorks(s.level).filter(function (p) { return trWn(trLast(p)) <= row.max_week && !p.weeks.some(function (w) { return taken[w] || gift[w]; }); });
-  var b = openSheet("<h2>📦 " + esc(s.name) + " · 第 " + k + " 次成品化（" + trMD(row.day) + "）</h2><div class=\"muted\">" + (row.pick ? "现在：" + esc(row.pick.week + " " + row.pick.project) + "。" : "") + "老师可以在锁定后帮他选 / 改。</div>"
+  var b = openSheet("<h2>📦 " + esc(s.name) + " · 第 " + (row.n || k) + " 次成品化（" + trMD(row.day) + "）</h2><div class=\"muted\">" + (row.pick ? "现在：" + esc(row.pick.week + " " + row.pick.project) + "。" : "") + "老师可以在锁定后帮他选 / 改。</div>"
     + (can.length ? can.map(function (p) { return '<div class="file"><span class="mono" style="color:var(--accent);font-weight:800">' + esc(p.weeks[0] + (p.weeks.length > 1 ? "–" + trLast(p) : "")) + '</span><div class="sp">' + esc(p.name) + '</div><button class="btn sm" data-w="' + esc(trLast(p)) + '" data-n="' + esc(p.name) + '">选这件</button></div>'; }).join("") : '<div class="empty">没有可以选的作品</div>')
     + (row.pick ? '<div class="acts"><button class="btn ghost" id="trClr">取消他的选择</button></div>' : ""));
   async function save(w, n) {
@@ -187,4 +201,4 @@ function trTeacherPick(sid, k) {
   document.head.appendChild(st);
 })();
 window.addEventListener("hashchange", function () { setTimeout(function () { if (ME && ME.role === "teacher") trTeacherLoad(false); else if (ME && ME.role === "student") trLoad(false); }, 900); });
-setTimeout(function () { if (typeof ME !== "undefined" && ME) { if (ME.role === "teacher") trTeacherLoad(true); else if (ME.role === "student") trLoad(true); } }, 3500);
+setTimeout(function () { if (typeof ME !== "undefined" && ME) { if (ME.role === "teacher") trSyncWorks().catch(function () {}).then(function () { return trTeacherLoad(true); }); else if (ME.role === "student") trLoad(true); } }, 3500);
