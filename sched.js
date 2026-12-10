@@ -439,7 +439,8 @@ async function stuNextFill() {
   var hmNow = new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16);   // 马来西亚时间
   rows = rows.filter(function (x) { return !(x.d === today && x.t_end && x.t_end <= hmNow); });   // 今天已经下课的不算
   var nx = rows.filter(function (x) { return x.kind === "lesson" || x.kind === "review" || x.kind === "fin"; })[0];
-  if (!nx) { box.innerHTML = ""; return; }
+  var icalBtn = typeof icalStuBtnHTML === "function" ? icalStuBtnHTML() : "";   // 📅 订阅日历（ical.js）
+  if (!nx) { box.innerHTML = icalBtn; return; }
   var skips = rows.filter(function (x) { return x.d < nx.d && (x.kind === "holiday" || x.kind === "cancel" || x.kind === "fifth" || x.kind === "dec"); });
   var decs = skips.filter(function (x) { return x.kind === "dec"; });
   if (decs.length > 1) skips = skips.filter(function (x) { return x.kind !== "dec"; }).concat([decs[0]]).sort(function (a, b) { return a.d < b.d ? -1 : 1; });   // 12 月连续好几个星期六：合成一行
@@ -449,5 +450,5 @@ async function stuNextFill() {
   var why = { holiday: studentText("公共假期", "Public holiday"), cancel: studentText("停课", "No class"), fifth: studentText("第五个星期六", "5th week"), dec: studentText("12 月不上课", "December break") };
   box.innerHTML = '<div class="st-next-cls"><div class="sp"><div class="st-kicker">' + studentText("下一堂课", "NEXT CLASS") + '</div><b>' + esc(when) + " " + esc(nx.t_start) + "–" + esc(nx.t_end) + '</b><div class="muted">' + esc(what) + "</div>"
     + skips.map(function (x) { var w = weekdayOf(x.d); return '<div class="st-skip">⚠ ' + esc(schMD(x.d)) + (w === null ? "" : "（" + esc(studentText("星期" + WD[w], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][w])) + "）") + " " + esc(why[x.kind] || "") + (x.note && x.kind === "holiday" ? " · " + esc(x.note) : "") + " — " + esc(studentText("不上课", "no class")) + "</div>"; }).join("")
-    + '</div><span class="st-next-ic" aria-hidden="true">📅</span></div>';
+    + '</div><span class="st-next-ic" aria-hidden="true">📅</span></div>' + icalBtn;
 }

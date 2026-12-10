@@ -1245,6 +1245,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="finplan.js"></script>
 <script src="sched.js"></script>
 <script src="takeround.js"></script>
+<script src="ical.js"></script>
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
@@ -3313,6 +3314,7 @@ async function pageSettings() {
     + "</div>"
     + (typeof schSettingsCard === "function" ? schSettingsCard() : "")
     + (typeof fpSettingsCard === "function" ? fpSettingsCard() : "")
+    + (typeof icalSettingsCard === "function" ? icalSettingsCard() : "")
     + '<div class="card"><h2>🧪 Arduino 编译服务 ' + tipI("老师检查 Code 时按「Verify」用的。服务装在<b>你自己的电脑</b>（Docker），只有本机连得到，学生看不到也用不到。<br>开机后要先开 Docker Desktop；没开的话 Verify 会提示，其他检查功能照常。<br>换电脑：装 Docker Desktop → 复制编译服务资料夹 → 双击「START.bat」。") + '</h2><div id="ccSetSt" class="muted">检查中…</div><div class="acts"><button class="btn ghost" onclick="ccSettings()">⚙ 网址 / 状态</button></div></div>'
     + '<div class="card"><h2>🔔 6 天没登入提醒 ' + ipP.btn + "</h2>" + ipP.box
     + (!pushOk ? '<div class="err">这个浏览器不支援推播（iPhone 要先加到主画面）。</div>'
