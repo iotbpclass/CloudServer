@@ -1227,6 +1227,21 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 .p53-more .ui-glyph{color:var(--accent);margin-right:6px;vertical-align:middle}
 @media(min-width:760px){.p53-growth-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.p53-resource-controls{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto}.p53-resource-controls>label:first-child{grid-column:auto}.p53-more{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.p53-avatar{width:34px;height:34px}.p53-who{padding:10px}.p53-today-next .sp{min-width:120px}.p53-today-next>.btn{width:100%}.p53-file-group .file .btn{max-width:38%;white-space:normal}}
+/* ---------- 设定页（手机）：一层一层的分组列表 ---------- */
+.set-grp-h{font-size:13px;font-weight:800;color:var(--ink3);letter-spacing:.02em;margin:18px 6px 7px}
+.set-list{background:var(--panel);border:1px solid var(--line2);border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.set-row{display:flex;align-items:center;gap:13px;width:100%;min-height:68px;padding:11px 14px;border:0;border-top:1px solid var(--line2);background:none;color:var(--ink);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.set-row:first-child{border-top:0}
+.set-row:active{background:var(--panel2)}
+.set-ic{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:21px;line-height:1}
+.set-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.set-tx b{font-size:16px;font-weight:750}
+.set-tx small{font-size:13px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--bad,#ef4444)}
+.set-chev{flex:none;font-size:24px;line-height:1;color:var(--ink3);margin-left:2px}
+.set-sub{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:2px 0 4px}
+.set-sub h1{margin:2px 2px 0}
+.set-back{border:0;background:none;color:var(--accent);font-size:16px;font-weight:700;padding:6px 2px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1248,6 +1263,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="finplan.js"></script>
 <script src="sched.js"></script>
 <script src="takeround.js"></script>
+<script src="ical.js"></script>
 <script src="inv.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
@@ -3316,7 +3332,7 @@ async function deleteFile(id) {
    ================================================================= */
 async function pageSettings() {
   var app = $("app");
-  app.innerHTML = moreSeg("settings") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">SETTINGS / 系统设定</div><h1>系统设定</h1><p>备份、课程资料与设备提醒</p></div></div><div class="loading"><i></i><i></i><i></i></div>';
+  app.innerHTML = (setIsPhone() ? "" : moreSeg("settings")) + '<div class="p52-pagehead"><div><div class="p52-eyebrow">SETTINGS / 系统设定</div><h1>系统设定</h1><p>备份、课程资料与设备提醒</p></div></div><div class="loading"><i></i><i></i><i></i></div>';
   if (CFG.GOOGLE_CLIENT_ID) loadScript("https://accounts.google.com/gsi/client").catch(function () {});
   var st = (await sb.rpc("backup_status")).data || {};
   var sess = (await sb.auth.getSession()).data.session;
@@ -3327,33 +3343,83 @@ async function pageSettings() {
   var ipC = infoPair("课程表（每周主题、挑战、小游戏第几周开）来自 <b>course.json</b>，跟 Server.py 的 Course/course.json 是同一份。<br>放在 Supabase 的私人空间，只有登入的人拿得到。要更新就在这里再上传一次（覆盖）。");
   var repoCourse = await repoCourseStillThere();
   var weeksListed = COURSE ? LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · ") : "";
-  var h = moreSeg("settings") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">SETTINGS / 系统设定</div><h1>系统设定</h1><p>备份、课程资料与设备提醒</p></div></div>'
-    + '<div class="card' + (st.connected ? "" : " glow") + '"><h2>💾 Google Drive 备份 ' + ipB.btn + "</h2>" + ipB.box
+  var h1 = '<div class="p52-pagehead"><div><div class="p52-eyebrow">SETTINGS / 系统设定</div><h1>系统设定</h1><p>备份、课程资料与设备提醒</p></div></div>';
+  var cBackup = '<div class="card' + (st.connected ? "" : " glow") + '"><h2>💾 Google Drive 备份 ' + ipB.btn + "</h2>" + ipB.box
     + (st.connected ? '<div class="okbox">✅ 已连接' + (st.email ? "：" + esc(st.email) : "") + "</div>" : '<div class="err">还没连接 · 现在没有自动备份</div>')
     + '<div class="tiles"><div class="tile"><small>最后备份</small><b style="font-size:16px">' + esc(st.last_at ? fmtTime(st.last_at) : "—") + "</b></div><div class=\"tile\"><small>最后检查</small><b style=\"font-size:16px\">" + esc(st.last_try ? fmtTime(st.last_try) : "—") + "</b></div></div>"
     + (st.last_error ? '<div class="err">⚠ ' + esc(st.last_error) + "</div>" : "")
     + '<div class="acts">' + (CFG.GOOGLE_CLIENT_ID ? '<button class="btn" onclick="connectDrive()">' + (st.connected ? "↻ 重新连接" : "🔗 连接 Google Drive") + "</button>" : '<div class="err">config.js 还没填 GOOGLE_CLIENT_ID（设定步骤第 5 步）</div>')
     + (st.connected ? '<button class="btn ghost" onclick="backupNow(this)"><span class=ui-glyph data-ui-icon=save aria-hidden=true></span> 马上备份</button><button class="btn ghost" onclick="disconnectDrive()">断开</button>' : "") + "</div>"
-    + "</div>"
-    + (typeof schSettingsCard === "function" ? schSettingsCard() : "")
-    + (typeof fpSettingsCard === "function" ? fpSettingsCard() : "")
-    + '<div class="card"><h2>🧪 Arduino 编译服务 ' + tipI("老师检查 Code 时按「Verify」用的。服务装在<b>你自己的电脑</b>（Docker），只有本机连得到，学生看不到也用不到。<br>开机后要先开 Docker Desktop；没开的话 Verify 会提示，其他检查功能照常。<br>换电脑：装 Docker Desktop → 复制编译服务资料夹 → 双击「START.bat」。") + '</h2><div id="ccSetSt" class="muted">检查中…</div><div class="acts"><button class="btn ghost" onclick="ccSettings()">⚙ 网址 / 状态</button></div></div>'
-    + '<div class="card"><h2>🔔 6 天没登入提醒 ' + ipP.btn + "</h2>" + ipP.box
+    + "</div>";
+  var cCc = '<div class="card"><h2>🧪 Arduino 编译服务 ' + tipI("老师检查 Code 时按「Verify」用的。服务装在<b>你自己的电脑</b>（Docker），只有本机连得到，学生看不到也用不到。<br>开机后要先开 Docker Desktop；没开的话 Verify 会提示，其他检查功能照常。<br>换电脑：装 Docker Desktop → 复制编译服务资料夹 → 双击「START.bat」。") + '</h2><div id="ccSetSt" class="muted">检查中…</div><div class="acts"><button class="btn ghost" onclick="ccSettings()">⚙ 网址 / 状态</button></div></div>';
+  var cPush = '<div class="card"><h2>🔔 6 天没登入提醒 ' + ipP.btn + "</h2>" + ipP.box
     + (!pushOk ? '<div class="err">这个浏览器不支援推播（iPhone 要先加到主画面）。</div>'
       : (pushOn ? '<div class="okbox">✅ 这台装置开了推播</div><div class="acts"><button class="btn ghost" onclick="testPush(this)">📨 测试推播</button><button class="btn ghost" onclick="pushOff()">关掉这台的推播</button></div>'
         : '<div class="acts"><button class="btn" onclick="pushOnFn()">🔔 这台装置开推播</button></div>'))
-    + "</div>"
-    + '<div class="card"><h2>📘 课程资料 ' + ipC.btn + "</h2>" + ipC.box
+    + "</div>";
+  var cCourse = '<div class="card"><h2>📘 课程资料 ' + ipC.btn + "</h2>" + ipC.box
     + (COURSE_SRC === "cloud" ? '<div class="okbox">✅ course.json 在 Supabase 私人空间</div><div class="muted" style="margin-top:6px">' + esc(weeksListed) + "</div>"
       : (COURSE ? '<div class="err">⚠ 现在用的是 GitHub repo 里的 course.json（公开的）。在下面上传一次，再去 GitHub 把 course.json 删掉。</div>' : '<div class="err">还没有 course.json → 在下面选 Server.py 旁边 Course 文件夹里的 course.json 上传。</div>'))
     + (repoCourse && COURSE_SRC === "cloud" ? '<div class="err" style="margin-top:8px">⚠ GitHub repo 里还有一份 course.json，谁都下载得到 → 去 GitHub 把它删掉。</div>' : "")
     + '<div class="filerow"><input type="file" id="courseUp" accept=".json,application/json"><button class="btn ghost" onclick="uploadCourse()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传 course.json</button></div>'
-    + "</div>"
-    + '<div class="card"><h2>👤 老师账号</h2><div class="sub">' + esc(sess && sess.user ? sess.user.email : "") + '</div><div class="acts"><button class="btn red" onclick="teacherLogout()">退出登入</button></div>'
+    + "</div>";
+  var cAcct = '<div class="card"><h2>👤 老师账号</h2><div class="sub">' + esc(sess && sess.user ? sess.user.email : "") + '</div><div class="acts"><button class="btn red" onclick="teacherLogout()">退出登入</button></div>'
     + '<div class="muted" style="margin-top:12px">版本：' + esc(CFG.VERSION || "") + "</div></div>";
-  app.innerHTML = h;
-  if (typeof ccHealth === "function") ccHealth(true).then(function (x) { var e = $("ccSetSt"); if (!e) return; e.innerHTML = x.ok ? "✅ 在线" + (x.cores ? "：" + esc(Object.keys(x.cores).map(function (k) { return k + " " + x.cores[k]; }).join("、")) : "") + (x.lib_failed && x.lib_failed.length ? '<div class="err">⚠ 没装到的 Library：' + esc(x.lib_failed.join("、")) + "</div>" : "") : "🔌 没连上（在这台电脑开 Docker Desktop，双击「START.bat」）"; });
+
+  // ---- 每一项：第一层（手机）显示的状态 + 第二层的卡片 ----
+  var yNow = Number(todayMYT().slice(0, 4)), fpP = typeof fpPlan === "function" ? fpPlan() : {};
+  var finTxt = [yNow, yNow + 1].map(function (yy) { var e = fpP[yy]; return e && (e.days || []).length ? yy + "：" + e.days.map(function (d) { return d.slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/"); }).join("、") : ""; }).filter(Boolean);
+  var finWarn = !fpP[yNow + 1] && todayMYT().slice(5, 7) === "12";
+  var actCls = (T.classes || []).filter(function (c) { return !c.archived && !c.demo; });
+  var autoN = typeof schIsAuto === "function" ? actCls.filter(schIsAuto).length : 0;
+  var cal = typeof schCal === "function" ? schCal() : {}, hsN = (cal.holidays || []).filter(function (x) { return x.off !== false; }).length;
+  var S = [
+    { k: "backup", g: "资料", ic: "💾", bg: "#3b82f6", t: "Google Drive 备份",
+      sub: st.connected ? "已连接 · 最后备份 " + (st.last_at ? fmtTime(st.last_at) : "—") : "还没连接 · 现在没有自动备份",
+      warn: !st.connected || !!st.last_error, html: cBackup },
+    { k: "course", g: "资料", ic: "📘", bg: "#6366f1", t: "课程资料",
+      sub: COURSE_SRC === "cloud" ? "course.json 在云端" + (weeksListed ? " · " + weeksListed : "") : (COURSE ? "⚠ 还在用 GitHub 上那份" : "还没上传 course.json"),
+      warn: COURSE_SRC !== "cloud" || !!repoCourse, html: cCourse },
+    { k: "sched", g: "上课时间", ic: "🤖", bg: "#0ea5e9", t: "自动上课 / 行事历",
+      sub: autoN + " / " + actCls.length + " 个班自动上课 · " + hsN + " 个假期", warn: actCls.length > 0 && autoN < actCls.length,
+      html: typeof schSettingsCard === "function" ? schSettingsCard() : "" },
+    { k: "fin", g: "上课时间", ic: "📦", bg: "#f59e0b", t: "成品化周",
+      sub: finTxt.length ? finTxt.join(" · ") : "还没设定", warn: finWarn || !finTxt.length,
+      html: typeof fpSettingsCard === "function" ? fpSettingsCard() : "" },
+    { k: "ical", g: "上课时间", ic: "📆", bg: "#ef4444", t: "日历订阅",
+      sub: "老师 / 学生的私人 .ics 网址", html: typeof icalSettingsCard === "function" ? icalSettingsCard() : "" },
+    { k: "push", g: "这台装置", ic: "🔔", bg: "#d97706", t: "6 天没登入提醒",
+      sub: !pushOk ? "这个浏览器不支援推播" : (pushOn ? "这台开着" : "这台还没开"), warn: pushOk && !pushOn, html: cPush },
+    { k: "cc", g: "这台装置", ic: "🧪", bg: "#10b981", t: "Arduino 编译服务", sub: "检查中…", html: cCc },
+    { k: "tests", g: "检查", ic: "🧪", bg: "#8b5cf6", t: "功能测试", sub: "每个功能自己测一次", link: "#/t/tests" },
+    { k: "precheck", g: "检查", ic: "✅", bg: "#22c55e", t: "开班前检查", sub: "开课前逐项打勾", link: "#/t/precheck" },
+    { k: "account", g: "账号", ic: "👤", bg: "#64748b", t: "老师账号", sub: sess && sess.user ? sess.user.email : "", html: cAcct }
+  ].filter(function (x) { return x.link || x.html; });
+  SET_LAST = S;
+
+  var key = (location.hash.split("/")[3] || "").replace(/[^a-z]/g, "");
+  if (setIsPhone()) {
+    var one = S.filter(function (x) { return x.k === key && x.html; })[0];
+    if (one) app.innerHTML = '<div class="set-sub"><button class="set-back" type="button" onclick="go(\'#/t/settings\')">‹ 设定</button><h1>' + esc(one.t) + "</h1></div>" + one.html;
+    else {
+      var gs = [];
+      S.forEach(function (x) { if (gs.indexOf(x.g) < 0) gs.push(x.g); });
+      app.innerHTML = h1 + gs.map(function (g) {
+        return '<div class="set-grp-h">' + esc(g) + '</div><div class="set-list">' + S.filter(function (x) { return x.g === g; }).map(function (x) {
+          return '<button class="set-row" type="button" onclick="go(\'' + (x.link || "#/t/settings/" + x.k) + '\')"><span class="set-ic" style="background:' + x.bg + '" aria-hidden="true">' + x.ic + '</span><span class="set-tx"><b>' + esc(x.t) + "</b><small id=\"setSub-" + x.k + '">' + esc(x.sub || "") + "</small></span>" + (x.warn ? '<span class="set-dot" aria-label="要处理"></span>' : "") + '<span class="set-chev" aria-hidden="true">›</span></button>';
+        }).join("") + "</div>";
+      }).join("") + '<div class="muted" style="margin:14px 4px 4px">版本：' + esc(CFG.VERSION || "") + "</div>";
+    }
+  } else {
+    app.innerHTML = moreSeg("settings") + h1 + S.filter(function (x) { return x.html; }).map(function (x) { return '<div id="set-' + x.k + '">' + x.html + "</div>"; }).join("");
+    if (key && $("set-" + key)) $("set-" + key).scrollIntoView({ block: "start" });
+  }
+  if (typeof ccHealth === "function") ccHealth(true).then(function (x) { var r = $("setSub-cc"); if (r) r.textContent = x.ok ? "✅ 在线" : "🔌 没连上（要在这台电脑开 Docker）"; var e = $("ccSetSt"); if (!e) return; e.innerHTML = x.ok ? "✅ 在线" + (x.cores ? "：" + esc(Object.keys(x.cores).map(function (k) { return k + " " + x.cores[k]; }).join("、")) : "") + (x.lib_failed && x.lib_failed.length ? '<div class="err">⚠ 没装到的 Library：' + esc(x.lib_failed.join("、")) + "</div>" : "") : "🔌 没连上（在这台电脑开 Docker Desktop，双击「START.bat」）"; });
 }
+// 手机（窄屏幕）：设定页一层一层；电脑照旧全部卡片
+var SET_LAST = null, SET_MQ = window.matchMedia ? window.matchMedia("(max-width: 760px)") : null;
+function setIsPhone() { return !!(SET_MQ && SET_MQ.matches); }
+if (SET_MQ) (SET_MQ.addEventListener ? SET_MQ.addEventListener.bind(SET_MQ, "change") : SET_MQ.addListener.bind(SET_MQ))(function () { if (/^#\/t\/settings/.test(location.hash)) route(); });
 async function teacherLogout() { if (await ask({ title: "退出登入？", yes: "退出" })) logout(); }
 function connectDrive() {
   if (!window.google || !google.accounts || !google.accounts.oauth2) { alertBox("Google 的登入工具还没载入好，等两秒再按一次。"); loadScript("https://accounts.google.com/gsi/client").catch(function () {}); return; }
