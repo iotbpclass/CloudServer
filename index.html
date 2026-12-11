@@ -6,8 +6,8 @@
 <title>自动工程实作课</title>
 <meta name="theme-color" content="#070b16">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="实作课">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -48,6 +48,7 @@ button{font-family:inherit}
 @keyframes scan{to{left:100%}}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:.5px}
 .brand svg{width:30px;height:30px}
+.brand img.logo{width:34px;height:34px;border-radius:50%;display:block;flex:none}
 .brand small{font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:0 5px;letter-spacing:1px}
 .top .sp{flex:1}
 .ibtn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;height:36px;min-width:36px;padding:0 10px;cursor:pointer;font-size:14px;font-weight:700}
@@ -200,6 +201,7 @@ input[type=file]{padding:8px 10px;font-size:14px;cursor:pointer}
 /* ---------- 登入页 ---------- */
 .hero{text-align:center;padding:26px 10px 6px}
 .hero svg{width:74px;height:74px;filter:drop-shadow(0 0 18px var(--glow))}
+.hero img.logo{width:96px;height:96px;border-radius:50%;display:block;margin:0 auto 6px;filter:drop-shadow(0 0 18px var(--glow))}
 .hero h1{font-size:26px;letter-spacing:1px}
 .login{max-width:430px;margin:0 auto}
 .pinbox{font-family:var(--mono);font-size:26px;letter-spacing:10px;text-align:center}
@@ -1432,10 +1434,9 @@ function v54Enter(key) {
   if (same || !app || reduceMotion() || b.classList.contains("playing") || b.classList.contains("proj") || b.classList.contains("printpage")) return;
   app.classList.remove("v54-enter"); void app.offsetWidth; app.classList.add("v54-enter");
 }
-function chipSVG() {
-  return '<svg viewBox="0 0 64 64" fill="none"><rect x="14" y="14" width="36" height="36" rx="9" stroke="currentColor" stroke-width="3" style="color:var(--accent)"/>'
-    + '<rect x="24" y="24" width="16" height="16" rx="4" fill="var(--accent)"/>'
-    + '<g stroke="var(--accent)" stroke-width="3" stroke-linecap="round"><path d="M24 14V6M32 14V6M40 14V6M24 58v-8M32 58v-8M40 58v-8M14 24H6M14 32H6M14 40H6M58 24h-8M58 32h-8M58 40h-8"/></g></svg>';
+function chipSVG(px) {
+  /* 课程 logo（脸版）。px = 指定大小（不给就照 CSS） */
+  return '<img class="logo" src="icons/logo-face.png" alt="自动工程实作课"' + (px ? ' style="width:' + px + 'px;height:' + px + 'px"' : '') + '>';
 }
 
 /* ---------- 提示、对话框 ---------- */
@@ -4207,7 +4208,7 @@ function pageInvoice(sid) {
   var h = '<div class="row noprint" style="margin-top:8px"><button class="btn" onclick="window.print()">🖨 存成 PDF / 印出来</button><button class="btn wa" onclick="invoiceWA(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=message aria-hidden=true></span> WhatsApp 家长</button>'
     + '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox"' + (UI.invOnlyUnpaid ? " checked" : "") + ' onchange="UI.invOnlyUnpaid=this.checked;pageInvoice(' + jsq(sid) + ')"> 只列还没付的</label>'
     + '<span class="sp"></span><a class="btn ghost sm" href="#/t/takehome">← 回带回家</a></div>'
-    + '<div class="paper"><div class="phead"><div class="row" style="gap:10px">' + chipSVG().replace("<svg ", '<svg style="width:44px;height:44px" ') + '<div><b style="font-size:21px">自动工程实作课</b><div class="pmuted">Arduino / IoT</div></div></div>'
+    + '<div class="paper"><div class="phead"><div class="row" style="gap:10px">' + chipSVG(44) + '<div><b style="font-size:21px">自动工程实作课</b><div class="pmuted">Arduino / IoT</div></div></div>'
     + '<div style="text-align:right"><div class="ptitle">单据 INVOICE</div><div class="pmuted">编号 ' + esc(d.no) + '</div><div class="pmuted">日期 ' + esc(todayMYT()) + "</div></div></div>"
     + '<div class="pinfo"><div><b>学生</b>' + esc(d.s.name) + "</div><div><b>班级</b>" + esc(d.cls ? d.cls.name : "-") + "（" + esc(d.s.level) + "）</div><div><b>家长</b>" + esc(d.s.parent || "-") + "</div><div><b>电话</b>" + esc(d.s.phone || "-") + "</div></div>";
   if (!d.list.length) h += '<div class="pempty">' + (d.all.length ? "✅ 全部都付清了。" : "这位学生还没有自费带回家的作品。") + "</div>";
