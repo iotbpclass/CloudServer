@@ -28,7 +28,9 @@ function fpDefaultDays(y) {
     d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 1) % 7));   // 往回找星期六
     // 第五个星期六不上课的话，往前一个（「最后一个会上课的星期六」，例如 2027 年 7 月是 7/24 不是 7/31）
     var cal = typeof schCal === "function" ? schCal() : null;
-    if ((!cal || cal.fifth_off !== false) && d.getUTCDate() >= 29) d.setUTCDate(d.getUTCDate() - 7);
+    // 也避开公共假期（「最后一个有上课的星期六」）：一直往前找到可以上课的那个
+    var hol = ((cal && cal.holidays) || []).filter(function (h) { return h && h.off !== false; }).map(function (h) { return h.d; });
+    for (var k = 0; k < 4 && (((!cal || cal.fifth_off !== false) && d.getUTCDate() >= 29) || hol.indexOf(fpIso(d)) >= 0); k++) d.setUTCDate(d.getUTCDate() - 7);
     return fpIso(d);
   });
 }

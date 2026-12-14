@@ -592,6 +592,16 @@ async function schYearCheck() {
     var empty = inY.filter(function (x) { return x.kind === "over" && !schIsMk12Free(x); });
     var freeMk = inY.filter(schIsMk12Free);
     if (!inY.length) return;
+    // 📦 成品化日撞到公假 / 停课：那天变成假期，成品化就排不到了
+    var fdays = (typeof fpDays === "function" ? fpDays() : []).filter(function (fd) { return fd.slice(0, 4) === y; });
+    var wdC = weekdayOf(c.first_day);
+    fdays.forEach(function (fd) {
+      var wdF = weekdayOf(fd), cd = (wdC === null || wdF === null) ? fd : fpAdd(fd, wdC - wdF);
+      var x = rows.filter(function (r) { return r.d === cd && r.note !== "补课"; })[0];
+      if (!x || x.kind === "fin") return;
+      var why = x.kind === "holiday" ? "公共假期" + (x.note ? "（" + x.note + "）" : "") : x.kind === "cancel" ? "停课" : (SCH_KIND[x.kind] || x.kind);
+      out.push({ lv: "bad", html: "<b>" + esc(c.name) + "</b>：📦 成品化 <b>" + esc(schMD(cd)) + "</b> 那天是 <b>" + esc(why) + "</b>，成品化没有排到 → 去 ⚙️ 设定 → 成品化周，把日期改到前一个有上课的星期。" });
+    });
     if (!w36) out.push({ yl: yl, lv: "bad", html: "<b>" + esc(c.name) + "</b>：" + y + " 年只排得到 <b>" + esc((lessons[lessons.length - 1] || {}).week || "W0") + "</b>，连 12 月都补完了还差 <b>" + (need - lessons.length) + " 堂</b>。可以少设复习周、加补课，或把第五个星期六改成上课。" });
     else if (w36.d.slice(5, 7) === "12") { var mk = inY.filter(schIsMk12); out.push({ yl: yl, lv: "warn", html: "<b>" + esc(c.name) + "</b>：停课 / 假期太多，" + esc(lastW) + " 要补到 <b>" + esc(schMD(w36.d)) + "</b>（12 月自动补 " + mk.length + " 堂：" + esc(mk.map(function (x) { return schMD(x.d); }).join("、")) + "）。不想补到 12 月 → 少设复习周，或平常加补课。" }); }
     else if (freeMk.length) out.push({ yl: yl, lv: "warn", html: "<b>" + esc(c.name) + "</b>：12 月留了 <b>" + freeMk.length + " 个补课日</b>（" + esc(freeMk.map(function (x) { return schMD(x.d); }).join("、")) + "），但 " + esc(lastW) + " 在 <b>" + esc(schMD(w36.d)) + "</b> 就上完了" + (empty.length ? "，中间还空 " + empty.length + " 个上课日（" + esc(empty.map(function (x) { return schMD(x.d); }).join("、")) + "）" : "") + " → 再插 <b>" + (empty.length + freeMk.length) + " 个复习周 / 成品化</b>，" + esc(lastW) + " 就会刚好落在 " + esc(schMD(freeMk[freeMk.length - 1].d)) + " 补课日。" });
