@@ -328,7 +328,7 @@ async function stuCodeZip() {
     var id = key.slice(2);
     if (key.indexOf("s:") === 0) {
       var s = (L.subs || []).filter(function (x) { return x.id === id; })[0]; if (!s) return;
-      var dir = wkTitle(s.week, s.task, s.level, s.review ? s.date : null) + "_" + String(s.created_at || "").slice(0, 10).replace(/-/g, "") + "/";
+      var dir = wkTitle(s.week, s.task, s.level, s.review ? s.date : null, s.day_kind) + "_" + String(s.created_at || "").slice(0, 10).replace(/-/g, "") + "/";
       if (s.kind === "mblock") entries.push({ path: dir + subInoName(s), get: function () { return clBlob(s.file_path); } });
       else entries.push({ path: dir + subInoName(s).replace(/\.ino$/, "") + "/" + subInoName(s), get: function () { return Promise.resolve(new Blob([s.code || ""], { type: "text/plain;charset=utf-8" })); } });
       (s.photos || []).forEach(function (p, i) { entries.push({ path: dir + "photo_" + (i + 1) + ".jpg", get: function () { return clBlob(p); } }); });

@@ -3489,12 +3489,13 @@ async function testPush(btn) {
 /* =================================================================
    第 2 阶段：交 Code、检查、存资料夹、举手、作品带回家、收据
    ================================================================= */
-var SUB_COLS = "id,student_id,name,class_id,class_name,level,week,date,slot,task,board,problem,home,group_id,partners,submitted_by,checked,checked_at,created_at,updated_at,kind,file_path,photos,review";
-// 第5批：复习课交的 Code（review=true）不算进任何一个 W；显示「复习 4/10」、档名「复习0410」
+var SUB_COLS = "id,student_id,name,class_id,class_name,level,week,date,slot,task,board,problem,home,group_id,partners,submitted_by,checked,checked_at,created_at,updated_at,kind,file_path,photos,review,day_kind";
+// 第5批：复习课 / 成品化日交的 Code（review=true，day_kind=review/fin）不算进任何一个 W；显示「复习 4/10」「成品化 3/27」、档名「复习0410」「成品化0327」
 function rvMD(d) { var m = String(d || "").match(/^\d{4}-(\d\d)-(\d\d)/); return m ? +m[1] + "/" + +m[2] : ""; }
-function rvTag(d) { return "复习" + String(d || "").slice(5, 10).replace("-", ""); }
-function subWkLabel(s) { return s && s.review ? "复习 " + rvMD(s.date) : (s ? s.week : ""); }
-function subWkTag(s) { return s && s.review ? rvTag(s.date) : (s ? s.week : ""); }
+function rvName(k) { return k === "fin" ? "成品化" : "复习"; }
+function rvTag(d, k) { return rvName(k) + String(d || "").slice(5, 10).replace("-", ""); }
+function subWkLabel(s) { return s && s.review ? rvName(s.day_kind) + " " + rvMD(s.date) : (s ? s.week : ""); }
+function subWkTag(s) { return s && s.review ? rvTag(s.date, s.day_kind) : (s ? s.week : ""); }
 var TASK_LABEL = { "基础": "基础", "挑战1": "挑战 1", "挑战2": "挑战 2" };
 var TASK_SUFFIX = { "基础": "base", "挑战1": "c1", "挑战2": "c2" };
 function taskName(t) { return TASK_LABEL[t] || t || "基础"; }
@@ -3702,7 +3703,7 @@ async function copyForAI(btn, ids) {
   var codes = await fetchCode(ids), s = list[0];
   var topic = topicOf(s.level, s.week), chs = challengesOf(s.level, s.week);
   var lines = [list.length > 1 ? "请帮我检查这位学生这堂课交的代码，并帮我准备这位学生这堂课的总结。" : "请帮我检查这份学生代码，并帮我准备这位学生这堂课的总结。", "",
-    "学生：" + s.name + ((s.partners && s.partners.length) ? "（跟 " + s.partners.join("、") + " 共用一台电脑，一起做）" : ""), "班：" + s.class_name, "Level：" + s.level, (s.review ? "复习课：" + rvMD(s.date) + "（上一堂是 " + s.week + (topic ? " " + topic : "") + "）" : "Week：" + s.week + (topic ? "（" + topic + "）" : ""))];
+    "学生：" + s.name + ((s.partners && s.partners.length) ? "（跟 " + s.partners.join("、") + " 共用一台电脑，一起做）" : ""), "班：" + s.class_name, "Level：" + s.level, (s.review ? rvName(s.day_kind) + "：" + rvMD(s.date) + "（上一堂是 " + s.week + (topic ? " " + topic : "") + "）" : "Week：" + s.week + (topic ? "（" + topic + "）" : ""))];
   if (chs.length) lines.push("这周的挑战：" + chs.map(function (x, i) { return "★挑战" + (i + 1) + " " + x; }).join(" / "));
   list.forEach(function (x) {
     var c = codes[x.id] || {};
@@ -3948,8 +3949,8 @@ UI.code = { q: "", task: "", todo: false, cls: "", wk: "", date: "", src: "", ki
 function subGroups() {
   var groups = {}, order = [];
   T.subs.forEach(function (s) {
-    var k = s.class_id + "|" + s.week + "|" + s.date + (s.review ? "|R" : "");
-    if (!groups[k]) { groups[k] = { key: k, class_id: s.class_id, class_name: s.class_name, level: s.level, week: s.week, date: s.date, review: !!s.review, items: [], latest: "" }; order.push(k); }
+    var k = s.class_id + "|" + s.week + "|" + s.date + (s.review ? "|R" + (s.day_kind || "") : "");
+    if (!groups[k]) { groups[k] = { key: k, class_id: s.class_id, class_name: s.class_name, level: s.level, week: s.week, date: s.date, review: !!s.review, day_kind: s.day_kind || "", items: [], latest: "" }; order.push(k); }
     groups[k].items.push(s);
     if (s.created_at > groups[k].latest) groups[k].latest = s.created_at;
   });
@@ -4031,7 +4032,7 @@ function pageCode() {
     if (!F.q.trim()) F.open[g.key] = open;   // 记下画出来的样子：浏览器插入「已展开」的 details 也会触发 toggle，状态一样就不重画
     var cards = open ? studentCards(g) : [];
     h += '<details class="box"' + (open ? " open" : "") + ' ontoggle="codeToggle(this,' + jsq(g.key) + ')"><summary>' + (live ? '<span class="live on"></span>' : (isDemoCls(findClass(g.class_id)) ? "🎪" : (allHome ? "🏠" : "📦")))
-      + " " + esc(g.class_name) + ' <span class="lvl">' + esc(g.level) + '</span><span class="mono" style="color:var(--accent)">' + esc(g.review ? "复习 " + rvMD(g.date) : g.week) + '</span><span class="muted">' + esc(g.review ? "（" + g.week + " 之后）" + g.date : g.date) + "</span>"
+      + " " + esc(g.class_name) + ' <span class="lvl">' + esc(g.level) + '</span><span class="mono" style="color:var(--accent)">' + esc(g.review ? rvName(g.day_kind) + " " + rvMD(g.date) : g.week) + '</span><span class="muted">' + esc(g.review ? "（" + g.week + " 之后）" + g.date : g.date) + "</span>"
       + (todo ? '<span class="pill warn">待检查 ' + todo + "</span>" : '<span class="pill ok">✓ 全部检查完</span>') + '</summary><div class="in">';
     if (open) {
       var c = findClass(g.class_id);
@@ -4122,7 +4123,7 @@ async function deleteSubs(ids, name) {
 }
 async function deleteGroup(key) {
   var g = groupByKey(key); if (!g) return;
-  if (!await askClear(["要删除这一堂的全部提交：", "· " + g.class_name + " " + (g.review ? "复习 " + rvMD(g.date) : g.week) + " · " + g.date + "（" + g.items.length + " 份）", "", "只删这一堂，同一个班的其他周不会动。"])) return;
+  if (!await askClear(["要删除这一堂的全部提交：", "· " + g.class_name + " " + (g.review ? rvName(g.day_kind) + " " + rvMD(g.date) : g.week) + " · " + g.date + "（" + g.items.length + " 份）", "", "只删这一堂，同一个班的其他周不会动。"])) return;
   var r = await sb.from("submissions").delete().in("id", g.items.map(function (s) { return s.id; }));
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   var gone = {}; g.items.forEach(function (s) { gone[s.id] = 1; });
@@ -4689,10 +4690,10 @@ async function submitWork(demo) {
     accepted = true; result = r.data;
     if (!valid()) return;
     submissionUncertain(retryKey, false);
-    if (keep) keepNote = await keepCopy(kind, task, code, mb, result.week || ME.class_week, epoch, result.review ? result.date : null);
+    if (keep) keepNote = await keepCopy(kind, task, code, mb, result.week || ME.class_week, epoch, result.review ? result.date : null, result.day_kind);
     if (!valid()) return;
     if (kind === "mblock") { STU.mb.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); STU.mb = {file: null, photos: []}; }
-    var text = (result.updated ? t2("updated") : t2("sent")) + "  " + result.class_name + " · " + (demo ? result.task_name : (result.review ? "复习 " + rvMD(result.date) : result.week) + " · " + taskLabelS(result.task));
+    var text = (result.updated ? t2("updated") : t2("sent")) + "  " + result.class_name + " · " + (demo ? result.task_name : (result.review ? rvName(result.day_kind) + " " + rvMD(result.date) : result.week) + " · " + taskLabelS(result.task));
     if (result.home) text += "\n" + t2("sent_home");
     if (result.partners && result.partners.length) text += "\n👥 " + t2("with") + result.partners.join("、");
     if (keepNote) text += "\n" + keepNote;
@@ -5538,11 +5539,11 @@ function libsHTML(code) {
   return '<div class="row" style="gap:6px;margin:8px 0;flex-wrap:wrap"><span class="muted">📚 ' + esc(t4("libs")) + "</span>"
     + (l.length ? l.map(function (x) { return '<span class="pill acc mono">' + esc(x) + "</span>"; }).join("") + tipI(esc(t4("lib_tip"))) : '<span class="pill">' + esc(t4("no_libs")) + "</span>") + "</div>";
 }
-function subInoName(s) { return (s.level ? s.level + "_" : "") + (s.review ? rvTag(s.date) : s.week.replace(/^W(\d)$/, "W0$1")) + "_" + (TASK_SUFFIX[s.task] || "base") + "." + (s.kind === "mblock" ? "mblock" : "ino"); }
+function subInoName(s) { return (s.level ? s.level + "_" : "") + (s.review ? rvTag(s.date, s.day_kind) : s.week.replace(/^W(\d)$/, "W0$1")) + "_" + (TASK_SUFFIX[s.task] || "base") + "." + (s.kind === "mblock" ? "mblock" : "ino"); }
 function fileDlName(f) { var b = safeTitle(f.title); return b + "." + (f.kind === "photo" ? "jpg" : f.kind); }
 var NAME_OK = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 function safeTitle(n) { var t = String(n || "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/_+/g, "_").replace(/^[_-]+|[_-]+$/g, ""); return (t || "code").slice(0, 60); }
-function wkTitle(week, task, level, rvDate) { return (level ? level + "_" : "") + (rvDate ? rvTag(rvDate) : String(week)).replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[task] || "base"); }
+function wkTitle(week, task, level, rvDate, rvKind) { return (level ? level + "_" : "") + (rvDate ? rvTag(rvDate, rvKind) : String(week)).replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[task] || "base"); }
 function kindIcon(k) { return ficonKind(k); }   // D08
 function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
 async function photosHTML(paths) {
@@ -5607,9 +5608,9 @@ function studentLibraryBody(app,L,files,subs,nf,np,filters) {
   h += '<div class="sec">' + esc(t4("subs")) + "</div>";
   if (!subs.length) h += '<div class="card"><div class="empty">' + esc(filtering?studentText("没有符合筛选的提交记录。","No matching submissions."):t4("none_subs")) + "</div></div>";
   var byW = [], idx = {};
-  subs.forEach(function (s) { var wk = (s.level || "") + "|" + subWkLabel(s); if (!(wk in idx)) { idx[wk] = byW.length; byW.push({ w: subWkLabel(s), rv: !!s.review, after: s.week, items: [] }); } byW[idx[wk]].items.push(s); });
+  subs.forEach(function (s) { var wk = (s.level || "") + "|" + subWkLabel(s); if (!(wk in idx)) { idx[wk] = byW.length; byW.push({ w: subWkLabel(s), rv: !!s.review, fin: s.day_kind === "fin", after: s.week, items: [] }); } byW[idx[wk]].items.push(s); });
   h += '<div class="flist one">' + byW.map(function (g, gi) {
-    var head = '<span class="wk">' + esc(g.w) + '</span><span class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(g.rv ? studentText("复习课（" + g.after + " 之后）", "Review (after " + g.after + ")") : topicOf(g.items[0].level || ME.level, g.w)) + "</span>"
+    var head = '<span class="wk">' + esc(g.w) + '</span><span class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(g.rv ? (g.fin ? studentText("成品化日（" + g.after + " 之后）", "Finishing day (after " + g.after + ")") : studentText("复习课（" + g.after + " 之后）", "Review (after " + g.after + ")")) : topicOf(g.items[0].level || ME.level, g.w)) + "</span>"
       + g.items.map(function (s) { return '<span class="pill ' + (s.checked ? "ok" : "warn") + '">' + (s.kind === "mblock" ? "🧩 " : "") + esc(taskLabelS(s.task)) + "</span>"; }).join("");
     var body = '<div class="llist">' + g.items.map(function (s) {
       if (STU.codePick) return stuCodeCB("s:" + s.id, kindIcon(s.kind) + " <b>" + esc(taskLabelS(s.task)) + '</b> <small class="muted">' + esc(fmtTime(s.created_at).slice(0, 16)) + (s.photos && s.photos.length ? " · 🖼️ " + s.photos.length : "") + "</small>");
@@ -5628,7 +5629,7 @@ function clSheet(html) { return openSheet(html); }
 async function clOpenSub(id, lib) {
   var s = lib ? (lib.subs || []).filter(function (x) { return x.id === id; })[0] : clSub(id); if (!s) return;
   var teacher = !!lib;
-  var h = "<h2>" + kindIcon(s.kind) + " " + esc(subWkLabel(s)) + " · " + esc(taskLabelS(s.task)) + ' <small class="muted">' + esc(s.review ? "复习课" : topicOf(s.level, s.week)) + "</small></h2>"
+  var h = "<h2>" + kindIcon(s.kind) + " " + esc(subWkLabel(s)) + " · " + esc(taskLabelS(s.task)) + ' <small class="muted">' + esc(s.review ? (s.day_kind === "fin" ? "成品化日" : "复习课") : topicOf(s.level, s.week)) + "</small></h2>"
     + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill ' + (s.checked ? "ok" : "warn") + '">' + esc(s.checked ? t4("checked") : t4("pending")) + "</span>" + (s.home ? '<span class="pill acc">' + esc(t4("home")) + "</span>" : "")
     + '<span class="muted">' + esc(fmtTime(s.created_at).slice(0, 16)) + "</span></div>" + (s.partners && s.partners.length ? '<div class="muted" style="margin-top:4px">' + esc(t4("group")) + esc(s.partners.join("、")) + "</div>" : "");
   if (s.kind === "mblock") h += '<div class="file"><span class="fi">🧩</span><div class="sp"><div class="fn">' + esc(subInoName(s)) + '</div><div class="muted">' + esc(t4("mblock_file")) + "</div></div></div><div id=\"clPh\"></div>";
@@ -5651,7 +5652,7 @@ async function clCopy(btn, id, what, teacher) {
 }
 async function clEditCopy(id) {
   var s = clSub(id); if (!s) return;
-  var title = wkTitle(s.week, s.task, s.level, s.review ? s.date : null) + "_edit";
+  var title = wkTitle(s.week, s.task, s.level, s.review ? s.date : null, s.day_kind) + "_edit";
   try {
     var r;
     if (s.kind === "mblock") {
@@ -5857,8 +5858,8 @@ async function subPhotosAdd(files) {
 function subPhotoDel(i) { if (STU.busy || !STU.mb.photos[i]) return; URL.revokeObjectURL(STU.mb.photos[i].url); STU.mb.photos.splice(i, 1); setSubKind("mblock"); }
 
 // 交 Code 时打勾：存一份到「我的 Code」，名字 L2_W03_base（有 Level，升级后不会跟 L1 的混在一起）；同名同种就存成新版本
-async function keepCopy(kind, task, code, file, week, epoch, rvDate) {
-  var title = wkTitle(week || ME.class_week, task, ME.level, rvDate), path = "", writeStarted = false;
+async function keepCopy(kind, task, code, file, week, epoch, rvDate, rvKind) {
+  var title = wkTitle(week || ME.class_week, task, ME.level, rvDate, rvKind), path = "", writeStarted = false;
   try {
     var L = await clLoad(), same = (L.files || []).filter(function (f) { return f.title === title && f.kind === kind; })[0];
     if (epoch != null && !sessionAlive(epoch)) return "";
