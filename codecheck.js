@@ -135,7 +135,7 @@ function ccSlotHTML(s, code) {
 }
 // D02：这份是哪个文件、什么时候交的（学生重交会盖掉旧的，所以写「最后改」）
 function ccFileLine(s) {
-  var nm = (typeof sketchSafe === "function" ? sketchSafe(s.name) : "student") + "_" + s.week + "_" + ((typeof TASK_SUFFIX !== "undefined" && TASK_SUFFIX[s.task]) || "base") + ".ino";
+  var nm = (typeof sketchSafe === "function" ? sketchSafe(s.name) : "student") + "_" + (typeof subWkTag === "function" ? subWkTag(s) : s.week) + "_" + ((typeof TASK_SUFFIX !== "undefined" && TASK_SUFFIX[s.task]) || "base") + ".ino";
   var made = s.created_at ? fmtTime(s.created_at).slice(5, 16) : "", upd = s.updated_at && s.updated_at !== s.created_at ? fmtTime(s.updated_at).slice(5, 16) : "";
   return '<div class="cc-file">' + (typeof ficon === "function" ? ficon("ino") : "") + '<span class="mono">' + esc(nm) + '</span><span class="muted">' + (made ? "交于 " + esc(made) : "") + (upd && upd !== made ? " · 最后改 " + esc(upd) : "") + "</span></div>";
 }
@@ -315,7 +315,7 @@ function ccDiffMenu(id) {
   var st = CC.eds[id], s = subById(id); if (!s) return;
   var same = T.subs.filter(function (x) { return x.student_id === s.student_id && x.week === s.week && x.id !== id && x.kind !== "mblock"; });
   var others = T.subs.filter(function (x) { return x.week === s.week && x.class_id === s.class_id && x.task === s.task && x.student_id !== s.student_id && x.kind !== "mblock"; });
-  var h = '<h2>⇄ 对比</h2><div class="muted" style="margin-bottom:8px">' + esc(s.name) + " · " + esc(s.week) + " · " + esc(subTaskName(s)) + "</div>";
+  var h = '<h2>⇄ 对比</h2><div class="muted" style="margin-bottom:8px">' + esc(s.name) + " · " + esc(typeof subWkLabel === "function" ? subWkLabel(s) : s.week) + " · " + esc(subTaskName(s)) + "</div>";
   var hasDraft = CC.drafts[id] != null && st && CC.drafts[id] !== st.orig;
   h += '<button class="btn wide" ' + (hasDraft ? "" : "disabled ") + 'onclick="ccDiff(' + jsq(id) + ",'draft')\">原稿 ⇄ 测试副本" + (hasDraft ? "" : "（还没改过）") + "</button>";
   if (same.length) h += '<div class="muted" style="margin:12px 0 4px">同一个学生、同一周的其他任务</div>' + same.map(function (x) { return '<button class="btn ghost wide" onclick="ccDiff(' + jsq(id) + "," + jsq(x.id) + ')">⇄ ' + esc(subTaskName(x)) + "</button>"; }).join("");
@@ -406,7 +406,7 @@ function ccBatchOpen(id) {
   // 关掉批量视窗（结果已经存进编译记录），打开那份作品
   var s = subById(id); if (!s) return;
   closeSheets(true);
-  var ids = T.subs.filter(function (x) { return x.student_id === s.student_id && x.week === s.week; }).map(function (x) { return x.id; });
+  var ids = T.subs.filter(function (x) { return x.student_id === s.student_id && x.week === s.week && !!x.review === !!s.review; }).map(function (x) { return x.id; });
   viewSubs(ids);
 }
 
