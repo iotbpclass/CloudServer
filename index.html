@@ -5533,11 +5533,11 @@ function libsHTML(code) {
   return '<div class="row" style="gap:6px;margin:8px 0;flex-wrap:wrap"><span class="muted">📚 ' + esc(t4("libs")) + "</span>"
     + (l.length ? l.map(function (x) { return '<span class="pill acc mono">' + esc(x) + "</span>"; }).join("") + tipI(esc(t4("lib_tip"))) : '<span class="pill">' + esc(t4("no_libs")) + "</span>") + "</div>";
 }
-function subInoName(s) { return s.week.replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[s.task] || "base") + "." + (s.kind === "mblock" ? "mblock" : "ino"); }
+function subInoName(s) { return (s.level ? s.level + "_" : "") + s.week.replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[s.task] || "base") + "." + (s.kind === "mblock" ? "mblock" : "ino"); }
 function fileDlName(f) { var b = safeTitle(f.title); return b + "." + (f.kind === "photo" ? "jpg" : f.kind); }
 var NAME_OK = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 function safeTitle(n) { var t = String(n || "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/_+/g, "_").replace(/^[_-]+|[_-]+$/g, ""); return (t || "code").slice(0, 60); }
-function wkTitle(week, task) { return String(week).replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[task] || "base"); }
+function wkTitle(week, task, level) { return (level ? level + "_" : "") + String(week).replace(/^W(\d)$/, "W0$1") + "_" + (TASK_SUFFIX[task] || "base"); }
 function kindIcon(k) { return ficonKind(k); }   // D08
 function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
 async function photosHTML(paths) {
@@ -5646,7 +5646,7 @@ async function clCopy(btn, id, what, teacher) {
 }
 async function clEditCopy(id) {
   var s = clSub(id); if (!s) return;
-  var title = wkTitle(s.week, s.task) + "_edit";
+  var title = wkTitle(s.week, s.task, s.level) + "_edit";
   try {
     var r;
     if (s.kind === "mblock") {
@@ -5851,9 +5851,9 @@ async function subPhotosAdd(files) {
 }
 function subPhotoDel(i) { if (STU.busy || !STU.mb.photos[i]) return; URL.revokeObjectURL(STU.mb.photos[i].url); STU.mb.photos.splice(i, 1); setSubKind("mblock"); }
 
-// 交 Code 时打勾：存一份到「我的 Code」，名字 W03_base；同名同种就存成新版本
+// 交 Code 时打勾：存一份到「我的 Code」，名字 L2_W03_base（有 Level，升级后不会跟 L1 的混在一起）；同名同种就存成新版本
 async function keepCopy(kind, task, code, file, week, epoch) {
-  var title = wkTitle(week || ME.class_week, task), path = "", writeStarted = false;
+  var title = wkTitle(week || ME.class_week, task, ME.level), path = "", writeStarted = false;
   try {
     var L = await clLoad(), same = (L.files || []).filter(function (f) { return f.title === title && f.kind === kind; })[0];
     if (epoch != null && !sessionAlive(epoch)) return "";
