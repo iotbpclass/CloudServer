@@ -30,7 +30,8 @@ function fpDefaultDays(y) {
     var cal = typeof schCal === "function" ? schCal() : null;
     // 也避开公共假期（「最后一个有上课的星期六」）：一直往前找到可以上课的那个
     var hol = ((cal && cal.holidays) || []).filter(function (h) { return h && h.off !== false; }).map(function (h) { return h.d; });
-    for (var k = 0; k < 4 && (((!cal || cal.fifth_off !== false) && d.getUTCDate() >= 29) || hol.indexOf(fpIso(d)) >= 0); k++) d.setUTCDate(d.getUTCDate() - 7);
+    // 第五周补课开着、这个月有公假 → 第五个星期六有上课，可以当成品化日
+    for (var k = 0; k < 4 && (((!cal || cal.fifth_off !== false) && d.getUTCDate() >= 29 && !(typeof schFifthMakeup === "function" && schFifthMakeup(fpIso(d)))) || hol.indexOf(fpIso(d)) >= 0); k++) d.setUTCDate(d.getUTCDate() - 7);
     return fpIso(d);
   });
 }
@@ -87,7 +88,7 @@ function fpSheet(year) {
   var rows = b.querySelector("#fpRows"), list = cur.slice();
   function paint() {
     rows.innerHTML = list.map(function (d, i) {
-      var cal = typeof schCal === "function" ? schCal() : null, fifth = d && Number(d.slice(8, 10)) >= 29 && (!cal || cal.fifth_off !== false);
+      var cal = typeof schCal === "function" ? schCal() : null, fifth = d && Number(d.slice(8, 10)) >= 29 && (!cal || cal.fifth_off !== false) && !(typeof schFifthMakeup === "function" && schFifthMakeup(d));
       var wd = weekdayOf(d), warn = d && d.slice(0, 4) !== String(y) ? "不是 " + y + " 年" : (wd !== null && wd !== 5 ? "不是星期六（星期" + WD[wd] + "）" : (fifth ? "这天是第五个星期六（平常不上课），成品化照样会做" : ""));
       return '<div class="fp-row"><span class="fp-n">' + "①②③④⑤⑥⑦⑧"[i] + '</span><input type="date" value="' + esc(d) + '" min="' + y + '-01-01" max="' + y + '-12-31" data-i="' + i + '" aria-label="成品化周 ' + (i + 1) + '">'
         + (warn ? '<small class="fp-warn">⚠ ' + esc(warn) + "</small>" : '<small class="muted">' + (d ? "星期" + WD[wd] : "") + "</small>")
