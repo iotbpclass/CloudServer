@@ -175,12 +175,13 @@ function crsWeekHTML(lv, wk) {
     + '<button class="btn ghost sm" onclick="crsBom(\'' + wk + '\')">📋 改零件</button></div></div>';
   return h;
 }
+// 程序的顺序（跟数据库 course_task_rank 一样）：Task1, Task2… → 其他名字 → 完整版 → 挑战1 → 挑战2
 function crsTaskRank(t) {
   var m;
   if ((m = /^Task(\d+)$/.exec(t || ""))) return Number(m[1]);
-  if ((m = /^挑战(\d+)$/.exec(t || ""))) return 50 + Number(m[1]);
-  if (t === "完整版") return 80;
-  return 90;
+  if (t === "完整版") return 200;
+  if ((m = /^挑战(\d+)$/.exec(t || ""))) return 300 + Number(m[1]);
+  return 100;
 }
 function crsChip(l) {
   var label = l.kind === "code" ? (l.task || l.title) : (l.kind === "pdf" ? "PDF" : "简报");
@@ -353,51 +354,74 @@ async function crsScan(restart) {
    「完整版」开放（每个班、每一周分开）+ 学生端「📘 每周资料」
    setup_course2.sql：course_release、course_release_set、my_course_links
    ================================================================= */
-// 老师：哪些 Level × 周有完整版、哪些班开放了（loadTeacher 时载入）
+// 学生版程序一样一样开：Task1 → Task2 → …（其他名字）→ 完整版 → 挑战1 → 挑战2；上课隔天整条自动开
+// 老师：每个 Level × 周有哪些程序（照链的顺序）、每个班开到哪里（loadTeacher 时载入）
 async function crsTeacherLoad() {
   if (!T) return;
   try {
     var r = await Promise.all([
-      sb.from("course_links").select("level,week").eq("task", "完整版").eq("audience", "student"),
-      sb.from("course_release").select("class_id,week"),
+      sb.from("course_links").select("level,week,task").eq("kind", "code").eq("audience", "student"),
+      sb.from("course_release").select("*"),
     ]);
-    var full = {}, rel = {};
-    if (!r[0].error) (r[0].data || []).forEach(function (x) { full[x.level + "|" + x.week] = true; });
-    if (!r[1].error) (r[1].data || []).forEach(function (x) { rel[x.class_id + "|" + x.week] = true; });
-    T.crsFull = full; T.crsRel = rel; T.crsRelReady = !r[1].error;
+    var chain = {}, rel = {};
+    if (!r[0].error) (r[0].data || []).forEach(function (x) { var k = x.level + "|" + x.week; chain[k] = chain[k] || []; if (chain[k].indexOf(x.task) < 0) chain[k].push(x.task); });
+    Object.keys(chain).forEach(function (k) { chain[k].sort(crsTaskCmp); });
+    if (!r[1].error) (r[1].data || []).forEach(function (x) { rel[x.class_id + "|" + x.week + "|" + (x.what || "完整版")] = true; });
+    T.crsChain = chain; T.crsRel = rel;
   } catch (e) {}
 }
-function crsHasFull(lv, wk) { return !!(T && T.crsFull && T.crsFull[lv + "|" + wk]); }
-function crsIsRel(cid, wk) { return !!(T && T.crsRel && T.crsRel[cid + "|" + wk]); }
-async function crsRelToggle(cid, wk, on) {
-  var c = findClass(cid);
-  if (!on && !(await ask({ title: "收回完整版？", text: (c ? c.name + " " : "") + wk + " 的完整版程序，学生就看不到了。", yes: "收回" }))) return;
-  var r = await sb.rpc("course_release_set", { p_class: cid, p_week: wk, p_on: !!on });
-  var j = r.error ? { ok: false, error: /course_release_set/.test(r.error.message || "") ? "还没跑 setup_course2.sql" : friendlyDbError(r.error) } : r.data;
+function crsTaskCmp(a, b) { return crsTaskRank(a) - crsTaskRank(b) || String(a).localeCompare(String(b)); }
+function crsChain(lv, wk) { return (T && T.crsChain && T.crsChain[lv + "|" + wk]) || []; }
+function crsIsRel(cid, wk, task) { return !!(T && T.crsRel && T.crsRel[cid + "|" + wk + "|" + task]); }
+// 这个班开到第几样（前面连续开着的数量）
+function crsOpenN(c, wk) { var ch = crsChain(c.level, wk), n = 0; while (n < ch.length && crsIsRel(c.id, wk, ch[n])) n++; return n; }
+// 这个班这一周已经过了上课那天 → 自动全开
+function crsAutoOpen(c, wk) { var d = String((c && c.sessions || {})[wk] || ""); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < todayMYT(); }
+function crsTaskLabel(t) { var m; if ((m = /^Task(\d+)$/.exec(t || ""))) return "Task " + m[1]; if ((m = /^挑战(\d+)$/.exec(t || ""))) return "挑战 " + m[1]; return t; }
+async function crsRelToggle(cid, wk, task, on) {
+  var c = findClass(cid), nm = crsTaskLabel(task);
+  if (!on) {
+    var ch = c ? crsChain(c.level, wk) : [], after = ch.slice(ch.indexOf(task) + 1).filter(function (t) { return crsIsRel(cid, wk, t); });
+    if (!(await ask({ title: "收回 " + nm + "？", text: (c ? c.name + " " : "") + wk + "：学生看不到 " + nm + (after.length ? "，后面的 " + after.map(crsTaskLabel).join("、") + " 也一起收回" : "") + "。\n（上课隔天还是会全部自动开。）", yes: "收回" }))) return;
+  }
+  var r = await sb.rpc("course_release_set", { p_class: cid, p_week: wk, p_on: !!on, p_what: task });
+  var j = r.error ? { ok: false, error: /course_release_set|function/.test(r.error.message || "") ? "还没跑 setup_course3.sql" : friendlyDbError(r.error) } : r.data;
   if (!j || !j.ok) { toast((j && j.error) || "不成功", true); return; }
   T.crsRel = T.crsRel || {};
-  if (on) T.crsRel[cid + "|" + wk] = true; else delete T.crsRel[cid + "|" + wk];
-  toast(on ? "🔓 " + (c ? c.name + " " : "") + wk + " 完整版开放了" : "🔒 收回了");
+  if (on) T.crsRel[cid + "|" + wk + "|" + task] = true;
+  else if (c) crsChain(c.level, wk).slice(crsChain(c.level, wk).indexOf(task)).forEach(function (t) { delete T.crsRel[cid + "|" + wk + "|" + t]; });
+  toast(on ? "🔓 " + (c ? c.name + " " : "") + wk + " " + nm + " 开放了" : "🔒 收回了");
   if (/^#\/t\/course/.test(location.hash)) crsDraw(); else route();
 }
-// 课堂工作台的按钮（这个班现在这一周有完整版才出现）
+// 课堂工作台：「🔓 开放 下一样」+「↩ 收回 上一样」（已经自动全开的周不出）
 function crsRelBtnHTML(c) {
-  if (!c || isDemoCls(c) || !crsHasFull(c.level, c.week)) return "";
-  var on = crsIsRel(c.id, c.week);
-  return '<button class="btn ' + (on ? "ghost" : "") + '" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(c.week) + "," + (on ? "false" : "true") + ')" title="'
-    + (on ? "学生现在看得到 " + c.week + " 的完整版程序，按一下收回" : "学生在「📚 资源」看得到 " + c.week + " 的完整版程序（所有 Task 的最终版）") + '">'
-    + (on ? "🔒 收回完整版 " : "🔓 开放完整版 ") + esc(c.week) + "</button>";
+  if (!c || isDemoCls(c) || crsAutoOpen(c, c.week)) return "";
+  var ch = crsChain(c.level, c.week); if (!ch.length) return "";
+  var n = crsOpenN(c, c.week), h = "";
+  var done = ch.slice(0, n).map(crsTaskLabel).join("、");
+  if (n < ch.length) h += '<button class="btn" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(c.week) + "," + jsq(ch[n]) + ',true)" title="'
+    + esc((done ? "已开放：" + done + "。" : "程序还没开放。") + "按一下让学生在「📚 资源」看得到 " + crsTaskLabel(ch[n]) + "（不按的话，上课隔天全部自动开）") + '">🔓 开放 ' + esc(crsTaskLabel(ch[n])) + "</button>";
+  else h += '<span class="tc-status" title="' + esc("已开放：" + done) + '"><span></span>✅ ' + esc(c.week) + " 程序全开了</span>";
+  if (n > 0) h += '<button class="btn ghost sm" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(c.week) + "," + jsq(ch[n - 1]) + ',false)" title="' + esc("已开放：" + done) + '">↩ 收回 ' + esc(crsTaskLabel(ch[n - 1])) + "</button>";
+  return h;
 }
-// 📘 课程编辑页：这一周的完整版开给哪些班
+// 📘 课程编辑页：每个班一行，照顺序显示开到哪里；点「下一样」开、点「最后开的」收
 function crsRelRowHTML(lv, wk) {
-  if (!crsLinks(wk).some(function (l) { return l.task === "完整版" && l.audience === "student"; })) return "";
+  var ch = crsChain(lv, wk);
   var cls = ((T && T.classes) || []).filter(function (c) { return c.level === lv && !c.archived && !c.demo; });
-  if (!cls.length) return "";
-  return '<div class="crs-sec"><small>完整版</small>' + cls.map(function (c) {
-    var on = crsIsRel(c.id, wk);
-    return '<button type="button" class="crs-chip' + (on ? "" : " t") + '" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(wk) + "," + (on ? "false" : "true") + ')" title="'
-      + (on ? "已开放给这个班，按一下收回" : "还没开放，按一下开放给这个班") + '"><span>' + (on ? "🔓 " : "🔒 ") + esc(c.name) + "</span></button>";
-  }).join("") + "</div>";
+  if (!ch.length || !cls.length) return "";
+  return cls.map(function (c) {
+    if (crsAutoOpen(c, wk)) return '<div class="crs-sec"><small>' + esc(c.name) + '</small><span class="muted" style="font-size:12.5px">✅ 上过了，程序全部自动开放</span></div>';
+    var n = crsOpenN(c, wk);
+    return '<div class="crs-sec"><small title="这个班的程序开放进度">' + esc(c.name) + "</small>" + ch.map(function (t, i) {
+      var lab = esc(crsTaskLabel(t));
+      if (i < n) return i === n - 1
+        ? '<button type="button" class="crs-chip" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(wk) + "," + jsq(t) + ',false)" title="开放了，按一下收回"><span>🔓 ' + lab + "</span></button>"
+        : '<span class="crs-chip" title="开放了"><span>🔓 ' + lab + "</span></span>";
+      if (i === n) return '<button type="button" class="crs-chip t" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(wk) + "," + jsq(t) + ',true)" title="下一样，按一下开放"><span>🔒 ' + lab + " ▸</span></button>";
+      return '<span class="crs-chip t" style="opacity:.5" title="要先开前面的"><span>🔒 ' + lab + "</span></span>";
+    }).join("") + "</div>";
+  }).join("");
 }
 
 // 学生：📚 资源 页最上面
@@ -413,7 +437,9 @@ function stuCourseHTML() {
   if (!L.length || ME.role !== "student") return "";
   var weeks = [];
   L.forEach(function (l) { if (weeks.indexOf(l.week) < 0) weeks.push(l.week); });
-  weeks.sort(function (a, b) { return weekNum(b) - weekNum(a); });
+  var dOf = {}; L.forEach(function (l) { if (l.date && (!dOf[l.week] || l.date > dOf[l.week])) dOf[l.week] = l.date; });
+  var cur = ME.class_week || "";
+  weeks.sort(function (a, b) { return (b === cur) - (a === cur) || String(dOf[b] || "").localeCompare(String(dOf[a] || "")) || weekNum(b) - weekNum(a); });
   function wkHTML(wk) {
     var its = L.filter(function (l) { return l.week === wk; }), topic = topicOf(ME.level, wk) || "";
     var decks = its.filter(function (l) { return l.kind === "deck" || l.kind === "pdf"; });
