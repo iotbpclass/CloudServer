@@ -2149,6 +2149,7 @@ async function loadTeacher() {
     if (typeof repLoad === "function") await repLoad();
     if (typeof fpLoad === "function") await fpLoad();   // 成品化日期设定
     if (typeof schCalLoad === "function") { await schCalLoad(); schTickStart(); }   // 行事历 + 自动开课的备用检查
+    if (typeof crsTeacherLoad === "function") await crsTeacherLoad();   // 「完整版」开放（course.js）
     return ok !== false;
   } catch (e) {
     toast("载入失败：" + friendlyDbError(e), true);
@@ -2351,6 +2352,7 @@ function teacherCenterHTML(list) {
   if (waitingHelp().length) h += '<button class="btn ghost" onclick="teacherHelpFocus()"><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 查看举手队列（全班级 ' + waitingHelp().length + '）</button>';
   h += '</div></div><div class="p52-action-group"><div class="p52-action-label">教学工具</div><div class="tc-actions"><button class="btn ghost" onclick="openProjector(' + id + ')"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button><button class="btn ghost" onclick="teacherFilesFor(' + id + ',\'code\')"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 发 Code / 文件</button>';
   if (!demo) h += '<button class="btn ghost" onclick="teacherTrackerFor(' + id + ')"><span class=ui-glyph data-ui-icon=chart aria-hidden=true></span> 学生进度</button>';
+  if (!demo && typeof crsRelBtnHTML === "function") h += crsRelBtnHTML(c);   // 🔓 开放完整版（这一周有完整版才出现）
   if (!demo && typeof invAllocFor === "function") h += '<button class="btn ghost" onclick="invAllocFor(' + id + ')" title="每个学生一份专属零件（UNO、面包板…），只扣可用、实物不变">🎒 发专属零件</button>';
 
   h += '</div></div></div>';
@@ -5282,7 +5284,8 @@ async function loadStudent() {
   if (bad) throw bad.error;
   var progress = {};
   if (!demo) (r[0].data || []).forEach(function(p){progress[p.week] = p;});
-  S = {progress:progress, files:r[demo ? 0 : 1].data || []};
+  S = {progress:progress, files:r[demo ? 0 : 1].data || [], course:[]};
+  if (!demo) { try { var rc = await sb.rpc("my_course_links"); if (!rc.error && Array.isArray(rc.data)) S.course = rc.data; } catch (e) {} }   // 📘 每周资料（course.js）
   STU.mates = null;
   var ok = await loadSubmissionData(demo);
   if (!sessionAlive(epoch)) return false;
@@ -5375,7 +5378,7 @@ async function studentRefreshPage(which) {
     if(r.error)throw r.error;
     if(!sessionAlive(epoch)||location.hash!==hash||!S)return;
     if(which==="progress"){var data={};(r.data||[]).forEach(function(p){data[p.week]=p;});S.progress=data;stuProgress();}
-    else {S.files=r.data||[];stuFiles();}
+    else {S.files=r.data||[];if(ME.role==="student"){try{var rc=await sb.rpc("my_course_links");if(!rc.error&&Array.isArray(rc.data))S.course=rc.data;}catch(e){}}stuFiles();}
   }catch(e){if(sessionAlive(epoch)&&location.hash===hash)toast(friendlyDbError(e),true);}
   finally{if(sessionAlive(epoch)){STU.pageRefreshBusy=false;if($("stPageRefresh"))$("stPageRefresh").disabled=false;}}
 }
@@ -5442,6 +5445,7 @@ function stuFiles() {
   });
   var weeks=Array.from(new Set(list.map(function(f){return f.week||"";})));
   var h=whoHTML()+'<div class="p53-pagehead"><div><div class="st-kicker">RESOURCES · '+studentText("课堂资料","CLASS MATERIALS")+'</div><h1>'+esc(tx("files"))+'</h1><p>'+studentText("找范例程序、讲义和课堂文件。","Find examples, slides and class files.")+'</p></div><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')"><span class="ui-glyph" data-ui-icon="refresh" aria-hidden="true"></span> '+studentText("刷新资料","Refresh files")+'</button>'+((S.files||[]).length?'<button class="btn '+(STU.filePick?'':'ghost ')+'sm" type="button" onclick="stuFilePickToggle()">'+(STU.filePick?studentText("✓ 完成选择","✓ Done"):studentText("☑ 选多个下载","☑ Select to download"))+'</button>':'')+'</div>';
+  if(typeof stuCourseHTML==="function")h+=stuCourseHTML();   // 📘 每周资料（老师 Drive 上的简报、程序）
   if(!list.length){STU.filesWeek="";$("app").innerHTML=h+'<div class="card">'+emptyState("none",tx("no_files"),studentText("老师发了讲义或范例，就会出现在这里。","Your teacher's slides and examples will show up here."))+'</div>';return;}
   h+='<section class="card p53-resource-filter"><div class="p53-resource-controls"><label>'+studentText("搜索资料","Search files")+'<input id="p53FileSearch" type="search" placeholder="'+studentText("文件名、主题、说明","Name, topic, description")+'" oninput="studentResourceFilter()"></label><label>'+studentText("周次","Week")+'<select id="p53FileWeek" onchange="studentResourceFilter()"><option value="">'+studentText("全部周次","All weeks")+'</option>'+weeks.map(function(w){return '<option value="'+esc(w||"__general__")+'">'+esc(w?(w+(w===cur?studentText(" · 本周"," · Current week"):"")):tx("general"))+'</option>';}).join("")+'</select></label><button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filters")+'</button></div><p id="p53FileCount" role="status">'+studentText("显示 ","Showing ")+list.length+studentText(" 份资料"," files")+'</p></section><div id="p53Resources">';
   var last=null;
