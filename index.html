@@ -1265,6 +1265,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="takeround.js"></script>
 <script src="ical.js"></script>
 <script src="inv.js"></script>
+<script src="course.js"></script>
 <script src="promote.js"></script>
 <script src="report.js"></script>
 <script src="uikit.js"></script>
@@ -1799,6 +1800,7 @@ function navActive() {
   if (["games", "stars", "play", "quiz", "chal", "pets", "friends"].indexOf(p) >= 0) return "quiz";
   if (p === "precheck" || p === "tests") return "settings";
   if (p === "inv") return "takehome";
+  if (p === "course") return "files";
   return p;
 }
 // One shared source for the classroom red dot, sub-navigation and actionable list.
@@ -3104,7 +3106,7 @@ function pageFiles() {
   levels.forEach(function (l) { opts += '<option value="level:' + esc(l) + '">📢 全部 ' + esc(l) + " 班</option>"; });
   if (!opts) opts = '<option value="">（先开一个班）</option>';
   var ip = infoPair("选发给哪个班（或某个 Level 的全部班）、第几周。学生登入后在「文件」看得到他们班<b>整年</b>所有周的文件。<br>同一个班、同一周、同一个文件名再发一次，会换成新的。单个文件最多 30 MB。");
-  var h = '<div class="tc-shortcuts"><span class="tc-kicker">教学资源</span><button class="btn ghost sm" onclick="go(\'#/t/quiz\')">📝 问答 / 题库</button><button class="btn ghost sm" onclick="go(\'#/t/chal\')">🧩 挑战</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">TEACHING RESOURCES / 教学资源</div><h1>教学资源</h1><p>发放本周资料，管理已发布文件</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box
+  var h = '<div class="tc-shortcuts"><span class="tc-kicker">教学资源</span><button class="btn ghost sm" onclick="go(\'#/t/quiz\')">📝 问答 / 题库</button><button class="btn ghost sm" onclick="go(\'#/t/chal\')">🧩 挑战</button><button class="btn ghost sm" onclick="go(\'#/t/course\')">📘 课程编辑</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">TEACHING RESOURCES / 教学资源</div><h1>教学资源</h1><p>发放本周资料，管理已发布文件</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box
     + '<div class="p52-files-grid"><section class="p52-publish card"><div class="p52-sectionhead"><h2>发布资料</h2><span class="pill">最多 30 MB / 文件</span></div><div class="grid2"><div><label for="fTarget">发给哪个班</label><select id="fTarget" onchange="UI.filesTarget=this.value;fillFileWeeks()">' + opts + '</select><div id="fExtra" class="bk-xcls"></div></div>'
     + '<div><label for="fWeek">第几周</label><select id="fWeek" onchange="UI.filesWeek=this.value"></select></div>'
     + '<div><label for="fName">文件名（例如 W05_FL.ino）</label><input id="fName"></div><div><label for="fDesc">说明（可选）</label><input id="fDesc" placeholder="例如：今天的范例程序"></div></div>'
@@ -3343,7 +3345,7 @@ async function pageSettings() {
   if (pushOk) { try { var reg = await navigator.serviceWorker.ready; pushOn = !!(await reg.pushManager.getSubscription()); } catch (e) {} }
   var ipB = infoPair("连接时请选 <b>IoT 课程的 Google 账号</b>。<br>资料一有改动，最多 1 分钟就自动备份到 Google Drive 的「自动工程实作课_云端备份」文件夹：<br>· <b>latest.json</b>：永远是最新的一份（不含学生交的 Code 本身，比较小）<br>· <b>daily_日期.json</b>：每天一份<b>完整</b>的（有 Code），晚上 10 点后再更新一次，留 60 天<br>网页关着也会备份（是 Supabase 自己每分钟检查）。老师的文件本身不备份（原档在你那边）。");
   var ipP = infoPair("6 天没有登入老师页，就推播提醒你（早上 9 点到晚上 9 点，一天最多一次），免得 Supabase 闲置 7 天被暂停。<br>另外 GitHub 每 3 天也会自动碰一下 Supabase。<br><b>iPhone</b>：要先用 Safari「分享 → 加到主画面」，从主画面打开这个 app，才开得了推播。");
-  var ipC = infoPair("课程表（每周主题、挑战、小游戏第几周开）来自 <b>course.json</b>，跟 Server.py 的 Course/course.json 是同一份。<br>放在 Supabase 的私人空间，只有登入的人拿得到。要更新就在这里再上传一次（覆盖）。");
+  var ipC = infoPair("课程表（每周主题、挑战、作品名）现在放在<b>数据库</b>，在「📚 教学资源 → 📘 课程编辑」直接改；已经有班上过的周会锁住。<br>还没导入的话，app 会先用旧的 course.json，到课程编辑页按「📥 从 course.json 导入」搬一次就好。");
   var repoCourse = await repoCourseStillThere();
   var weeksListed = COURSE ? LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · ") : "";
   var h1 = '<div class="p52-pagehead"><div><div class="p52-eyebrow">SETTINGS / 系统设定</div><h1>系统设定</h1><p>备份、课程资料与设备提醒</p></div></div>';
@@ -3361,10 +3363,10 @@ async function pageSettings() {
         : '<div class="acts"><button class="btn" onclick="pushOnFn()">🔔 这台装置开推播</button></div>'))
     + "</div>";
   var cCourse = '<div class="card"><h2>📘 课程资料 ' + ipC.btn + "</h2>" + ipC.box
-    + (COURSE_SRC === "cloud" ? '<div class="okbox">✅ course.json 在 Supabase 私人空间</div><div class="muted" style="margin-top:6px">' + esc(weeksListed) + "</div>"
-      : (COURSE ? '<div class="err">⚠ 现在用的是 GitHub repo 里的 course.json（公开的）。在下面上传一次，再去 GitHub 把 course.json 删掉。</div>' : '<div class="err">还没有 course.json → 在下面选 Server.py 旁边 Course 文件夹里的 course.json 上传。</div>'))
-    + (repoCourse && COURSE_SRC === "cloud" ? '<div class="err" style="margin-top:8px">⚠ GitHub repo 里还有一份 course.json，谁都下载得到 → 去 GitHub 把它删掉。</div>' : "")
-    + '<div class="filerow"><input type="file" id="courseUp" accept=".json,application/json"><button class="btn ghost" onclick="uploadCourse()"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 上传 course.json</button></div>'
+    + (COURSE_SRC === "db" ? '<div class="okbox">✅ 课程表在数据库</div><div class="muted" style="margin-top:6px">' + esc(weeksListed) + "</div>"
+      : (COURSE ? '<div class="err">⚠ 还在用旧的 course.json' + (COURSE_SRC === "repo" ? "（GitHub repo 里那份，公开的）" : "") + '，去课程编辑页导入一次。</div>' : '<div class="err">还没有课程表 → 去课程编辑页导入 course.json。</div>'))
+    + (repoCourse ? '<div class="err" style="margin-top:8px">⚠ GitHub repo 里还有一份 course.json，谁都下载得到 → 去 GitHub 把它删掉。</div>' : "")
+    + '<div class="acts"><button class="btn" onclick="go(\'#/t/course\')">📘 打开课程编辑</button></div>'
     + "</div>";
   var cAcct = '<div class="card"><h2>👤 老师账号</h2><div class="sub">' + esc(sess && sess.user ? sess.user.email : "") + '</div><div class="acts"><button class="btn red" onclick="teacherLogout()">退出登入</button></div>'
     + '<div class="muted" style="margin-top:12px">版本：' + esc(CFG.VERSION || "") + "</div></div>";
@@ -3381,8 +3383,8 @@ async function pageSettings() {
       sub: st.connected ? "已连接 · 最后备份 " + (st.last_at ? fmtTime(st.last_at) : "—") : "还没连接 · 现在没有自动备份",
       warn: !st.connected || !!st.last_error, html: cBackup },
     { k: "course", g: "资料", ic: "📘", bg: "#6366f1", t: "课程资料",
-      sub: COURSE_SRC === "cloud" ? "course.json 在云端" + (weeksListed ? " · " + weeksListed : "") : (COURSE ? "⚠ 还在用 GitHub 上那份" : "还没上传 course.json"),
-      warn: COURSE_SRC !== "cloud" || !!repoCourse, html: cCourse },
+      sub: COURSE_SRC === "db" ? "课程表在数据库" + (weeksListed ? " · " + weeksListed : "") : (COURSE ? "⚠ 还在用旧的 course.json" : "还没有课程表"),
+      warn: COURSE_SRC !== "db" || !!repoCourse, html: cCourse },
     { k: "sched", g: "上课时间", ic: "🤖", bg: "#0ea5e9", t: "自动上课 / 行事历",
       sub: autoN + " / " + actCls.length + " 个班自动上课 · " + hsN + " 个假期", warn: actCls.length > 0 && autoN < actCls.length,
       html: typeof schSettingsCard === "function" ? schSettingsCard() : "" },
@@ -5217,10 +5219,11 @@ async function pagePrecheck() {
   var noPhone = T.students.filter(function (s) { return !waNumber(s.phone); });
   if (noPhone.length) add("warn", noPhone.length + " 位学生没有家长电话", noPhone.slice(0, 12).map(function (s) { return s.name; }).join("、") + (noPhone.length > 12 ? "…" : "") + "。WhatsApp 家长要用。");
   add(T.files.length ? "ok" : "warn", T.files.length ? "发给学生的文件：" + T.files.length + " 个" : "还没发文件", T.files.length ? "学生登入后在「文件」看得到。" : "第一堂要用的范例可以先发好。");
-  if (COURSE_SRC === "cloud") add("ok", "课程表 course.json 在私人空间", LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · "));
-  else if (COURSE) add("warn", "course.json 还在公开的 GitHub repo", "去「⚙️ 设定」上传 course.json，再去 GitHub 把 repo 里的 course.json 删掉。");
-  else add("fail", "读不到 course.json", "去「⚙️ 设定」上传 Server.py 旁边 Course 文件夹里的 course.json。");
-  if (COURSE_SRC === "cloud" && await repoCourseStillThere()) add("warn", "GitHub repo 里还有 course.json", "谁都下载得到 → 去 GitHub 删掉它（私人空间那份已经在用了）。");
+  if (COURSE_SRC === "db") add("ok", "课程表在数据库", LEVELS.map(function (l) { return l + " " + (((COURSE.curriculum || {})[l] || {}).w || []).length + " 周"; }).join(" · "));
+  else if (COURSE_SRC === "cloud") add("warn", "课程表还在用旧的 course.json", "去「📚 教学资源 → 📘 课程编辑」按「📥 从 course.json 导入」搬进数据库。");
+  else if (COURSE) add("warn", "course.json 还在公开的 GitHub repo", "去「📘 课程编辑」导入，再去 GitHub 把 repo 里的 course.json 删掉。");
+  else add("fail", "读不到课程表", "去「📚 教学资源 → 📘 课程编辑」导入 course.json。");
+  if (await repoCourseStillThere()) add("warn", "GitHub repo 里还有 course.json", "谁都下载得到 → 去 GitHub 删掉它（私人空间那份已经在用了）。");
   try {
     await loadGamesCatalog(true);
     var gMiss = GZ.games.filter(function (g) { return !gameReady(g); });
@@ -5265,7 +5268,7 @@ async function pagePrecheck() {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", sched: "pageSchedule", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests", inv: "pageInv" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", sched: "pageSchedule", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests", inv: "pageInv", course: "pageCourse" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页

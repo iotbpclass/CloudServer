@@ -1270,7 +1270,12 @@ async function doDemoTransfer(cid, mid) {
 var COURSE_SRC = "";
 async function loadCourseFromCloud() {
   COURSE = null; COURSE_SRC = "";
+  // 新的做法：课程表在数据库（📘 课程编辑页改）。还没导入 / 还没跑 setup_course.sql → 退回 course.json
   try {
+    var g = await sb.rpc("course_get");
+    if (!g.error && g.data && g.data.curriculum) { COURSE = g.data; COURSE_SRC = "db"; }
+  } catch (e) { COURSE = null; }
+  if (!COURSE) try {
     var d = await sb.storage.from(ASSETS).download("course.json");
     if (!d.error) { COURSE = JSON.parse(await d.data.text()); COURSE_SRC = "cloud"; }
   } catch (e) { COURSE = null; }

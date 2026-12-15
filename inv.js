@@ -323,6 +323,7 @@ function invBomEdit(wk) {
     var j = await invRpc("inv_bom_set", { p_level: lv, p_week: wk, p_items: out });
     if (!j.ok) { toast(j.error || "不成功", true); return; }
     b.close(); toast("✔ " + lv + " " + wk + " 存好了"); invReload();
+    if (typeof crsAfterBom === "function") crsAfterBom(lv, wk);   // 从 📘 课程编辑页打开的，回去刷新
   };
 }
 
