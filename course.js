@@ -170,6 +170,7 @@ function crsWeekHTML(lv, wk) {
   // 零件
   h += '<div class="crs-sec"><small>零件</small>' + (b.length ? b.map(function (x) { return '<span class="crs-chip"><span>' + esc(crsItemName(x.item)) + " ×" + x.qty + "</span></span>"; }).join("") : '<span class="muted" style="font-size:12.5px">没有零件清单</span>') + "</div>";
 
+  h += crsRelRowHTML(lv, wk);
   h += '<div class="crs-acts"><button class="btn ghost sm" onclick="crsEdit(\'' + wk + '\')">' + (locked ? "🔒 看内容" : "✏️ 改内容") + "</button>"
     + '<button class="btn ghost sm" onclick="crsBom(\'' + wk + '\')">📋 改零件</button></div></div>';
   return h;
@@ -346,4 +347,85 @@ async function crsScan(restart) {
   CRS.busy = false;
   CRS.scan = { state: "fail", canContinue: true, msg: "扫了 8 轮还没扫完（文件太多）。进度有存起来。" };
   crsScanPaint();
+}
+
+/* =================================================================
+   「完整版」开放（每个班、每一周分开）+ 学生端「📘 每周资料」
+   setup_course2.sql：course_release、course_release_set、my_course_links
+   ================================================================= */
+// 老师：哪些 Level × 周有完整版、哪些班开放了（loadTeacher 时载入）
+async function crsTeacherLoad() {
+  if (!T) return;
+  try {
+    var r = await Promise.all([
+      sb.from("course_links").select("level,week").eq("task", "完整版").eq("audience", "student"),
+      sb.from("course_release").select("class_id,week"),
+    ]);
+    var full = {}, rel = {};
+    if (!r[0].error) (r[0].data || []).forEach(function (x) { full[x.level + "|" + x.week] = true; });
+    if (!r[1].error) (r[1].data || []).forEach(function (x) { rel[x.class_id + "|" + x.week] = true; });
+    T.crsFull = full; T.crsRel = rel; T.crsRelReady = !r[1].error;
+  } catch (e) {}
+}
+function crsHasFull(lv, wk) { return !!(T && T.crsFull && T.crsFull[lv + "|" + wk]); }
+function crsIsRel(cid, wk) { return !!(T && T.crsRel && T.crsRel[cid + "|" + wk]); }
+async function crsRelToggle(cid, wk, on) {
+  var c = findClass(cid);
+  if (!on && !(await ask({ title: "收回完整版？", text: (c ? c.name + " " : "") + wk + " 的完整版程序，学生就看不到了。", yes: "收回" }))) return;
+  var r = await sb.rpc("course_release_set", { p_class: cid, p_week: wk, p_on: !!on });
+  var j = r.error ? { ok: false, error: /course_release_set/.test(r.error.message || "") ? "还没跑 setup_course2.sql" : friendlyDbError(r.error) } : r.data;
+  if (!j || !j.ok) { toast((j && j.error) || "不成功", true); return; }
+  T.crsRel = T.crsRel || {};
+  if (on) T.crsRel[cid + "|" + wk] = true; else delete T.crsRel[cid + "|" + wk];
+  toast(on ? "🔓 " + (c ? c.name + " " : "") + wk + " 完整版开放了" : "🔒 收回了");
+  if (/^#\/t\/course/.test(location.hash)) crsDraw(); else route();
+}
+// 课堂工作台的按钮（这个班现在这一周有完整版才出现）
+function crsRelBtnHTML(c) {
+  if (!c || isDemoCls(c) || !crsHasFull(c.level, c.week)) return "";
+  var on = crsIsRel(c.id, c.week);
+  return '<button class="btn ' + (on ? "ghost" : "") + '" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(c.week) + "," + (on ? "false" : "true") + ')" title="'
+    + (on ? "学生现在看得到 " + c.week + " 的完整版程序，按一下收回" : "学生在「📚 资源」看得到 " + c.week + " 的完整版程序（所有 Task 的最终版）") + '">'
+    + (on ? "🔒 收回完整版 " : "🔓 开放完整版 ") + esc(c.week) + "</button>";
+}
+// 📘 课程编辑页：这一周的完整版开给哪些班
+function crsRelRowHTML(lv, wk) {
+  if (!crsLinks(wk).some(function (l) { return l.task === "完整版" && l.audience === "student"; })) return "";
+  var cls = ((T && T.classes) || []).filter(function (c) { return c.level === lv && !c.archived && !c.demo; });
+  if (!cls.length) return "";
+  return '<div class="crs-sec"><small>完整版</small>' + cls.map(function (c) {
+    var on = crsIsRel(c.id, wk);
+    return '<button type="button" class="crs-chip' + (on ? "" : " t") + '" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(wk) + "," + (on ? "false" : "true") + ')" title="'
+      + (on ? "已开放给这个班，按一下收回" : "还没开放，按一下开放给这个班") + '"><span>' + (on ? "🔓 " : "🔒 ") + esc(c.name) + "</span></button>";
+  }).join("") + "</div>";
+}
+
+// 学生：📚 资源 页最上面
+function stuCrsTask(t) {
+  var m;
+  if ((m = /^Task(\d+)$/.exec(t || ""))) return "Task " + m[1];
+  if ((m = /^挑战(\d+)$/.exec(t || ""))) return studentText("挑战 " + m[1], "Challenge " + m[1]);
+  if (t === "完整版") return studentText("⭐ 完整版", "⭐ Full version");
+  return t;
+}
+function stuCourseHTML() {
+  var L = (S && S.course) || [];
+  if (!L.length || ME.role !== "student") return "";
+  var weeks = [];
+  L.forEach(function (l) { if (weeks.indexOf(l.week) < 0) weeks.push(l.week); });
+  weeks.sort(function (a, b) { return weekNum(b) - weekNum(a); });
+  function wkHTML(wk) {
+    var its = L.filter(function (l) { return l.week === wk; }), topic = topicOf(ME.level, wk) || "";
+    var decks = its.filter(function (l) { return l.kind === "deck" || l.kind === "pdf"; });
+    var codes = its.filter(function (l) { return l.kind === "code"; }).sort(function (a, b) { return crsTaskRank(a.task) - crsTaskRank(b.task) || String(a.task).localeCompare(String(b.task)); });
+    return '<div class="crs-wk"><div class="crs-hd"><span class="w">' + esc(wk) + '</span><div class="t"><b>' + esc(topic || wk) + "</b></div></div>"
+      + (decks.length ? '<div class="crs-sec">' + decks.map(function (l) { return '<a class="crs-chip" href="' + esc(l.url) + '" target="_blank" rel="noopener"><span>' + (l.kind === "pdf" ? "📄 " + studentText("讲义", "Notes") : "📊 " + studentText("简报", "Slides")) + "</span></a>"; }).join("") + "</div>" : "")
+      + (codes.length ? '<div class="crs-sec"><small>' + studentText("程序", "Code") + "</small>" + codes.map(function (l) { return '<a class="crs-chip" href="' + esc(l.url) + '" target="_blank" rel="noopener" title="' + esc(l.name) + '"><span>' + esc(stuCrsTask(l.task) || l.title) + "</span></a>"; }).join("") + "</div>" : "")
+      + "</div>";
+  }
+  var recent = weeks.slice(0, 2), older = weeks.slice(2);
+  return '<section class="card"><div class="p52-sectionhead"><h2>📘 ' + studentText("每周资料", "Weekly materials") + " " + tipI(studentText("上过的每一周的简报和范例程序，在 Google Drive 打开。程序打开后按右上角的下载，再用 Arduino IDE 打开。", "Slides and example code for every week you've had. They open in Google Drive — download the code and open it in Arduino IDE.")) + "</h2></div>"
+    + recent.map(wkHTML).join("")
+    + (older.length ? '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-weight:700">' + studentText("以前的 " + older.length + " 周", older.length + " earlier weeks") + "</summary>" + older.map(wkHTML).join("") + "</details>" : "")
+    + "</section>";
 }
