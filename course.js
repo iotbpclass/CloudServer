@@ -1,0 +1,349 @@
+/* =================================================================
+   course.js · 📘 课程编辑（#/t/course）
+   - 课程表在数据库（course_weeks / course_settings，setup_course.sql）
+   - 每一周一张卡：主题、挑战1、挑战2、作品、类型、备注、零件（inv_bom）、简报 / 程序链接（course_links）
+   - 有班上过的周 🔒 锁住（数据库也会挡）
+   - 🔄 重新扫描链接：叫 IoT 账号的 Apps Script（课程链接扫描.gs），没扫完会自己接着扫；
+     断掉了就按「▶ 继续扫」，从上次的进度接下去
+   - Apps Script 网址和 token 存在 app_settings（只有老师读得到），不放 config.js
+   ================================================================= */
+var CRS = { lv: "", rows: null, links: null, bom: null, items: null, cfg: null, scan: null, busy: false, onlyIssue: false, err: "" };
+
+(function () {
+  var css = ""
+    + ".crs-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}"
+    + ".crs-wk{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:12px 14px;margin-top:10px}"
+    + ".crs-wk.lock{background:var(--panel2)}.crs-wk.off{opacity:.62}"
+    + ".crs-hd{display:flex;gap:10px;align-items:flex-start}.crs-hd .w{font-family:var(--mono);font-weight:900;color:var(--accent);min-width:42px;font-size:15px}"
+    + ".crs-hd .t{flex:1;min-width:0}.crs-hd .t b{font-size:15px}"
+    + ".crs-tag{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 8px;margin-left:6px;border:1px solid var(--line);background:var(--panel2);vertical-align:2px}"
+    + ".crs-tag.lk{border-color:transparent;background:#fde68a;color:#78350f}.crs-tag.of{border-color:transparent;background:#fecdd3;color:#881337}"
+    + ".crs-ln{font-size:13.5px;margin-top:4px;color:var(--ink2)}.crs-ln i{font-style:normal;color:var(--ink3);font-weight:700;margin-right:4px}"
+    + ".crs-sec{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}.crs-sec>small{color:var(--ink3);font-weight:800;min-width:34px}"
+    + ".crs-chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:2px 9px;color:var(--ink);text-decoration:none;max-width:100%}"
+    + ".crs-chip:hover{border-color:var(--accent)}.crs-chip.t{border-style:dashed}.crs-chip.bad{border-color:var(--bad);color:var(--bad)}"
+    + ".crs-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    + ".crs-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}"
+    + ".crs-um{font-size:12.5px;color:var(--ink3);margin-top:4px;word-break:break-all}";
+  var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+})();
+
+function crsW(w) { var m = /^W0*(\d{1,2})$/i.exec(String(w || "")); return m ? "W" + Number(m[1]) : ""; }
+function crsRow(wk) { return (CRS.rows || []).filter(function (r) { return r.week === wk; })[0] || null; }
+function crsLinks(wk) { return (CRS.links || []).filter(function (l) { return l.week === wk; }); }
+function crsBomOf(wk) { return (CRS.bom || []).filter(function (b) { return b.week === wk; }); }
+function crsItemName(id) { var it = (CRS.items || []).filter(function (x) { return x.id === id; })[0]; return it ? it.name : id; }
+
+// 这一周有没有班上过（含已归档；体验班不算）——数据库也会再检查一次
+function crsTaught(lv, wk) {
+  var today = todayMYT();
+  return ((T && T.classes) || []).some(function (c) {
+    var d = String((c.sessions || {})[wk] || "");
+    return c.level === lv && !c.demo && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today;
+  });
+}
+function crsLocked(lv, wk) { var r = crsRow(wk); return crsTaught(lv, wk) && !(r && r.unlocked); }
+function crsOff(lv, wk) { return typeof schOff === "function" && schOff(lv).indexOf(wk) >= 0; }
+
+// 一周有什么问题（给「只看有问题的周」用）
+function crsIssues(wk) {
+  var L = crsLinks(wk), out = [];
+  if (!(crsRow(wk) || {}).topic) out.push("没有主题");
+  if (CRS.links && CRS.links.length && !L.some(function (l) { return (l.kind === "deck" || l.kind === "pdf") && l.audience === "student"; })) out.push("没有学生简报");
+  if (L.some(function (l) { return l.audience === "student" && !l.link_ok; })) out.push("学生链接没开");
+  if (L.some(function (l) { return l.audience === "teacher" && l.link_ok; })) out.push("🚨 老师的文件链接开着");
+  return out;
+}
+
+/* ---------- 载入 ---------- */
+async function crsLoad() {
+  var lv = CRS.lv;
+  var res = await Promise.all([
+    sb.from("course_weeks").select("*").eq("level", lv),
+    sb.from("course_links").select("*").eq("level", lv),
+    sb.from("inv_bom").select("level,week,item_id,qty").eq("level", lv),
+    sb.from("inv_items").select("id,name"),
+    sb.from("app_settings").select("value").eq("key", "drive_scan").maybeSingle(),
+    sb.from("course_links").select("scanned_at").order("scanned_at", { ascending: false }).limit(1),
+  ]);
+  if (res[0].error) { CRS.err = /course_weeks|relation|does not exist|schema cache/i.test(res[0].error.message || "") ? "还没跑 setup_course.sql（在 Supabase SQL Editor 跑一次）。" : friendlyDbError(res[0].error); return; }
+  CRS.err = "";
+  CRS.rows = res[0].data || [];
+  CRS.links = res[1].error ? [] : (res[1].data || []);
+  CRS.bom = res[2].error ? [] : (res[2].data || []).map(function (b) { return { week: b.week, item: b.item_id, qty: b.qty }; });
+  CRS.items = res[3].error ? [] : (res[3].data || []);
+  CRS.cfg = (res[4].data && res[4].data.value) || null;
+  CRS.lastScan = (res[5].data && res[5].data[0] && res[5].data[0].scanned_at) || "";
+}
+
+async function pageCourse() {
+  if (!CRS.lv) {
+    var lvs = ((T && T.classes) || []).filter(function (c) { return !c.archived && !c.demo; }).map(function (c) { return c.level; });
+    CRS.lv = LEVELS.filter(function (x) { return lvs.indexOf(x) >= 0; })[0] || "L1";
+  }
+  $("app").innerHTML = crsHead() + '<div id="crsMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  await crsLoad();
+  crsDraw();
+}
+function crsHead() {
+  var ip = infoPair("每一周一张卡：主题、挑战、作品、零件、简报和程序的链接都在这里。<br>"
+    + "<b>🔒 锁住</b>：有任何一个班（含已归档，不含体验班）上过那一周，就不能再改。真的要改：在 Supabase 跑 <code>update public.course_weeks set unlocked = true where level='L1' and week='W5';</code><br>"
+    + "<b>链接</b>：按「🔄 重新扫描链接」，叫你 IoT 账号的 Apps Script 去扫 Google Drive，按文件名（L1_W01_…、W02_Task01…）对进每一周。文件删了重传、ID 变了，按一下就对回来。<br>"
+    + "虚线的是<b>老师</b>的文件；红色 🔒 = 学生的文件还没开「知道链接的人可以查看」。<br>"
+    + "<b>零件</b>跟「🧰 零件库存 → 每周零件」是同一份。");
+  return '<div class="row" style="margin-top:6px;gap:8px"><button class="btn ghost sm" onclick="go(\'#/t/files\')">‹ 教学资源</button><h1 style="margin:0">📘 课程编辑</h1>' + ip.btn + "</div>" + ip.box;
+}
+
+function crsDraw() {
+  var el = $("crsMain"); if (!el) return;
+  if (CRS.err) { el.innerHTML = '<div class="card"><div class="err">' + esc(CRS.err) + "</div></div>"; return; }
+  var lv = CRS.lv, h = "";
+
+  // ---- 课程表来源 ----
+  if (!CRS.rows.length || COURSE_SRC !== "db") {
+    h += '<div class="card glow"><h2>📥 先把课程表搬进数据库</h2>'
+      + '<div class="sub">' + (COURSE_SRC === "db" ? "这个 Level 在数据库里还没有资料。" : "现在 app 还在用旧的 course.json。搬一次之后就在这一页改，不用再上传 course.json。") + "</div>"
+      + (COURSE && COURSE_SRC !== "db" ? '<div class="acts"><button class="btn" onclick="crsImport(COURSE)">📥 把现在用的 course.json 搬进数据库</button></div>' : "")
+      + '<div class="filerow" style="margin-top:10px"><input type="file" id="crsUp" accept=".json,application/json"><button class="btn ghost" onclick="crsImportFile()">📥 选 course.json 导入</button></div>'
+      + '<div class="muted" style="margin-top:6px">已经上过的周不会被盖掉。</div></div>';
+  }
+
+  // ---- 链接扫描 ----
+  var L = CRS.links || [], stuClosed = L.filter(function (l) { return l.audience === "student" && !l.link_ok; }).length;
+  var teaOpen = L.filter(function (l) { return l.audience === "teacher" && l.link_ok; }).length;
+  h += '<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>🔗 简报 / 程序链接</b><span class="muted" style="font-size:13px">'
+    + (CRS.lastScan ? "上次扫描 " + esc(fmtTime(CRS.lastScan)) : "还没扫描过") + "</span></div>"
+    + '<div id="crsScanSt">' + crsScanStHTML() + "</div>"
+    + (teaOpen ? '<div class="err" style="margin-top:8px">🚨 ' + lv + " 有 " + teaOpen + " 个老师的文件，知道链接的人就看得到。去 Drive 把上层文件夹的共享改回「受限制」。</div>" : "")
+    + (stuClosed ? '<div class="err" style="margin-top:8px">' + lv + " 有 " + stuClosed + " 个学生的文件还没开链接（学生点不开）。在 Apps Script 跑 shareStudentFiles。</div>" : "")
+    + '<div class="crs-bar"><button class="btn" id="crsScanBtn" onclick="crsScan(true)"' + (CRS.busy ? " disabled" : "") + ">🔄 重新扫描链接</button>"
+    + '<button class="btn ghost" onclick="crsCfgSheet()">⚙️ 扫描设定</button></div></div>';
+
+  // ---- Level + 筛选 ----
+  h += '<div class="seg" style="margin:12px 0 4px">' + LEVELS.map(function (l) { return '<button class="' + (lv === l ? "on" : "") + '" onclick="CRS.lv=\'' + l + '\';pageCourse()">' + l + "</button>"; }).join("") + "</div>"
+    + '<label class="row" style="gap:6px;font-size:14px;margin:6px 2px"><input type="checkbox" ' + (CRS.onlyIssue ? "checked" : "") + ' onchange="CRS.onlyIssue=this.checked;crsDraw()"> 只看有问题的周</label>';
+
+  // ---- 36 周 ----
+  var shown = 0;
+  WEEKS.forEach(function (wk) {
+    if (CRS.onlyIssue && !crsIssues(wk).length) return;
+    shown++;
+    h += crsWeekHTML(lv, wk);
+  });
+  if (!shown) h += '<div class="card">' + emptyState("search", "没有问题", "每一周都有主题、学生简报，链接也都开好了。") + "</div>";
+  el.innerHTML = h;
+}
+
+function crsScanStHTML() {
+  var s = CRS.scan;
+  if (!s) return "";
+  if (s.state === "run") return '<div class="okbox" style="margin-top:8px">⏳ ' + esc(s.msg || "扫描中…") + "</div>";
+  if (s.state === "fail") return '<div class="err" style="margin-top:8px">⚠ ' + esc(s.msg) + "</div>"
+    + (s.canContinue ? '<div class="crs-bar"><button class="btn" onclick="crsScan(false)">▶ 继续扫</button><span class="muted" style="font-size:13px">从上次的进度接下去，不会从头来</span></div>' : "");
+  if (s.state === "done") {
+    var um = s.unmatched || [];
+    return '<div class="okbox" style="margin-top:8px">✅ ' + esc(s.msg) + "</div>"
+      + (s.errors && s.errors.length ? '<div class="err" style="margin-top:6px">' + s.errors.map(esc).join("<br>") + "</div>" : "")
+      + (um.length ? '<details style="margin-top:6px"><summary class="muted" style="cursor:pointer">认不出的 ' + um.length + " 个（不会放进任何一周）</summary>"
+        + um.slice(0, 200).map(function (u) { return '<div class="crs-um">' + esc((u.path ? u.path + "/" : "") + u.name) + "</div>"; }).join("") + "</details>" : "");
+  }
+  return "";
+}
+
+function crsWeekHTML(lv, wk) {
+  var r = crsRow(wk) || {}, locked = crsLocked(lv, wk), off = crsOff(lv, wk), L = crsLinks(wk), b = crsBomOf(wk);
+  var tags = (locked ? '<span class="crs-tag lk">🔒 上过了</span>' : (crsTaught(lv, wk) ? '<span class="crs-tag lk">🔓 解锁中</span>' : ""))
+    + (off ? '<span class="crs-tag of">⛔ 停用</span>' : "") + (r.kind ? '<span class="crs-tag">' + esc(r.kind) + "</span>" : "");
+  var h = '<div class="crs-wk' + (locked ? " lock" : "") + (off ? " off" : "") + '" id="crs-' + wk + '"><div class="crs-hd"><span class="w">' + wk + '</span><div class="t"><b>' + esc(r.topic || "—") + "</b>" + tags;
+  if (r.ch1) h += '<div class="crs-ln"><i>挑战1</i>' + esc(r.ch1) + "</div>";
+  if (r.ch2) h += '<div class="crs-ln"><i>挑战2</i>' + esc(r.ch2) + "</div>";
+  if (r.work) h += '<div class="crs-ln"><i>作品</i>' + esc(r.work) + "</div>";
+  if (r.note) h += '<div class="crs-ln"><i>备注</i>' + esc(r.note) + "</div>";
+  h += "</div></div>";
+
+  // 简报 / 讲义
+  var decks = L.filter(function (l) { return l.kind === "deck" || l.kind === "pdf"; });
+  if (decks.length) h += '<div class="crs-sec"><small>简报</small>' + decks.map(crsChip).join("") + "</div>";
+  // 程序：照任务排（Task1、Task2…、挑战1、挑战2、完整版、其他）
+  var codes = L.filter(function (l) { return l.kind === "code"; }).sort(function (a, b) { return crsTaskRank(a.task) - crsTaskRank(b.task) || String(a.task).localeCompare(String(b.task)) || (a.audience === "student" ? -1 : 1); });
+  if (codes.length) h += '<div class="crs-sec"><small>程序</small>' + codes.map(crsChip).join("") + "</div>";
+  // 零件
+  h += '<div class="crs-sec"><small>零件</small>' + (b.length ? b.map(function (x) { return '<span class="crs-chip"><span>' + esc(crsItemName(x.item)) + " ×" + x.qty + "</span></span>"; }).join("") : '<span class="muted" style="font-size:12.5px">没有零件清单</span>') + "</div>";
+
+  h += '<div class="crs-acts"><button class="btn ghost sm" onclick="crsEdit(\'' + wk + '\')">' + (locked ? "🔒 看内容" : "✏️ 改内容") + "</button>"
+    + '<button class="btn ghost sm" onclick="crsBom(\'' + wk + '\')">📋 改零件</button></div></div>';
+  return h;
+}
+function crsTaskRank(t) {
+  var m;
+  if ((m = /^Task(\d+)$/.exec(t || ""))) return Number(m[1]);
+  if ((m = /^挑战(\d+)$/.exec(t || ""))) return 50 + Number(m[1]);
+  if (t === "完整版") return 80;
+  return 90;
+}
+function crsChip(l) {
+  var label = l.kind === "code" ? (l.task || l.title) : (l.kind === "pdf" ? "PDF" : "简报");
+  var who = l.audience === "teacher" ? "👨‍🏫 " : "";
+  var bad = (l.audience === "student" && !l.link_ok) || (l.audience === "teacher" && l.link_ok);
+  var tip = l.name + (l.audience === "teacher" ? "（老师）" : "（学生）") + (l.audience === "student" && !l.link_ok ? " · 链接还没开，学生点不开" : "") + (l.audience === "teacher" && l.link_ok ? " · 🚨 老师的文件链接开着" : "");
+  return '<a class="crs-chip' + (l.audience === "teacher" ? " t" : "") + (bad ? " bad" : "") + '" href="' + esc(l.url) + '" target="_blank" rel="noopener" title="' + esc(tip) + '">'
+    + (bad ? "🔒 " : "") + "<span>" + esc(who + label) + "</span></a>";
+}
+
+/* ---------- 改一周 ---------- */
+function crsEdit(wk) {
+  var lv = CRS.lv, r = crsRow(wk) || {}, locked = crsLocked(lv, wk), dis = locked ? " disabled" : "";
+  var b = openSheet("<h2>" + esc(lv + " " + wk) + (locked ? " 🔒" : "") + "</h2>"
+    + (locked ? '<div class="err">已经有班上过这一周，锁住不能改。</div>' : "")
+    + '<label>主题</label><input id="ceTopic" maxlength="200" value="' + esc(r.topic || "") + '"' + dis + ">"
+    + '<label>挑战 1</label><textarea id="ceCh1" maxlength="500" rows="2"' + dis + ">" + esc(r.ch1 || "") + "</textarea>"
+    + '<label>挑战 2</label><textarea id="ceCh2" maxlength="500" rows="2"' + dis + ">" + esc(r.ch2 || "") + "</textarea>"
+    + '<div class="grid2"><div><label>作品名（家长月报用）</label><input id="ceWork" maxlength="100" value="' + esc(r.work || "") + '"' + dis + "></div>"
+    + '<div><label>类型</label><select id="ceKind"' + dis + ">" + ["", "作品", "技能", "其他"].map(function (k) { return '<option value="' + k + '"' + (k === (r.kind || "") ? " selected" : "") + ">" + (k || "—") + "</option>"; }).join("") + "</select></div></div>"
+    + '<label>备注（只有老师看得到）</label><textarea id="ceNote" maxlength="1000" rows="2"' + dis + ">" + esc(r.note || "") + "</textarea>"
+    + '<div class="acts">' + (locked ? "" : '<button class="btn" id="ceSave">✔ 存</button>') + '<button class="btn ghost" onclick="closeSheets()">' + (locked ? "关掉" : "取消") + "</button></div>");
+  var sv = b.querySelector("#ceSave"); if (!sv) return;
+  sv.onclick = async function () {
+    sv.disabled = true;
+    var v = function (id) { return b.querySelector(id).value; };
+    var r2 = await sb.rpc("course_week_set", { p_level: lv, p_week: wk, p_topic: v("#ceTopic"), p_ch1: v("#ceCh1"), p_ch2: v("#ceCh2"), p_work: v("#ceWork"), p_kind: v("#ceKind"), p_note: v("#ceNote") });
+    var j = r2.error ? { ok: false, error: friendlyDbError(r2.error) } : r2.data;
+    if (!j || !j.ok) { sv.disabled = false; toast((j && j.error) || "不成功", true); return; }
+    b.close(); toast("✔ " + lv + " " + wk + " 存好了");
+    await loadCourseFromCloud();
+    await crsLoad(); crsDraw();
+    var el = $("crs-" + wk); if (el) el.scrollIntoView({ block: "center" });
+  };
+}
+
+/* ---------- 零件：用零件库存页原本的编辑面板 ---------- */
+async function crsBom(wk) {
+  if (!INV.d) {
+    var r = await sb.rpc("inv_data");
+    if (r.error) { toast(/inv_data/.test(r.error.message || "") ? "零件库存还没设定（setup3m.sql）" : friendlyDbError(r.error), true); return; }
+    INV.d = r.data;
+  }
+  INV.lv = CRS.lv;
+  invBomEdit(wk);
+}
+async function crsAfterBom(lv, wk) {
+  if (!/^#\/t\/course/.test(location.hash) || lv !== CRS.lv) return;
+  await crsLoad(); crsDraw();
+  var el = $("crs-" + wk); if (el) el.scrollIntoView({ block: "center" });
+}
+
+/* ---------- 从 course.json 导入 ---------- */
+function crsSplitCh(text) {   // 跟 challengesOf 一样的拆法
+  return String(text || "").split("★").slice(1).map(function (p) { return p.trim().replace(/^\/+|\/+$/g, "").trim(); }).filter(Boolean).slice(0, 2);
+}
+async function crsImportFile() {
+  var f = (($("crsUp") || {}).files || [])[0];
+  if (!f) { alertBox("先选 course.json"); return; }
+  var j;
+  try { j = JSON.parse(await f.text()); } catch (e) { alertBox("这个档案不是正确的 JSON：" + e.message); return; }
+  crsImport(j);
+}
+async function crsImport(j) {
+  if (!j || typeof j !== "object" || !j.curriculum) { alertBox("这个 JSON 里没有 curriculum，看起来不是 course.json。"); return; }
+  var rows = [], per = {};
+  Object.keys(j.curriculum).forEach(function (lv) {
+    var d = j.curriculum[lv] || {}, w = d.w || [];
+    w.forEach(function (wk, i) {
+      var week = crsW(wk); if (!week) return;
+      var ch = crsSplitCh((d.challenges || [])[i]);
+      rows.push({ level: lv, week: week, topic: String((d.topics || [])[i] || ""), ch1: ch[0] || "", ch2: ch[1] || "", work: String((d.works || [])[i] || ""), kind: String((d.kinds || [])[i] || "") });
+      per[lv] = (per[lv] || 0) + 1;
+    });
+  });
+  if (!rows.length) { alertBox("course.json 里没有任何一周的资料。"); return; }
+  var settings = {};
+  ["game_weeks", "game_week_labels", "game_same_week", "grade_level", "takehome"].forEach(function (k) { if (j[k] != null) settings[k] = j[k]; });
+  var ok = await ask({ title: "搬进数据库？", text: Object.keys(per).map(function (l) { return l + "：" + per[l] + " 周"; }).join("\n")
+    + "\n\n另外：" + (Object.keys(settings).join("、") || "（没有其他设定）") + "\n\n已经有班上过的周不会被盖掉。", yes: "📥 搬进去" });
+  if (!ok) return;
+  var r = await sb.rpc("course_import", { p_rows: rows, p_settings: settings });
+  var res = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
+  if (!res || !res.ok) { alertBox((res && res.error) || "不成功"); return; }
+  if (j.game_weeks) { var s = await sb.rpc("sync_game_levels", { p_weeks: j.game_weeks }); if (s.error) toast("游戏 Level 没更新：" + friendlyDbError(s.error), true); }
+  await loadCourseFromCloud();
+  toast("✅ 搬好了：" + res.weeks + " 周" + (res.skipped ? "（" + res.skipped + " 周已经上过，没有盖掉）" : ""));
+  await crsLoad(); crsDraw();
+}
+
+/* ---------- 扫描设定（网址 + token，只有老师读得到） ---------- */
+function crsCfgSheet() {
+  var c = CRS.cfg || {};
+  var b = openSheet("<h2>⚙️ 扫描设定</h2>"
+    + '<div class="sub">在 IoT 账号的 Apps Script「部署 → 网页应用程式」拿网址；token 是跑 setupToken 印出来的那串。存在数据库里只有老师看得到，不会放进 GitHub。</div>'
+    + '<label>网页应用程式网址（…/exec）</label><input id="cfgUrl" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(c.url || "") + '">'
+    + '<label>token</label><input id="cfgTok" type="password" autocomplete="off" placeholder="' + (c.token ? "（已经存了，不改就留空）" : "") + '">'
+    + '<div class="acts"><button class="btn" id="cfgSave">✔ 存</button><button class="btn ghost" onclick="closeSheets()">取消</button></div>');
+  b.querySelector("#cfgSave").onclick = async function () {
+    var url = b.querySelector("#cfgUrl").value.trim(), tok = b.querySelector("#cfgTok").value.trim() || c.token || "";
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { toast("网址不对：要 https://script.google.com/macros/s/…/exec", true); return; }
+    if (!/^[A-Za-z0-9]{20,}$/.test(tok)) { toast("token 不对（setupToken 印出来的那串英文数字）", true); return; }
+    var r = await sb.from("app_settings").upsert({ key: "drive_scan", value: { url: url, token: tok }, updated_at: new Date().toISOString() });
+    if (r.error) { toast(friendlyDbError(r.error), true); return; }
+    CRS.cfg = { url: url, token: tok };
+    b.close(); toast("✔ 存好了");
+  };
+}
+
+/* ---------- 🔄 扫描 ---------- */
+function crsScanPaint() {
+  var e = $("crsScanSt"); if (e) e.innerHTML = crsScanStHTML();
+  var btn = $("crsScanBtn"); if (btn) btn.disabled = CRS.busy;
+}
+// restart = true：丢掉旧进度从头扫；false：接着上次的进度（▶ 继续扫）
+async function crsScan(restart) {
+  if (CRS.busy) return;
+  var c = CRS.cfg;
+  if (!c || !c.url || !c.token) { crsCfgSheet(); toast("先填 Apps Script 的网址和 token", true); return; }
+  CRS.busy = true;
+  var t0 = Date.now();
+  for (var round = 0; round < 8; round++) {
+    CRS.scan = { state: "run", msg: (round ? "接着扫（第 " + (round + 1) + " 轮）…" : "扫描中…Google 那边在跑，大概 1–2 分钟，不要关这一页。") };
+    crsScanPaint();
+    var url = c.url + "?token=" + encodeURIComponent(c.token) + "&action=scan" + (restart && round === 0 ? "&restart=1" : "");
+    var j;
+    try {
+      var resp = await fetch(url, { method: "GET", redirect: "follow", cache: "no-store" });
+      j = await resp.json();
+    } catch (e) {
+      CRS.busy = false;
+      CRS.scan = { state: "fail", canContinue: true, msg: "连不上 Apps Script（网络断了、网址不对，或 Google 那边超时）。进度有存起来。" };
+      crsScanPaint(); return;
+    }
+    if (!j || !j.ok) {
+      CRS.busy = false;
+      var msg = (j && j.error) || "不知道的错误";
+      if (/token/.test(msg)) msg += " → 按「⚙️ 扫描设定」重新贴 token";
+      CRS.scan = { state: "fail", canContinue: !!(j && j.busy) || !/token/.test(msg), msg: msg };
+      crsScanPaint(); return;
+    }
+    if (!j.done) {
+      var p = j.progress || {};
+      CRS.scan = { state: "run", msg: "扫了 " + (p.folders_done || 0) + " 个文件夹，还剩 " + (p.folders_left || 0) + " 个，接着扫…" };
+      crsScanPaint();
+      continue;
+    }
+    // 扫完：整份换掉
+    var files = (j.files || []).map(function (f) {
+      return { id: f.id, level: f.level, week: crsW(f.week), kind: f.kind, task: f.task || "", audience: f.audience, title: f.title || "", name: f.name, url: f.url, path: f.path || "", link_ok: !!f.link_ok, modified: f.modified || "" };
+    }).filter(function (f) { return f.week; });
+    var r = await sb.rpc("course_links_replace", { p_files: files });
+    var res = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
+    CRS.busy = false;
+    if (!res || !res.ok) { CRS.scan = { state: "fail", canContinue: false, msg: "扫完了但存不进数据库：" + ((res && res.error) || "") }; crsScanPaint(); return; }
+    var stuClosed = files.filter(function (f) { return f.audience === "student" && !f.link_ok; }).length;
+    var teaOpen = files.filter(function (f) { return f.audience === "teacher" && f.link_ok; }).length;
+    CRS.scan = { state: "done", unmatched: j.unmatched || [], errors: j.errors || [],
+      msg: "扫好了（" + Math.round((Date.now() - t0) / 1000) + " 秒）：对进 " + res.n + " 个文件" + ((j.unmatched || []).length ? "，认不出 " + j.unmatched.length + " 个" : "")
+        + (stuClosed ? " · " + stuClosed + " 个学生文件还没开链接" : "") + (teaOpen ? " · 🚨 " + teaOpen + " 个老师文件链接开着" : "") };
+    await crsLoad(); crsDraw();
+    return;
+  }
+  CRS.busy = false;
+  CRS.scan = { state: "fail", canContinue: true, msg: "扫了 8 轮还没扫完（文件太多）。进度有存起来。" };
+  crsScanPaint();
+}
