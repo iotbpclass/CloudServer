@@ -3,7 +3,7 @@
 // 要关掉「Verify JWT」（每分钟的定时工作没有 JWT；里面自己会检查）
 //
 // action:
-//   cron          每分钟一次（pg_cron 叫）：资料有变就备份到 Google Drive；6 天没登入就推播提醒
+//   cron          每分钟一次（pg_cron 叫）：资料有变就备份到 Google Drive；Storage 的文件补备份；6 天没登入就推播提醒
 //   connect       老师在「设定」按「连接 Google Drive」后，拿 Google 给的 code 换成长期的连线
 //   disconnect    老师断开 Google Drive
 //   backup-now    老师按「马上备份」
@@ -31,6 +31,9 @@ const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY") ?? "";
 const APP_URL = "https://iotbpclass.github.io/CloudServer/";
 const FOLDER_NAME = "自动工程实作课_云端备份";
 const KEEP_DAILY = 60;
+const STORAGE_FOLDER = "storage";      // 备份资料夹里放 Storage 文件的子资料夹
+const STORAGE_BATCH = 20;              // 每次最多补几个文件
+const STORAGE_SECONDS = 60;            // 每次最多花几秒补文件（Edge Function 有时间上限）
 
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(URL, SERVICE, noSession);
@@ -122,10 +125,89 @@ async function putFile(token: string, folderId: string, name: string, content: s
   }, true);
 }
 
+// ---------------------------------------------------------------- Storage 文件 → Drive
+async function ensureSubfolder(token: string, parentId: string, name: string) {
+  const q = encodeURIComponent("'" + parentId + "' in parents and name = '" + name + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  const j = await drive(token, "files?q=" + q + "&fields=files(id)&pageSize=1");
+  if (j?.files?.length) return j.files[0].id as string;
+  const created = await drive(token, "files?fields=id", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, parents: [parentId], mimeType: "application/vnd.google-apps.folder" }),
+  });
+  return created.id as string;
+}
+
+async function putBinary(token: string, parentId: string, name: string, mime: string, bytes: Uint8Array, existingId?: string | null) {
+  if (existingId) {
+    try {
+      await drive(token, "files/" + existingId + "?uploadType=media&fields=id", {
+        method: "PATCH",
+        headers: { "Content-Type": mime },
+        body: bytes,
+      }, true);
+      return existingId;
+    } catch (e) {
+      if ((e as { status?: number }).status !== 404) throw e;   // Drive 里被删了 → 重新上传
+    }
+  }
+  const boundary = "iotfile" + crypto.randomUUID().replace(/-/g, "");
+  const enc = new TextEncoder();
+  const head = enc.encode(
+    "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+    JSON.stringify({ name, parents: [parentId] }) + "\r\n" +
+    "--" + boundary + "\r\nContent-Type: " + mime + "\r\n\r\n");
+  const tail = enc.encode("\r\n--" + boundary + "--");
+  const body = new Uint8Array(head.length + bytes.length + tail.length);
+  body.set(head, 0); body.set(bytes, head.length); body.set(tail, head.length + bytes.length);
+  const created = await drive(token, "files?uploadType=multipart&fields=id", {
+    method: "POST",
+    headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+    body,
+  }, true);
+  return created.id as string;
+}
+
+async function runStorageBackup(token: string, folderId: string) {
+  const p = await rpc("svc_storage_pending", { p_limit: STORAGE_BATCH });
+  const files = (p?.files ?? []) as { bucket: string; name: string; updated: string; size: number | null; mime: string | null; drive_id: string | null }[];
+  if (!files.length) return { total: p?.total ?? 0, pending: 0, done: 0 };
+  const sub = await ensureSubfolder(token, folderId, STORAGE_FOLDER);
+  const t0 = Date.now();
+  let done = 0;
+  const errors: string[] = [];
+  for (const f of files) {
+    if (Date.now() - t0 > STORAGE_SECONDS * 1000) break;
+    try {
+      const dl = await admin.storage.from(f.bucket).download(f.name);
+      if (dl.error || !dl.data) throw new Error(dl.error?.message ?? "下载不到");
+      const bytes = new Uint8Array(await dl.data.arrayBuffer());
+      const id = await putBinary(token, sub, f.bucket + "/" + f.name, f.mime || "application/octet-stream", bytes, f.drive_id);
+      await rpc("svc_storage_mark", { p_bucket: f.bucket, p_name: f.name, p_updated: f.updated, p_drive: id, p_size: f.size ?? bytes.length });
+      done++;
+    } catch (e) {
+      errors.push(f.bucket + "/" + f.name + "：" + String((e as Error)?.message ?? e));
+    }
+  }
+  return { total: p.total, pending: p.pending - done, done, errors: errors.slice(0, 3) };
+}
+
 async function runBackup(force: boolean) {
   const info = await rpc("svc_backup_info");
   if (!info.refresh_token) return { skipped: "not-connected" };
-  if (!force && info.stamp === info.last_stamp) return { skipped: "no-change" };
+  if (!force && info.stamp === info.last_stamp) {
+    // 资料库没变，但 Storage 可能有新文件
+    if (!info.folder_id) return { skipped: "no-change" };
+    try {
+      const pend = await rpc("svc_storage_pending", { p_limit: 1 });
+      if (!pend?.pending) return { skipped: "no-change" };
+      const tok = await googleToken({ refresh_token: info.refresh_token, grant_type: "refresh_token" });
+      const folderId = await ensureFolder(tok.access_token, info.folder_id);
+      return { skipped: "no-change", files: await runStorageBackup(tok.access_token, folderId) };
+    } catch (e) {
+      return { skipped: "no-change", files_error: String((e as Error)?.message ?? e) };
+    }
+  }
   try {
     const data = await rpc("svc_backup_export");
     const content = JSON.stringify(data, null, 2);
@@ -145,7 +227,9 @@ async function runBackup(force: boolean) {
       if (id) await drive(tok.access_token, "files/" + id, { method: "DELETE" }).catch(() => null);
     }
     await rpc("svc_backup_done", { p_stamp: info.stamp, p_folder: folderId, p_error: null });
-    return { ok: true, at: new Date().toISOString() };
+    let stored: unknown = null;
+    try { stored = await runStorageBackup(tok.access_token, folderId); } catch (e) { stored = { error: String((e as Error)?.message ?? e) }; }
+    return { ok: true, at: new Date().toISOString(), files: stored };
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     await rpc("svc_backup_done", { p_stamp: null, p_folder: null, p_error: msg }).catch(() => null);
