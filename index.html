@@ -4704,6 +4704,7 @@ async function submitWork(demo) {
     var text = (result.updated ? t2("updated") : t2("sent")) + "  " + result.class_name + " · " + (demo ? result.task_name : (result.review ? rvName(result.day_kind) + " " + rvMD(result.date) : result.week) + " · " + taskLabelS(result.task));
     if (result.home) text += "\n" + t2("sent_home");
     if (result.partners && result.partners.length) text += "\n👥 " + t2("with") + result.partners.join("、");
+    if (result.kept && result.kept.length) text += "\n" + (LANG === "en" ? "✅ Already accepted, not overwritten: " : "✅ 已经验收过，没有盖掉：") + result.kept.join("、");
     if (keepNote) text += "\n" + keepNote;
     var refreshed = await loadSubmissionData(demo);
     if (!sessionAlive(epoch)) return;
