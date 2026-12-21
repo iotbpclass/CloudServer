@@ -184,7 +184,7 @@ function crsTaskRank(t) {
   return 100;
 }
 function crsChip(l) {
-  var label = l.kind === "code" ? (l.task || l.title) : (l.kind === "pdf" ? "PDF" : "简报");
+  var label = l.kind === "code" ? (l.task ? crsTaskLabel(l.task) : l.title) : (l.kind === "pdf" ? "PDF" : "简报");
   var who = l.audience === "teacher" ? "👨‍🏫 " : "";
   var bad = (l.audience === "student" && !l.link_ok) || (l.audience === "teacher" && l.link_ok);
   var tip = l.name + (l.audience === "teacher" ? "（老师）" : "（学生）") + (l.audience === "student" && !l.link_ok ? " · 链接还没开，学生点不开" : "") + (l.audience === "teacher" && l.link_ok ? " · 🚨 老师的文件链接开着" : "");
@@ -377,7 +377,8 @@ function crsIsRel(cid, wk, task) { return !!(T && T.crsRel && T.crsRel[cid + "|"
 function crsOpenN(c, wk) { var ch = crsChain(c.level, wk), n = 0; while (n < ch.length && crsIsRel(c.id, wk, ch[n])) n++; return n; }
 // 这个班这一周已经过了上课那天 → 自动全开
 function crsAutoOpen(c, wk) { var d = String((c && c.sessions || {})[wk] || ""); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < todayMYT(); }
-function crsTaskLabel(t) { var m; if ((m = /^Task(\d+)$/.exec(t || ""))) return "Task " + m[1]; if ((m = /^挑战(\d+)$/.exec(t || ""))) return "挑战 " + m[1]; return t; }
+// 「完整版」只是数据库里的名字；学生版 W0x_L2 现在是填空起点，画面上一律叫「作品版」（2026-12-21）
+function crsTaskLabel(t) { var m; if ((m = /^Task(\d+)$/.exec(t || ""))) return "Task " + m[1]; if ((m = /^挑战(\d+)$/.exec(t || ""))) return "挑战 " + m[1]; if (t === "完整版") return "作品版"; return t; }
 async function crsRelToggle(cid, wk, task, on) {
   var c = findClass(cid), nm = crsTaskLabel(task);
   if (!on) {
@@ -429,7 +430,7 @@ function stuCrsTask(t) {
   var m;
   if ((m = /^Task(\d+)$/.exec(t || ""))) return "Task " + m[1];
   if ((m = /^挑战(\d+)$/.exec(t || ""))) return studentText("挑战 " + m[1], "Challenge " + m[1]);
-  if (t === "完整版") return studentText("⭐ 完整版", "⭐ Full version");
+  if (t === "完整版") return studentText("⭐ 作品版", "⭐ Project");
   return t;
 }
 function stuCourseHTML() {

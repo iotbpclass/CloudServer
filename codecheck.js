@@ -77,6 +77,7 @@ var CC_EXPLAIN = [
   [/expected ['‘’]?;['‘’]? before/, "漏了分号：错误那一行的「上一行」最后，可能少了 ;", "Missing semicolon: the line BEFORE this one probably needs a ; at the end"],
   [/expected ['‘’]?\}['‘’]? at end of input/, "少了 }：有 { 没有配对的 }，数一数括号", "Missing }: a { has no matching }. Count your braces"],
   [/expected ['‘’]?\)['‘’]? before/, "少了 ) 或多写了符号：看看括号有没有配对", "Missing ) or an extra symbol: check the brackets"],
+  [/['‘’`]_{2,}['‘’`] (was not declared in this scope|does not name a type)/, "程序里还有 ____ 空位没填：学生版程序故意留空，把每个 ____ 换成答案再编译", "There is still a ____ blank: the student version has blanks on purpose — fill every ____ before compiling"],
   [/['‘’`]([^'‘’`]+)['‘’`] was not declared in this scope/, function (m) { return "「" + m[1] + "」没有宣告：名字拼错（大小写也算，例如 LED / led），或忘了在上面宣告这个变量 / 函数；如果是库的东西（例如 lcd），检查有没有 #include 和建立物件"; }, function (m) { return "\"" + m[1] + "\" is not declared: misspelled (case matters, e.g. LED vs led), or never declared above; if it comes from a library (e.g. lcd), check the #include and the object"; }],
   [/No such file or directory/, "找不到这个库：Library 没装，或 #include 的名字拼错", "Library not found: it isn't installed, or the #include name is misspelled"],
   [/stray ['‘’]?\\(3\d\d|2\d\d|342|357|302)/, "混进了全形符号：中文标点、智能引号（“ ” ‘ ’）、全形空格。改成英文半形", "A full-width character slipped in (Chinese punctuation, smart quotes, full-width space). Use plain ASCII"],
