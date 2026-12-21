@@ -1,12 +1,8 @@
--- =====================================================================
--- IoT 课程助手 · Supabase 完整结构（ 从资料库导出）
--- 用法：新的 Supabase 项目 → SQL Editor → 整份贴进去 → Run
--- 只有结构 + 权限 + 函数，没有学生资料（资料用 Drive 的备份还原）
--- =====================================================================
 --
 -- PostgreSQL database dump
 --
 
+\restrict lPdXI3S5zX5N19qOTanYmHyoAUGW8fK0OYIPMbX5FKIUGZsQmxcc0ueMVNT1eFy
 
 -- Dumped from database version 17.12
 -- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
@@ -14,6 +10,7 @@
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -23,61 +20,115 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 --
--- Name: private; Type: SCHEMA; Schema: -; Owner: -
+-- Name: public; Type: SCHEMA; Schema: -; Owner: pg_database_owner
 --
 
-CREATE SCHEMA IF NOT EXISTS private;
+CREATE SCHEMA public;
 
 
---
--- Name: public; Type: SCHEMA; Schema: -; Owner: -
---
-
-CREATE SCHEMA IF NOT EXISTS public;
-
+ALTER SCHEMA public OWNER TO pg_database_owner;
 
 --
--- Name: SCHEMA public; Type: COMMENT; Schema: -; Owner: -
+-- Name: SCHEMA public; Type: COMMENT; Schema: -; Owner: pg_database_owner
 --
 
+COMMENT ON SCHEMA public IS 'standard public schema';
 
 
 --
--- Name: _class_plan(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: storage; Type: SCHEMA; Schema: -; Owner: supabase_admin
+--
+
+CREATE SCHEMA storage;
+
+
+ALTER SCHEMA storage OWNER TO supabase_admin;
+
+--
+-- Name: buckettype; Type: TYPE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TYPE storage.buckettype AS ENUM (
+    'STANDARD',
+    'ANALYTICS',
+    'VECTOR'
+);
+
+
+ALTER TYPE storage.buckettype OWNER TO supabase_storage_admin;
+
+--
+-- Name: _class_off(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._class_off(p_class uuid) RETURNS text[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+  select array(select distinct w from (
+    select unnest(public._lv_off(c.level)) w from public.classes c where c.id = p_class
+    union all
+    select jsonb_array_elements_text(coalesce(c.skip, '[]'::jsonb)) from public.classes c where c.id = p_class) x
+   where w ~ '^W([1-9]|[12][0-9]|3[0-6])$');
+$_$;
+
+
+ALTER FUNCTION public._class_off(p_class uuid) OWNER TO postgres;
+
+--
+-- Name: _class_plan(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._class_plan(p_id uuid, p_to date) RETURNS TABLE(d date, kind text, week text, t_start text, t_end text, note text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
-    AS $_$
--- SKIP-WRAPPER（setup_skip.sql）：周次照 classes.skip 重新编号
+    AS $$
+-- SKIP-WRAPPER v2（setup_lessons.sql）：锁定历史 + Level 停用 + 班级跳过
 #variable_conflict use_variable
-declare sk jsonb; lab text[]; need int; r record; k int;
+declare
+  c public.classes%rowtype; offs text[]; lab text[]; r record;
+  fz date; lastw int := 0; i int := 0; curw text := null; nlab int;
 begin
-  select coalesce(cl.skip, '[]'::jsonb) into sk from public.classes cl where cl.id = $1;
-  sk := coalesce(sk, '[]'::jsonb);
-  lab := array(select 'W' || g from generate_series(1, 36) g where not (sk ? ('W' || g)) order by g);
-  need := coalesce(array_length(lab, 1), 0);
-  for r in select * from public._class_plan_base($1, $2) loop
-    d := r.d; kind := r.kind; week := r.week; t_start := r.t_start; t_end := r.t_end; note := r.note; 
-    if week ~ '^W[0-9]+$' then
-      k := substring(week from 2)::int;
-      if need = 0 then
-        if kind = 'lesson' then kind := 'over'; end if;
-      elsif k > need then
-        if kind = 'lesson' then kind := 'over'; end if;   -- 跳过了几堂，最后几堂的日子就空出来
-        week := lab[need];
-      else
-        week := lab[k];
-      end if;
+  select * into c from public.classes x where x.id = p_id;
+  if not found or c.first_day is null then return; end if;
+  offs := public._class_off(p_id);
+
+  -- ① 已经锁定的日子（这一轮开课日之后、今天之前）
+  select max(h.d) into fz from public.class_plan_hist h
+   where h.class_id = p_id and h.d >= c.first_day and h.d < public.today_myt();
+  if fz is not null then
+    for r in select * from public.class_plan_hist h where h.class_id = p_id and h.d >= c.first_day and h.d <= least(fz, p_to)
+              order by h.d, h.t_start loop
+      d := r.d; kind := r.kind; week := r.week; t_start := r.t_start; t_end := r.t_end; note := r.note;
+      if r.kind = 'lesson' and public.week_no(r.week) <= 36 then lastw := greatest(lastw, public.week_no(r.week)); curw := r.week; end if;
+      return next;
+    end loop;
+    if p_to <= fz then return; end if;
+    if lastw > 0 then curw := 'W' || lastw; end if;
+  end if;
+
+  -- ② 还没锁定的：有效的 W（最后上过的 W 之后、不是停用 / 跳过的）
+  lab := array(select 'W' || g from generate_series(lastw + 1, 36) g where not (('W' || g) = any (offs)) order by g);
+  nlab := coalesce(array_length(lab, 1), 0);
+  for r in select * from public._class_plan_base(p_id, p_to) b where fz is null or b.d > fz order by b.d, b.t_start loop
+    d := r.d; kind := r.kind; t_start := r.t_start; t_end := r.t_end; note := r.note;
+    if r.kind = 'lesson' then
+      i := i + 1;
+      if i <= nlab then week := lab[i]; curw := week; else kind := 'over'; week := null; curw := null; end if;
+    elsif r.kind = 'over' then
+      week := null; curw := null;   -- 全部上完之后：跟原本一样不显示 W
+    else
+      week := curw;   -- 不上课的日子：显示「上一堂是哪个 W」
     end if;
     return next;
   end loop;
-end $_$;
+end $$;
 
+
+ALTER FUNCTION public._class_plan(p_id uuid, p_to date) OWNER TO postgres;
 
 --
--- Name: _class_plan_base(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _class_plan_base(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._class_plan_base(p_id uuid, p_to date) RETURNS TABLE(d date, kind text, week text, t_start text, t_end text, note text)
@@ -87,9 +138,11 @@ CREATE FUNCTION public._class_plan_base(p_id uuid, p_to date) RETURNS TABLE(d da
 declare
   c public.classes%rowtype;
   cal jsonb; fin jsonb; n int := 0; r record; hn text; owe int := 0;   -- owe：停了几次课，12 月要补几堂
+  need int;
 begin
   select * into c from public.classes x where x.id = p_id;
   if not found or c.first_day is null or c.t_start is null or c.t_end is null or p_to < c.first_day then return; end if;
+  need := 36 - coalesce(array_length(public._class_off(p_id), 1), 0);
   select value into cal from public.app_settings where key = 'class_calendar';
   select value into fin from public.app_settings where key = 'finishing_plan';
   cal := coalesce(cal, '{}'::jsonb); fin := coalesce(fin, '{}'::jsonb);
@@ -110,26 +163,37 @@ begin
       select h->>'n' into hn from jsonb_array_elements(coalesce(cal->'holidays', '[]'::jsonb)) h
        where h->>'d' = r.dd::text and coalesce((h->>'off')::boolean, true) limit 1;
       if hn is not null then kind := 'holiday'; note := hn;
-      -- 12 月：平常休息；W36 还没上完的话，12 月第一个星期开始自动补课（停课就再往下一星期补）
       elsif coalesce((cal->>'dec_off')::boolean, true) and extract(month from r.dd) = 12 then
-        if (owe > 0 or n < 36) and r.dd - c.first_day > 180 and not (coalesce((cal->>'fifth_off')::boolean, true) and extract(day from r.dd) >= 29) then
+        if (owe > 0 or n < need) and r.dd - c.first_day > 180 and not (coalesce((cal->>'fifth_off')::boolean, true) and extract(day from r.dd) >= 29) then
           note := '12月补课'; owe := greatest(owe - 1, 0);
-          kind := case when n < 36 then 'lesson' else 'over' end;   -- W36 已经上完：留着当补课日，显示「已上完」
+          kind := case when n < need then 'lesson' else 'over' end;
         else kind := 'dec'; end if;
-      -- 成品化周、复习周是老师特地定的，比「第五个星期六」优先
       elsif exists (select 1 from jsonb_each(fin) y, jsonb_array_elements_text(coalesce(y.value->'days', '[]'::jsonb)) f
                      where f ~ '^\d{4}-\d{2}-\d{2}$' and date_trunc('week', f::date) = date_trunc('week', r.dd)) then kind := 'fin';
       elsif exists (select 1 from jsonb_array_elements_text(coalesce(cal->'review', '[]'::jsonb) || coalesce(c.review, '[]'::jsonb)) v
                      where v ~ '^\d{4}-\d{2}-\d{2}$' and date_trunc('week', v::date) = date_trunc('week', r.dd)) then kind := 'review';
-      elsif coalesce((cal->>'fifth_off')::boolean, true) and extract(day from r.dd) >= 29 then kind := 'fifth';
+      elsif coalesce((cal->>'fifth_off')::boolean, true) and extract(day from r.dd) >= 29 then
+        -- 第五周补课（setup_fifth_makeup.sql）：这个月有一堂碰到公假放假 → 第五个星期拿来上课
+        if coalesce((cal->>'fifth_makeup')::boolean, false) and exists (
+             select 1 from jsonb_array_elements(coalesce(cal->'holidays', '[]'::jsonb)) h
+              where coalesce((h->>'off')::boolean, true)
+                and (h->>'d') ~ '^\d{4}-\d{2}-\d{2}$'
+                and date_trunc('month', (h->>'d')::date) = date_trunc('month', r.dd)
+                and extract(dow from (h->>'d')::date) = extract(dow from r.dd)
+                and (h->>'d')::date >= c.first_day
+                and (h->>'d')::date <> r.dd) then
+          kind := 'lesson'; note := '第五周补课';
+        else
+          kind := 'fifth';
+        end if;
       else kind := 'lesson';
       end if;
     end if;
     if kind = 'lesson' then
       n := n + 1;
-      if n > 36 then kind := 'over'; week := null; else week := 'W' || n; end if;
+      if n > need then kind := 'over'; week := null; else week := 'W' || n; end if;
     else
-      week := case when n between 1 and 36 then 'W' || n else null end;   -- 不上课的日子：显示「上一堂是第几周」
+      week := case when n between 1 and need then 'W' || n else null end;
     end if;
     d := r.dd; t_start := r.ts; t_end := r.te;
     return next;
@@ -137,8 +201,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public._class_plan_base(p_id uuid, p_to date) OWNER TO postgres;
+
 --
--- Name: _inv_deliv_line(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _inv_deliv_line(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._inv_deliv_line(p_row jsonb) RETURNS jsonb
@@ -186,8 +252,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public._inv_deliv_line(p_row jsonb) OWNER TO postgres;
+
 --
--- Name: _inv_events(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _inv_events(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._inv_events(p_days integer) RETURNS TABLE(class_id uuid, class_name text, level text, d date, t text, week text, n integer)
@@ -213,8 +281,30 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._inv_events(p_days integer) OWNER TO postgres;
+
 --
--- Name: _inv_occ_release_plan(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _inv_hold_span(text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._inv_hold_span(p_level text, p_wa text, p_wb text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case
+    when exists (select 1 from public.app_settings s where s.key = 'inv_hold' and jsonb_typeof(s.value -> p_level) = 'array')
+      then exists (select 1 from public.app_settings s, jsonb_array_elements(s.value -> p_level) sp
+                    where s.key = 'inv_hold' and sp ? p_wa and sp ? p_wb and p_wa <> p_wb)
+    else exists (select 1 from public.inv_proj p where p.level = p_level and p.status <> 'off' and cardinality(p.weeks) > 1
+                    and p_wa = any (p.weeks) and p_wb = any (p.weeks))
+  end;
+$$;
+
+
+ALTER FUNCTION public._inv_hold_span(p_level text, p_wa text, p_wb text) OWNER TO postgres;
+
+--
+-- Name: _inv_occ_release_plan(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._inv_occ_release_plan(p_lines jsonb) RETURNS TABLE(occ_id uuid, item_id text, qty integer)
@@ -240,8 +330,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._inv_occ_release_plan(p_lines jsonb) OWNER TO postgres;
+
 --
--- Name: _inv_occ_take(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _inv_occ_take(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._inv_occ_take(p_id uuid, p_item text, p_qty integer) RETURNS void
@@ -262,8 +354,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._inv_occ_take(p_id uuid, p_item text, p_qty integer) OWNER TO postgres;
+
 --
--- Name: _inv_pool(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _inv_pool(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._inv_pool() RETURNS TABLE(item_id text, qty integer, counted boolean, alloc integer, occ integer, avail integer)
@@ -279,8 +373,52 @@ CREATE FUNCTION public._inv_pool() RETURNS TABLE(item_id text, qty integer, coun
 $$;
 
 
+ALTER FUNCTION public._inv_pool() OWNER TO postgres;
+
 --
--- Name: _rev_cur(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _lv_off(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._lv_off(p_level text) RETURNS text[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(array(select jsonb_array_elements_text(value->p_level->'off') from public.app_settings where key = 'course_layout'), '{}');
+$$;
+
+
+ALTER FUNCTION public._lv_off(p_level text) OWNER TO postgres;
+
+--
+-- Name: _plan_freeze(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._plan_freeze() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare c record; today date := public.today_myt(); n int := 0; k int; last_d date;
+begin
+  for c in select * from public.classes where auto and not archived and not demo and first_day is not null and t_start is not null loop
+    if c.first_day >= today then continue; end if;
+    select max(h.d) into last_d from public.class_plan_hist h where h.class_id = c.id and h.d >= c.first_day;
+    -- 昨天以前的都存过了就不用再算
+    if last_d is not null and not exists (select 1 from public._class_plan_base(c.id, today - 1) b where b.d > last_d and b.d < today) then continue; end if;
+    insert into public.class_plan_hist (class_id, d, kind, week, t_start, t_end, note)
+    select c.id, p.d, p.kind, p.week, p.t_start, p.t_end, p.note
+      from public._class_plan(c.id, today - 1) p
+     where p.d < today and p.d >= c.first_day
+    on conflict (class_id, d, kind, t_start) do nothing;
+    get diagnostics k = row_count; n := n + k;
+  end loop;
+  return n;
+end $$;
+
+
+ALTER FUNCTION public._plan_freeze() OWNER TO postgres;
+
+--
+-- Name: _rev_cur(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._rev_cur(p_kind text) RETURNS jsonb
@@ -297,12 +435,14 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._rev_cur(p_kind text) OWNER TO postgres;
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
 
 --
--- Name: chal_review; Type: TABLE; Schema: public; Owner: -
+-- Name: chal_review; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.chal_review (
@@ -326,8 +466,10 @@ CREATE TABLE public.chal_review (
 );
 
 
+ALTER TABLE public.chal_review OWNER TO postgres;
+
 --
--- Name: _rev_det_view(jsonb, public.chal_review); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _rev_det_view(jsonb, public.chal_review); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._rev_det_view(me jsonb, rr public.chal_review) RETURNS jsonb
@@ -354,8 +496,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._rev_det_view(me jsonb, rr public.chal_review) OWNER TO postgres;
+
 --
--- Name: _rev_pay(jsonb, public.chal_review, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _rev_pay(jsonb, public.chal_review, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._rev_pay(me jsonb, rr public.chal_review, p_full boolean, p_title text) RETURNS jsonb
@@ -373,8 +517,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._rev_pay(me jsonb, rr public.chal_review, p_full boolean, p_title text) OWNER TO postgres;
+
 --
--- Name: _rev_pick(jsonb, text, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _rev_pick(jsonb, text, date); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._rev_pick(me jsonb, p_kind text, p_wk date) RETURNS public.chal_review
@@ -399,6 +545,7 @@ begin
       from bank b
       left join public.chal_runs r on r.student_id = (me->>'sid')::uuid and r.kind = p_kind and r.level = me->>'level' and r.week = b.week
      where public.week_no(b.week) <= (me->>'maxw')::int
+       and not (coalesce(me->'off', '[]'::jsonb) ? b.week)   -- 停用 / 跳过的周不出复习案
        and not exists (select 1 from public.chal_review x where x.student_id = (me->>'sid')::uuid and x.kind = p_kind
                           and x.level = me->>'level' and x.week = b.week and x.done)
   )
@@ -417,8 +564,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._rev_pick(me jsonb, p_kind text, p_wk date) OWNER TO postgres;
+
 --
--- Name: _rev_state(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _rev_state(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._rev_state(me jsonb) RETURNS jsonb
@@ -450,8 +599,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._rev_state(me jsonb) OWNER TO postgres;
+
 --
--- Name: _rev_wire_view(public.chal_review); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _rev_wire_view(public.chal_review); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._rev_wire_view(rr public.chal_review) RETURNS jsonb
@@ -467,8 +618,167 @@ begin
 end $$;
 
 
+ALTER FUNCTION public._rev_wire_view(rr public.chal_review) OWNER TO postgres;
+
 --
--- Name: _take_pickable(text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _rt_ping(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._rt_ping(p_topic text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+begin
+  if p_topic is null then return; end if;
+  if to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null then return; end if;
+  execute 'select realtime.send($1, $2, $3, false)' using jsonb_build_object('at', now()), 'refresh', p_topic;
+exception when others then
+  return;   -- 发不出去不影响原本的修改
+end $_$;
+
+
+ALTER FUNCTION public._rt_ping(p_topic text) OWNER TO postgres;
+
+--
+-- Name: _rt_trg(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._rt_trg() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare r jsonb; o jsonb;
+begin
+  r := to_jsonb(case when tg_op = 'DELETE' then old else new end);
+  if tg_table_name = 'classes' then
+    if tg_op = 'UPDATE' then
+      o := to_jsonb(old);
+      if (r - 'updated_at') = (o - 'updated_at') then return null; end if;
+    end if;
+    perform public._rt_ping('cls-' || (r->>'id'));
+    return null;
+  end if;
+  if not coalesce(public.is_teacher(), false) then return null; end if;
+  if tg_table_name = 'app_settings' then
+    if (r->>'key') like 'inv\_%' then return null; end if;   -- 库存自己的纪录，学生用不到
+    perform public._rt_ping('iot-all');
+  elsif tg_table_name = 'games' then
+    perform public._rt_ping('iot-all');
+  elsif tg_table_name = 'students' then
+    perform public._rt_ping('stu-' || (r->>'id'));
+  elsif tg_table_name in ('take_auth', 'teacher_files', 'quiz_sessions') then
+    if r->>'class_id' is not null then perform public._rt_ping('cls-' || (r->>'class_id'));
+    else perform public._rt_ping('iot-all'); end if;
+  elsif r->>'student_id' is not null then   -- takehome、progress、help_queue、code_remarks、pet_pending
+    perform public._rt_ping('stu-' || (r->>'student_id'));
+  end if;
+  return null;
+end $$;
+
+
+ALTER FUNCTION public._rt_trg() OWNER TO postgres;
+
+--
+-- Name: _special_day(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._special_day(p_class uuid, p_day date) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce((select p.kind from public._class_plan(p_class, p_day) p
+                    where p.d = p_day and p.kind in ('review', 'fin')
+                      and exists (select 1 from public.classes c where c.id = p_class and coalesce(c.auto, false) and c.first_day is not null)
+                    limit 1), '');
+$$;
+
+
+ALTER FUNCTION public._special_day(p_class uuid, p_day date) OWNER TO postgres;
+
+--
+-- Name: _take_can(uuid, date, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._take_can(p_student uuid, p_day date, p_level text, p_week text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select exists (select 1 from jsonb_array_elements(public._take_options(p_student, p_day)) o
+                  where o->>'level' = p_level and o->>'week' = p_week);
+$$;
+
+
+ALTER FUNCTION public._take_can(p_student uuid, p_day date, p_level text, p_week text) OWNER TO postgres;
+
+--
+-- Name: _take_is_gift(text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._take_is_gift(p_level text, p_weeks text[]) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select exists (select 1 from public.inv_proj p where p.gift and p.level = p_level and p.weeks && p_weeks);
+$$;
+
+
+ALTER FUNCTION public._take_is_gift(p_level text, p_weeks text[]) OWNER TO postgres;
+
+--
+-- Name: _take_options(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._take_options(p_student uuid, p_day date) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  st public.students; c public.classes; taught text[] := '{}'; out jsonb := '[]'; w record; lv text; past text[];
+begin
+  select * into st from public.students where id = p_student;
+  select * into c from public.classes where id = st.class_id;
+  if st.id is null or c.id is null then return out; end if;
+  -- ① 这个班教过的 W（成品化日之前）
+  if coalesce(c.auto, false) and c.first_day is not null then
+    taught := array(select distinct p.week from public._class_plan(c.id, p_day - 1) p where p.kind = 'lesson' and p.week is not null);
+    -- 还没到的成品化：班级「现在上到」之前的也算教过（老师手动调进度 / 测试用）
+    if p_day > public.today_myt() and c.week is not null then
+      taught := taught || array(select 'W' || g from generate_series(1, least(36, public.week_no(c.week))) g
+                                 where not (('W' || g) = any (public._class_off(c.id))));
+    end if;
+  else
+    taught := array(select 'W' || g from generate_series(1, least(36, public.week_no(c.week))) g
+                     where not (('W' || g) = any (public._class_off(c.id))));
+  end if;
+  for w in select * from public._take_works(c.level) loop
+    if public._take_is_gift(c.level, w.weeks) then continue; end if;
+    if w.last = any (taught) then
+      out := out || jsonb_build_array(jsonb_build_object('level', c.level, 'week', w.last, 'weeks', to_jsonb(w.weeks), 'why', 'taught'));
+    elsif exists (select 1 from public.take_auth a where a.class_id = c.id and a.level = c.level and a.week = w.last) then
+      out := out || jsonb_build_array(jsonb_build_object('level', c.level, 'week', w.last, 'weeks', to_jsonb(w.weeks), 'why', 'auth'));
+    end if;
+  end loop;
+  -- ② 老师开放的别的 Level 作品 + ③ 自己以前上过的别的 Level
+  for lv in select distinct x from (select a.level x from public.take_auth a where a.class_id = c.id and a.level <> c.level
+                                     union select pa.level from public.progress_archive pa where pa.student_id = st.id and pa.level <> c.level) z loop
+    past := array(select distinct pa.week from public.progress_archive pa where pa.student_id = st.id and pa.level = lv);
+    for w in select * from public._take_works(lv) loop
+      if public._take_is_gift(lv, w.weeks) then continue; end if;
+      if w.last = any (past) then
+        out := out || jsonb_build_array(jsonb_build_object('level', lv, 'week', w.last, 'weeks', to_jsonb(w.weeks), 'why', 'past'));
+      elsif exists (select 1 from public.take_auth a where a.class_id = c.id and a.level = lv and a.week = w.last) then
+        out := out || jsonb_build_array(jsonb_build_object('level', lv, 'week', w.last, 'weeks', to_jsonb(w.weeks), 'why', 'auth'));
+      end if;
+    end loop;
+  end loop;
+  return out;
+end $$;
+
+
+ALTER FUNCTION public._take_options(p_student uuid, p_day date) OWNER TO postgres;
+
+--
+-- Name: _take_pickable(text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._take_pickable(p_level text, p_max integer) RETURNS boolean
@@ -486,18 +796,21 @@ CREATE FUNCTION public._take_pickable(p_level text, p_max integer) RETURNS boole
 $$;
 
 
+ALTER FUNCTION public._take_pickable(p_level text, p_max integer) OWNER TO postgres;
+
 --
--- Name: _take_round_extra(uuid, integer, text, text, uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _take_round_extra(uuid, integer, text, text, text, uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public._take_round_extra(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean) RETURNS jsonb
+CREATE FUNCTION public._take_round_extra(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $_$
-declare st public.students; info jsonb; rd jsonb; yr text; x public.takehome; rid uuid; sem text;
+declare st public.students; info jsonb; rd jsonb; yr text; x public.takehome; rid uuid; sem text; lv text;
 begin
   select * into st from public.students where id = p_student;
   if st.id is null or st.class_id is null then return jsonb_build_object('ok', false, 'error', '这个学生还没有绑班'); end if;
+  lv := coalesce(nullif(p_level, ''), (select level from public.classes where id = st.class_id), st.level);
   info := public._take_rounds(st.id); yr := info->>'year';
   select r into rd from jsonb_array_elements(info->'rounds') r where (r->>'k')::int = p_round;
   if rd is null then return jsonb_build_object('ok', false, 'error', '还没设定这一次成品化的日期'); end if;
@@ -516,17 +829,18 @@ begin
   end if;
   if rd->'pick' is null or jsonb_typeof(rd->'pick') = 'null' then return jsonb_build_object('ok', false, 'error', '先选这一次免费的那一件，再多带'); end if;
   if coalesce(p_week, '') !~ '^W([1-9]|[12][0-9]|3[0-6])$' then return jsonb_build_object('ok', false, 'error', '周次不对'); end if;
-  if public.week_no(p_week) > (rd->>'max_week')::int then return jsonb_build_object('ok', false, 'error', '这件要在成品化之后才会做到，不能选'); end if;
-  if exists (select 1 from public.inv_proj p where p.gift and p.level = st.level and p_week = any (p.weeks)) then
+  if exists (select 1 from public.inv_proj p where p.gift and p.level = lv and p_week = any (p.weeks)) then
     return jsonb_build_object('ok', false, 'error', '这件是赠送的，已经带回家了，不用选'); end if;
-  if exists (select 1 from public.takehome t where t.student_id = st.id and t.year = yr and t.week = p_week and t.choice in ('now', 'picked')) then
+  if not exists (select 1 from jsonb_array_elements(rd->'options') o where o->>'level' = lv and o->>'week' = p_week) then
+    return jsonb_build_object('ok', false, 'error', lv || ' ' || p_week || ' 现在不能选：还没教到、停用 / 跳过，或不是作品周。要的话请老师「开放作品」。');
+  end if;
+  if exists (select 1 from public.takehome t where t.student_id = st.id and t.year = yr and t.level = lv and t.week = p_week and t.choice in ('now', 'picked')) then
     return jsonb_build_object('ok', false, 'error', '这件已经选过 / 带回家了'); end if;
   if (select count(*) from public.takehome t where t.student_id = st.id and t.year = yr and t.round = p_round and t.extra) >= 3 then
     return jsonb_build_object('ok', false, 'error', '一次最多多带 3 件'); end if;
-  sem := public.period_of(st.level, p_week);
-  -- 先插成「保留自费」，免费名额就不会被它占走
+  sem := public.period_of(lv, p_week);
   insert into public.takehome (student_id, name, class_id, class_name, level, week, date, year, semester, project, choice, decided_at, decided_by, round, extra, keep_paid, fee)
-  select st.id, st.name, c.id, coalesce(c.name, ''), st.level, p_week, (rd->>'day')::date, yr, sem, left(coalesce(p_project, ''), 120), 'picked', now(), p_by, p_round, true, true, '自费'
+  select st.id, st.name, c.id, coalesce(c.name, ''), lv, p_week, (rd->>'day')::date, yr, sem, left(coalesce(p_project, ''), 120), 'picked', now(), p_by, p_round, true, true, '自费'
     from public.classes c where c.id = st.class_id
   returning id into rid;
   perform public.recompute_fees(st.id, yr, sem);
@@ -534,18 +848,21 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public._take_round_extra(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean) OWNER TO postgres;
+
 --
--- Name: _take_round_set(uuid, integer, text, text, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _take_round_set(uuid, integer, text, text, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public._take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_by text, p_force boolean) RETURNS jsonb
+CREATE FUNCTION public._take_round_set(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_by text, p_force boolean) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $_$
-declare st public.students; info jsonb; rd jsonb; yr text; cur public.takehome; other public.takehome; rid uuid;
+declare st public.students; info jsonb; rd jsonb; yr text; cur public.takehome; other public.takehome; rid uuid; lv text;
 begin
   select * into st from public.students where id = p_student;
   if st.id is null or st.class_id is null then return jsonb_build_object('ok', false, 'error', '这个学生还没有绑班'); end if;
+  lv := coalesce(nullif(p_level, ''), (select level from public.classes where id = st.class_id), st.level);
   info := public._take_rounds(st.id); yr := info->>'year';
   select x into rd from jsonb_array_elements(info->'rounds') x where (x->>'k')::int = p_round;
   if rd is null then return jsonb_build_object('ok', false, 'error', '还没设定这一次成品化的日期'); end if;
@@ -555,30 +872,34 @@ begin
   if not p_force and rd->>'state' = 'wait' then return jsonb_build_object('ok', false, 'error', '上一次成品化锁定之后才可以选这一次'); end if;
   if p_week is not null then
     if p_week !~ '^W([1-9]|[12][0-9]|3[0-6])$' then return jsonb_build_object('ok', false, 'error', '周次不对'); end if;
-    if public.week_no(p_week) > (rd->>'max_week')::int then return jsonb_build_object('ok', false, 'error', '这件要在成品化之后才会做到，不能选'); end if;
-    if exists (select 1 from public.inv_proj p where p.gift and p.level = st.level and p_week = any (p.weeks)) then
+    if exists (select 1 from public.inv_proj p where p.gift and p.level = lv and p_week = any (p.weeks)) then
       return jsonb_build_object('ok', false, 'error', '这件是赠送的，已经带回家了，不用选');
     end if;
-    select * into other from public.takehome t where t.student_id = st.id and t.year = yr and t.week = p_week and t.choice in ('now', 'picked')
+    if not exists (select 1 from jsonb_array_elements(rd->'options') o where o->>'level' = lv and o->>'week' = p_week) then
+      return jsonb_build_object('ok', false, 'error', lv || ' ' || p_week || ' 现在不能选：还没教到、停用 / 跳过，或不是作品周。要的话请老师「开放作品」。');
+    end if;
+    select * into other from public.takehome t where t.student_id = st.id and t.year = yr and t.level = lv and t.week = p_week and t.choice in ('now', 'picked')
        and not (t.round is not distinct from p_round and not t.extra) limit 1;
     if other.id is not null then return jsonb_build_object('ok', false, 'error', '这件已经选过 / 带回家了'); end if;
   end if;
   select * into cur from public.takehome t where t.student_id = st.id and t.year = yr and t.round = p_round and not t.extra and t.choice in ('now', 'picked') limit 1;
-  if cur.id is not null and cur.week = p_week then return jsonb_build_object('ok', true, 'id', cur.id); end if;
+  if cur.id is not null and cur.week = p_week and cur.level = lv then return jsonb_build_object('ok', true, 'id', cur.id); end if;
   if cur.id is not null then
     delete from public.takehome where id = cur.id;   -- 还没交付，可以换
   end if;
   if p_week is not null then
-    rid := public.set_takehome_internal(st.class_id, st.id, p_week, (rd->>'day')::date, 'picked', p_by, left(coalesce(p_project, ''), 120));
+    rid := public.set_takehome_lv(st.class_id, st.id, lv, p_week, (rd->>'day')::date, 'picked', p_by, left(coalesce(p_project, ''), 120));
     update public.takehome set round = p_round, project = case when coalesce(p_project, '') <> '' then left(p_project, 120) else project end where id = rid;
   end if;
-  perform public.recompute_fees(st.id, yr, public.period_of(st.level, coalesce(p_week, 'W1')));
+  perform public.recompute_fees(st.id, yr, public.period_of(lv, coalesce(p_week, 'W1')));
   return jsonb_build_object('ok', true, 'id', rid);
 end $_$;
 
 
+ALTER FUNCTION public._take_round_set(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_by text, p_force boolean) OWNER TO postgres;
+
 --
--- Name: _take_rounds(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _take_rounds(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public._take_rounds(p_student uuid) RETURNS jsonb
@@ -587,7 +908,7 @@ CREATE FUNCTION public._take_rounds(p_student uuid) RETURNS jsonb
     AS $$
 declare
   st public.students; c public.classes; fp jsonb; yr text; days date[]; today date := public.today_myt();
-  out jsonb := '[]'; k int; n int := 0; f date; lk date; prevlk date := null; mx int; rec public.takehome; dv boolean; state text; skip boolean;
+  out jsonb := '[]'; k int; n int := 0; f date; lk date; prevlk date := null; mx int; rec public.takehome; dv boolean; state text; skip boolean; opts jsonb;
 begin
   select * into st from public.students where id = p_student;
   select * into c from public.classes where id = st.class_id;
@@ -602,10 +923,11 @@ begin
     if c.id is not null and coalesce(c.auto, false) and c.first_day is not null then
       select max(public.week_no(p.week)) into mx from public._class_plan(c.id, f - 1) p where p.kind = 'lesson' and p.week is not null;
     end if;
-    if mx is null and c.id is not null then mx := public.week_no(c.week); end if;
+    if c.id is not null and c.week is not null and (mx is null or f > today) then mx := greatest(coalesce(mx, 0), public.week_no(c.week)); end if;
+    opts := public._take_options(st.id, f);
     select * into rec from public.takehome t where t.student_id = st.id and t.year = yr and t.round = k and not t.extra and t.choice in ('now', 'picked') limit 1;
     dv := rec.id is not null and exists (select 1 from public.inv_deliv d where d.takehome_id = rec.id and d.status = 'done');
-    skip := rec.id is null and not public._take_pickable(st.level, mx);
+    skip := rec.id is null and jsonb_array_length(opts) = 0;   -- 这一次之前没有可以选的（只有赠送作品）
     if skip then
       state := 'gift';
     else
@@ -616,19 +938,37 @@ begin
                     else 'wait' end;
     end if;
     out := out || jsonb_build_object('k', k, 'n', case when skip then null else n end, 'skip', skip, 'day', f, 'lock', lk,
-             'opens', case when skip then null else prevlk end, 'state', state, 'max_week', coalesce(mx, 0),
-             'extras', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'week', t.week, 'project', t.project, 'fee', t.fee, 'paid', t.paid,
+             'opens', case when skip then null else prevlk end, 'state', state, 'max_week', coalesce(mx, 0), 'options', opts,
+             'extras', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'level', t.level, 'week', t.week, 'project', t.project, 'fee', t.fee, 'paid', t.paid,
                          'delivered', exists (select 1 from public.inv_deliv d where d.takehome_id = t.id and d.status = 'done')) order by t.created_at)
                          from public.takehome t where t.student_id = st.id and t.year = yr and t.round = k and t.extra and t.choice in ('now', 'picked')), '[]'::jsonb),
-             'pick', case when rec.id is null then null else jsonb_build_object('id', rec.id, 'week', rec.week, 'project', rec.project, 'delivered', dv, 'fee', rec.fee) end);
+             'pick', case when rec.id is null then null else jsonb_build_object('id', rec.id, 'level', rec.level, 'week', rec.week, 'project', rec.project, 'delivered', dv, 'fee', rec.fee) end);
     if not skip then prevlk := lk; end if;
   end loop;
   return jsonb_build_object('year', yr, 'rounds', out);
 end $$;
 
 
+ALTER FUNCTION public._take_rounds(p_student uuid) OWNER TO postgres;
+
 --
--- Name: apply_checks_internal(uuid, text, uuid, date, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _take_works(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._take_works(p_level text) RETURNS TABLE(weeks text[], last text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select array(select jsonb_array_elements_text(g)), g->>(jsonb_array_length(g) - 1)
+    from public.app_settings s, jsonb_array_elements(coalesce(s.value->p_level, '[]'::jsonb)) g
+   where s.key = 'course_works' and jsonb_typeof(g) = 'array' and jsonb_array_length(g) > 0;
+$$;
+
+
+ALTER FUNCTION public._take_works(p_level text) OWNER TO postgres;
+
+--
+-- Name: apply_checks_internal(uuid, text, uuid, date, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.apply_checks_internal(p_student uuid, p_week text, p_class uuid, p_date date, p_unchecked_task text) RETURNS void
@@ -640,7 +980,7 @@ declare
   cur int;
 begin
   select coalesce(max(greatest(public.task_rank(task), 1)), 0) into best
-  from public.submissions where student_id = p_student and week = p_week and checked;
+  from public.submissions where student_id = p_student and week = p_week and not review and checked;
   insert into public.progress (student_id, week, class_id, date) values (p_student, p_week, p_class, p_date)
   on conflict (student_id, week) do nothing;
   select public.complete_rank(complete) into cur from public.progress where student_id = p_student and week = p_week;
@@ -655,8 +995,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.apply_checks_internal(p_student uuid, p_week text, p_class uuid, p_date date, p_unchecked_task text) OWNER TO postgres;
+
 --
--- Name: ask_help(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: ask_help(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.ask_help(p_task text, p_problem text) RETURNS jsonb
@@ -701,8 +1043,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.ask_help(p_task text, p_problem text) OWNER TO postgres;
+
 --
--- Name: att_best_run(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: att_best_run(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.att_best_run(p_student uuid) RETURNS integer
@@ -715,8 +1059,10 @@ CREATE FUNCTION public.att_best_run(p_student uuid) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.att_best_run(p_student uuid) OWNER TO postgres;
+
 --
--- Name: auto_class_tick(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: auto_class_tick(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.auto_class_tick() RETURNS integer
@@ -728,6 +1074,7 @@ declare
   today date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
   nowt text := to_char(now() at time zone 'Asia/Kuala_Lumpur', 'HH24:MI');
 begin
+  perform public._plan_freeze();
   for c in select * from public.classes where auto and not archived and not demo and first_day is not null and t_start is not null loop
     -- 之前忘了下课的（昨天或更早）：先关掉
     if c.open and c.date is not null and c.date < today then
@@ -757,8 +1104,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.auto_class_tick() OWNER TO postgres;
+
 --
--- Name: auto_class_tick_now(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: auto_class_tick_now(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.auto_class_tick_now() RETURNS integer
@@ -771,8 +1120,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.auto_class_tick_now() OWNER TO postgres;
+
 --
--- Name: backup_status(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: backup_status(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.backup_status() RETURNS jsonb
@@ -792,8 +1143,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.backup_status() OWNER TO postgres;
+
 --
--- Name: badge_check_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: badge_check_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.badge_check_internal(p_student uuid) RETURNS jsonb
@@ -890,8 +1243,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.badge_check_internal(p_student uuid) OWNER TO postgres;
+
 --
--- Name: badge_defs(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: badge_defs(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.badge_defs() RETURNS jsonb
@@ -932,8 +1287,10 @@ CREATE FUNCTION public.badge_defs() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.badge_defs() OWNER TO postgres;
+
 --
--- Name: badge_pick(text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: badge_pick(text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.badge_pick(p_ids text[]) RETURNS jsonb
@@ -955,8 +1312,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.badge_pick(p_ids text[]) OWNER TO postgres;
+
 --
--- Name: quiz_battles; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_battles; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_battles (
@@ -991,8 +1350,10 @@ CREATE TABLE public.quiz_battles (
 );
 
 
+ALTER TABLE public.quiz_battles OWNER TO postgres;
+
 --
--- Name: battle_active(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_active(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_active(p_sess uuid) RETURNS public.quiz_battles
@@ -1003,8 +1364,10 @@ CREATE FUNCTION public.battle_active(p_sess uuid) RETURNS public.quiz_battles
 $$;
 
 
+ALTER FUNCTION public.battle_active(p_sess uuid) OWNER TO postgres;
+
 --
--- Name: battle_answer(uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_answer(uuid, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_answer(p_sid uuid, p_pos integer, p_answer text) RETURNS jsonb
@@ -1068,8 +1431,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.battle_answer(p_sid uuid, p_pos integer, p_answer text) OWNER TO postgres;
+
 --
--- Name: battle_check_done_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_check_done_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_check_done_internal(p_battle uuid) RETURNS void
@@ -1085,8 +1450,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.battle_check_done_internal(p_battle uuid) OWNER TO postgres;
+
 --
--- Name: battle_finish_player_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_finish_player_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_finish_player_internal(p_battle uuid, p_student uuid) RETURNS void
@@ -1105,8 +1472,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.battle_finish_player_internal(p_battle uuid, p_student uuid) OWNER TO postgres;
+
 --
--- Name: battle_hp_mult(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_hp_mult(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_hp_mult(b public.quiz_battles) RETURNS numeric
@@ -1116,8 +1485,10 @@ CREATE FUNCTION public.battle_hp_mult(b public.quiz_battles) RETURNS numeric
 $$;
 
 
+ALTER FUNCTION public.battle_hp_mult(b public.quiz_battles) OWNER TO postgres;
+
 --
--- Name: battle_limit(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_limit(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_limit(q jsonb) RETURNS integer
@@ -1125,8 +1496,10 @@ CREATE FUNCTION public.battle_limit(q jsonb) RETURNS integer
     AS $$ select case when q->>'type' = 'fill' then 30 else 20 end; $$;
 
 
+ALTER FUNCTION public.battle_limit(q jsonb) OWNER TO postgres;
+
 --
--- Name: battle_new_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_new_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_new_internal(p_sess uuid) RETURNS uuid
@@ -1148,8 +1521,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.battle_new_internal(p_sess uuid) OWNER TO postgres;
+
 --
--- Name: battle_over_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_over_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_over_internal(p_battle uuid) RETURNS void
@@ -1186,8 +1561,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.battle_over_internal(p_battle uuid) OWNER TO postgres;
+
 --
--- Name: battle_pct(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_pct(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_pct(b public.quiz_battles) RETURNS numeric
@@ -1197,8 +1574,10 @@ CREATE FUNCTION public.battle_pct(b public.quiz_battles) RETURNS numeric
 $$;
 
 
+ALTER FUNCTION public.battle_pct(b public.quiz_battles) OWNER TO postgres;
+
 --
--- Name: battle_reward(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_reward(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_reward(b public.quiz_battles) RETURNS integer
@@ -1209,8 +1588,10 @@ CREATE FUNCTION public.battle_reward(b public.quiz_battles) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.battle_reward(b public.quiz_battles) OWNER TO postgres;
+
 --
--- Name: battle_speed(numeric, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_speed(numeric, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_speed(elapsed numeric, lim integer) RETURNS numeric
@@ -1220,8 +1601,10 @@ CREATE FUNCTION public.battle_speed(elapsed numeric, lim integer) RETURNS numeri
 $$;
 
 
+ALTER FUNCTION public.battle_speed(elapsed numeric, lim integer) OWNER TO postgres;
+
 --
--- Name: battle_tick_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_tick_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_tick_internal(p_battle uuid, p_student uuid) RETURNS void
@@ -1254,8 +1637,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.battle_tick_internal(p_battle uuid, p_student uuid) OWNER TO postgres;
+
 --
--- Name: battle_view_extra(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: -
+-- Name: battle_view_extra(public.quiz_battles); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.battle_view_extra(b public.quiz_battles) RETURNS jsonb
@@ -1269,8 +1654,10 @@ CREATE FUNCTION public.battle_view_extra(b public.quiz_battles) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.battle_view_extra(b public.quiz_battles) OWNER TO postgres;
+
 --
--- Name: bond_add_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: bond_add_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.bond_add_internal(p_pet uuid, p_kind text) RETURNS integer
@@ -1304,8 +1691,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.bond_add_internal(p_pet uuid, p_kind text) OWNER TO postgres;
+
 --
--- Name: bond_add_who_internal(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: bond_add_who_internal(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.bond_add_who_internal(p_student uuid, p_demo uuid, p_kind text) RETURNS integer
@@ -1321,8 +1710,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.bond_add_who_internal(p_student uuid, p_demo uuid, p_kind text) OWNER TO postgres;
+
 --
--- Name: bond_lv(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: bond_lv(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.bond_lv(b integer) RETURNS integer
@@ -1333,8 +1724,10 @@ CREATE FUNCTION public.bond_lv(b integer) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.bond_lv(b integer) OWNER TO postgres;
+
 --
--- Name: bond_name(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: bond_name(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.bond_name(lv integer) RETURNS text
@@ -1344,8 +1737,10 @@ CREATE FUNCTION public.bond_name(lv integer) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.bond_name(lv integer) OWNER TO postgres;
+
 --
--- Name: bond_need(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: bond_need(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.bond_need(lv integer) RETURNS integer
@@ -1355,8 +1750,10 @@ CREATE FUNCTION public.bond_need(lv integer) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.bond_need(lv integer) OWNER TO postgres;
+
 --
--- Name: bond_tick_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: bond_tick_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.bond_tick_internal(p_pet uuid) RETURNS void
@@ -1377,8 +1774,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.bond_tick_internal(p_pet uuid) OWNER TO postgres;
+
 --
--- Name: can_read_asset(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: can_read_asset(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.can_read_asset(path text) RETURNS boolean
@@ -1398,8 +1797,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.can_read_asset(path text) OWNER TO postgres;
+
 --
--- Name: can_read_file(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: can_read_file(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.can_read_file(path text) RETURNS boolean
@@ -1410,8 +1811,10 @@ CREATE FUNCTION public.can_read_file(path text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.can_read_file(path text) OWNER TO postgres;
+
 --
--- Name: can_read_student_file(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: can_read_student_file(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.can_read_student_file(p_name text) RETURNS boolean
@@ -1424,8 +1827,10 @@ CREATE FUNCTION public.can_read_student_file(p_name text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.can_read_student_file(p_name text) OWNER TO postgres;
+
 --
--- Name: cancel_help(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: cancel_help(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.cancel_help(p_id uuid) RETURNS void
@@ -1439,8 +1844,10 @@ CREATE FUNCTION public.cancel_help(p_id uuid) RETURNS void
 $$;
 
 
+ALTER FUNCTION public.cancel_help(p_id uuid) OWNER TO postgres;
+
 --
--- Name: chal_bank_import(text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_bank_import(text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_bank_import(p_kind text, p_bank jsonb) RETURNS jsonb
@@ -1465,24 +1872,32 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.chal_bank_import(p_kind text, p_bank jsonb) OWNER TO postgres;
+
 --
--- Name: chal_class_view(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_class_view(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_class_view(p_class uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare c public.classes; lv text;
+declare c public.classes; lv text; offs text[];
 begin
   if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
   select * into c from public.classes where id = p_class;
   if c.id is null then return jsonb_build_object('ok', false); end if;
   lv := case when c.demo then 'L1' else c.level end;
-  return jsonb_build_object('ok', true, 'level', lv, 'week', c.week,
-    'det_weeks', coalesce((select jsonb_agg(week order by substr(week, 2)::int) from public.det_bank where level = lv and not c.demo), '[]'::jsonb),
+  offs := case when c.demo then '{}'::text[] else public._class_off(c.id) end;
+  -- 停用 / 跳过的周：不出现在格子里；但如果已经有学生做过（以前的纪录），照样显示
+  return jsonb_build_object('ok', true, 'level', lv, 'week', c.week, 'off', to_jsonb(offs),
+    'det_weeks', coalesce((select jsonb_agg(week order by substr(week, 2)::int) from public.det_bank where level = lv and not c.demo
+                              and (not (week = any (offs)) or exists (select 1 from public.chal_runs r join public.students s on s.id = r.student_id
+                                                                       where s.class_id = c.id and r.level = lv and r.kind = 'det' and r.week = det_bank.week))), '[]'::jsonb),
     'wire_weeks', coalesce((select jsonb_agg(week order by substr(week, 2)::int) from public.wire_bank where level = lv
-                              and (not c.demo or substr(week, 2)::int <= 3)), '[]'::jsonb),
+                              and (not c.demo or substr(week, 2)::int <= 3)
+                              and (not (week = any (offs)) or exists (select 1 from public.chal_runs r join public.students s on s.id = r.student_id
+                                                                       where s.class_id = c.id and r.level = lv and r.kind = 'wire' and r.week = wire_bank.week))), '[]'::jsonb),
     'people', coalesce((
       select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'runs', coalesce((
                select jsonb_agg(jsonb_build_object('kind', r.kind, 'week', r.week, 'done', r.done, 'bones', r.bones,
@@ -1493,8 +1908,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.chal_class_view(p_class uuid) OWNER TO postgres;
+
 --
--- Name: chal_list(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_list(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_list() RETURNS jsonb
@@ -1517,12 +1934,15 @@ begin
         left join public.wire_bank w on w.level = me->>'level' and w.week = 'W' || n
         left join lateral (select * from public.chal_run_get(me, 'det', 'W' || n)) rd on true
         left join lateral (select * from public.chal_run_get(me, 'wire', 'W' || n)) rw on true
-       where d.data is not null or w.data is not null), '[]'::jsonb));
+       where (d.data is not null or w.data is not null)
+         and not (coalesce(me->'off', '[]'::jsonb) ? ('W' || n))), '[]'::jsonb));   -- 停用 / 跳过的周不列出来
 end $$;
 
 
+ALTER FUNCTION public.chal_list() OWNER TO postgres;
+
 --
--- Name: chal_me(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_me(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_me() RETURNS jsonb
@@ -1537,7 +1957,8 @@ begin
   if st.id is not null then
     select * into c from public.classes where id = st.class_id;
     if c.id is null then return null; end if;
-    return jsonb_build_object('sid', st.id, 'level', c.level, 'maxw', greatest(1, least(36, coalesce(public.week_no(c.week), 1))), 'demo', false);
+    return jsonb_build_object('sid', st.id, 'level', c.level, 'maxw', greatest(1, least(36, coalesce(public.week_no(c.week), 1))), 'demo', false,
+                              'off', to_jsonb(public._class_off(c.id)));   -- 这个班不排的 W（Level 停用 + 跳过）
   end if;
   select * into m from public.demo_members where auth_user_id = auth.uid();
   if m.id is not null then
@@ -1547,8 +1968,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.chal_me() OWNER TO postgres;
+
 --
--- Name: chal_runs; Type: TABLE; Schema: public; Owner: -
+-- Name: chal_runs; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.chal_runs (
@@ -1573,8 +1996,10 @@ CREATE TABLE public.chal_runs (
 );
 
 
+ALTER TABLE public.chal_runs OWNER TO postgres;
+
 --
--- Name: chal_pay(jsonb, public.chal_runs, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_pay(jsonb, public.chal_runs, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_pay(me jsonb, r public.chal_runs, p_full boolean, p_title text) RETURNS jsonb
@@ -1594,8 +2019,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.chal_pay(me jsonb, r public.chal_runs, p_full boolean, p_title text) OWNER TO postgres;
+
 --
--- Name: chal_run_get(jsonb, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_run_get(jsonb, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_run_get(me jsonb, p_kind text, p_week text) RETURNS public.chal_runs
@@ -1608,8 +2035,10 @@ CREATE FUNCTION public.chal_run_get(me jsonb, p_kind text, p_week text) RETURNS 
 $$;
 
 
+ALTER FUNCTION public.chal_run_get(me jsonb, p_kind text, p_week text) OWNER TO postgres;
+
 --
--- Name: chal_run_new(jsonb, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_run_new(jsonb, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_run_new(me jsonb, p_kind text, p_week text) RETURNS public.chal_runs
@@ -1626,19 +2055,24 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.chal_run_new(me jsonb, p_kind text, p_week text) OWNER TO postgres;
+
 --
--- Name: chal_week_ok(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chal_week_ok(jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.chal_week_ok(me jsonb, p_week text) RETURNS boolean
     LANGUAGE sql IMMUTABLE
     AS $_$
-  select me is not null and p_week ~ '^W([1-9]|[12][0-9]|3[0-6])$' and substr(p_week, 2)::int <= (me->>'maxw')::int;
+  select me is not null and p_week ~ '^W([1-9]|[12][0-9]|3[0-6])$' and substr(p_week, 2)::int <= (me->>'maxw')::int
+     and not (coalesce(me->'off', '[]'::jsonb) ? p_week);   -- 停用 / 跳过的周：不推送
 $_$;
 
 
+ALTER FUNCTION public.chal_week_ok(me jsonb, p_week text) OWNER TO postgres;
+
 --
--- Name: change_my_pin(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: change_my_pin(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.change_my_pin(p_old text, p_new text) RETURNS jsonb
@@ -1661,8 +2095,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.change_my_pin(p_old text, p_new text) OWNER TO postgres;
+
 --
--- Name: check_submission(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: check_submission(uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.check_submission(p_id uuid, p_checked boolean) RETURNS jsonb
@@ -1681,6 +2117,7 @@ begin
   update public.submissions set checked = p_checked, checked_at = case when p_checked then now() else null end
    where id = p_id or (s.group_id is not null and group_id = s.group_id);
   for r in select * from public.submissions where (id = p_id or (s.group_id is not null and group_id = s.group_id)) and student_id is not null loop
+    continue when r.review;   -- 复习课的 Code：打勾不影响 W 的完成度
     perform public.apply_checks_internal(r.student_id, r.week, r.class_id, r.date, case when p_checked then null else r.task end);
   end loop;
   select * into out_p from public.progress where student_id = s.student_id and week = s.week;
@@ -1689,8 +2126,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.check_submission(p_id uuid, p_checked boolean) OWNER TO postgres;
+
 --
--- Name: class_plan(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: class_plan(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.class_plan(p_id uuid, p_to date) RETURNS TABLE(d date, kind text, week text, t_start text, t_end text, note text)
@@ -1703,8 +2142,54 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.class_plan(p_id uuid, p_to date) OWNER TO postgres;
+
 --
--- Name: classes_mark_absent(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: classes_guard_past(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.classes_guard_past() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare fz date; lastw int; x text;
+begin
+  select max(h.d) into fz from public.class_plan_hist h where h.class_id = old.id and h.d >= old.first_day;
+  if fz is null then return new; end if;
+  -- 新的一年：开课日改到锁定的日子之后 → 可以
+  if new.first_day is distinct from old.first_day then
+    if new.first_day is null or new.first_day > fz then return new; end if;
+    raise exception '这个班 % 之前的课已经锁定，开课日不能改到 % 之前。新的一年请把开课日设在 % 之后。', to_char(fz, 'MM/DD'), to_char(fz, 'MM/DD'), to_char(fz, 'MM/DD');
+  end if;
+  for x in
+    select v from (select jsonb_array_elements_text(coalesce(old.cancel, '[]')) v except select jsonb_array_elements_text(coalesce(new.cancel, '[]'))) a
+    union select v from (select jsonb_array_elements_text(coalesce(new.cancel, '[]')) v except select jsonb_array_elements_text(coalesce(old.cancel, '[]'))) b
+    union select v from (select jsonb_array_elements_text(coalesce(old.review, '[]')) v except select jsonb_array_elements_text(coalesce(new.review, '[]'))) c
+    union select v from (select jsonb_array_elements_text(coalesce(new.review, '[]')) v except select jsonb_array_elements_text(coalesce(old.review, '[]'))) e
+    union select e2->>'d' from (select jsonb_array_elements(coalesce(old.extra, '[]')) e2 except select jsonb_array_elements(coalesce(new.extra, '[]'))) f
+    union select e2->>'d' from (select jsonb_array_elements(coalesce(new.extra, '[]')) e2 except select jsonb_array_elements(coalesce(old.extra, '[]'))) g
+  loop
+    if x ~ '^\d{4}-\d{2}-\d{2}$' and x::date <= fz then
+      raise exception '% 已经过了、锁定了，不能再改停课 / 复习周 / 补课。真的要更正，先用「解锁」。', to_char(x::date, 'MM/DD');
+    end if;
+  end loop;
+  select max(public.week_no(h.week)) into lastw from public.class_plan_hist h where h.class_id = old.id and h.d >= old.first_day and h.kind = 'lesson';
+  for x in
+    select v from (select jsonb_array_elements_text(coalesce(old.skip, '[]')) v except select jsonb_array_elements_text(coalesce(new.skip, '[]'))) a
+    union select v from (select jsonb_array_elements_text(coalesce(new.skip, '[]')) v except select jsonb_array_elements_text(coalesce(old.skip, '[]'))) b
+  loop
+    if public.week_no(x) <= coalesce(lastw, 0) then
+      raise exception '% 在已经上过的课之前（已经上到 W%），不能再跳过 / 恢复。', x, lastw;
+    end if;
+  end loop;
+  return new;
+end $_$;
+
+
+ALTER FUNCTION public.classes_guard_past() OWNER TO postgres;
+
+--
+-- Name: classes_mark_absent(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.classes_mark_absent() RETURNS trigger
@@ -1720,8 +2205,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.classes_mark_absent() OWNER TO postgres;
+
 --
--- Name: classes_quiz_follow(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: classes_quiz_follow(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.classes_quiz_follow() RETURNS trigger
@@ -1742,8 +2229,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.classes_quiz_follow() OWNER TO postgres;
+
 --
--- Name: code_file_delete(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: code_file_delete(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.code_file_delete(p_id uuid) RETURNS jsonb
@@ -1762,8 +2251,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.code_file_delete(p_id uuid) OWNER TO postgres;
+
 --
--- Name: code_file_rename(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: code_file_rename(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.code_file_rename(p_id uuid, p_title text) RETURNS jsonb
@@ -1781,8 +2272,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.code_file_rename(p_id uuid, p_title text) OWNER TO postgres;
+
 --
--- Name: code_file_restore(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: code_file_restore(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.code_file_restore(p_id uuid, p_ver uuid) RETURNS jsonb
@@ -1803,8 +2296,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.code_file_restore(p_id uuid, p_ver uuid) OWNER TO postgres;
+
 --
--- Name: code_file_save(uuid, text, text, text, text, integer, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: code_file_save(uuid, text, text, text, text, integer, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.code_file_save(p_id uuid, p_title text, p_kind text, p_code text, p_path text, p_size integer, p_src uuid DEFAULT NULL::uuid) RETURNS jsonb
@@ -1856,8 +2351,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.code_file_save(p_id uuid, p_title text, p_kind text, p_code text, p_path text, p_size integer, p_src uuid) OWNER TO postgres;
+
 --
--- Name: code_file_versions_of(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: code_file_versions_of(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.code_file_versions_of(p_id uuid) RETURNS jsonb
@@ -1874,8 +2371,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.code_file_versions_of(p_id uuid) OWNER TO postgres;
+
 --
--- Name: code_lib_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: code_lib_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.code_lib_internal(p_sid uuid) RETURNS jsonb
@@ -1883,12 +2382,12 @@ CREATE FUNCTION public.code_lib_internal(p_sid uuid) RETURNS jsonb
     SET search_path TO 'public'
     AS $$
   select jsonb_build_object(
-    'subs', coalesce((select jsonb_agg(to_jsonb(x) order by x.wn desc, x.task) from (
-        select distinct on (s.week, s.task) s.id, s.week, s.task, s.kind, s.code, s.file_path, s.photos, s.checked, s.home,
+    'subs', coalesce((select jsonb_agg(to_jsonb(x) order by x.level desc, x.wn desc, x.review, x.date desc, x.task) from (
+        select distinct on (s.level, s.week, s.task, (case when s.review then s.date end)) s.id, s.week, s.task, s.review, s.day_kind, s.date, s.kind, s.code, s.file_path, s.photos, s.checked, s.home,
                s.created_at, s.class_name, s.level, s.board, s.partners,
                coalesce(nullif(regexp_replace(s.week, '\D', '', 'g'), ''), '0')::int as wn
         from public.submissions s where s.student_id = p_sid
-        order by s.week, s.task, s.created_at desc) x), '[]'::jsonb),
+        order by s.level, s.week, s.task, (case when s.review then s.date end), s.created_at desc) x), '[]'::jsonb),
     'files', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'title', f.title, 'kind', f.kind, 'code', f.code, 'file_path', f.file_path,
                         'size', f.size, 'src_sub', f.src_sub, 'created_at', f.created_at, 'updated_at', f.updated_at,
                         'nver', (select count(*) from public.code_file_versions v where v.file_id = f.id)) order by f.updated_at desc)
@@ -1897,8 +2396,10 @@ CREATE FUNCTION public.code_lib_internal(p_sid uuid) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.code_lib_internal(p_sid uuid) OWNER TO postgres;
+
 --
--- Name: code_lib_of(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: code_lib_of(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.code_lib_of(p_student uuid) RETURNS jsonb
@@ -1911,8 +2412,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.code_lib_of(p_student uuid) OWNER TO postgres;
+
 --
--- Name: compile_results_trim(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: compile_results_trim(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.compile_results_trim() RETURNS trigger
@@ -1927,8 +2430,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.compile_results_trim() OWNER TO postgres;
+
 --
--- Name: complete_rank(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: complete_rank(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.complete_rank(t text) RETURNS integer
@@ -1941,8 +2446,10 @@ CREATE FUNCTION public.complete_rank(t text) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.complete_rank(t text) OWNER TO postgres;
+
 --
--- Name: complete_text(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: complete_text(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.complete_text(r integer) RETURNS text
@@ -1952,8 +2459,10 @@ CREATE FUNCTION public.complete_text(r integer) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.complete_text(r integer) OWNER TO postgres;
+
 --
--- Name: confirm_progress(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: confirm_progress(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.confirm_progress(p_student uuid, p_week text) RETURNS jsonb
@@ -1965,16 +2474,250 @@ declare
   out_p public.progress;
 begin
   if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
-  update public.submissions set checked = true, checked_at = now() where student_id = p_student and week = p_week and not checked;
-  select * into last from public.submissions where student_id = p_student and week = p_week order by created_at desc limit 1;
+  update public.submissions set checked = true, checked_at = now() where student_id = p_student and week = p_week and not review and not checked;
+  select * into last from public.submissions where student_id = p_student and week = p_week and not review order by created_at desc limit 1;
   perform public.apply_checks_internal(p_student, p_week, last.class_id, last.date, null);
   select * into out_p from public.progress where student_id = p_student and week = p_week;
   return jsonb_build_object('ok', true, 'complete', coalesce(out_p.complete, ''), 'pending', coalesce(out_p.pending, ''));
 end $$;
 
 
+ALTER FUNCTION public.confirm_progress(p_student uuid, p_week text) OWNER TO postgres;
+
 --
--- Name: daily_best_run(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: course_get(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_get() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case when not exists (select 1 from public.course_weeks) then null else
+    jsonb_build_object(
+      'curriculum', (
+        select coalesce(jsonb_object_agg(level, obj), '{}'::jsonb) from (
+          select level, jsonb_build_object(
+            'w',          jsonb_agg(week  order by substr(week, 2)::int),
+            'topics',     jsonb_agg(topic order by substr(week, 2)::int),
+            'challenges', jsonb_agg(case when ch1 = '' and ch2 = '' then '' else '★' || ch1 || '★' || ch2 end order by substr(week, 2)::int),
+            'works',      jsonb_agg(work  order by substr(week, 2)::int),
+            'kinds',      jsonb_agg(kind  order by substr(week, 2)::int)
+          ) obj
+          from public.course_weeks group by level
+        ) x
+      ),
+      'game_weeks',       coalesce((select value from public.course_settings where key = 'game_weeks'), '{}'::jsonb),
+      'game_week_labels', coalesce((select value from public.course_settings where key = 'game_week_labels'), '{}'::jsonb),
+      'game_same_week',   (select value from public.course_settings where key = 'game_same_week'),
+      'grade_level',      coalesce((select value from public.course_settings where key = 'grade_level'), '{}'::jsonb),
+      'takehome',         (select value from public.course_settings where key = 'takehome'),
+      '_src', 'db'
+    ) end;
+$$;
+
+
+ALTER FUNCTION public.course_get() OWNER TO postgres;
+
+--
+-- Name: course_import(jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_import(p_rows jsonb, p_settings jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare r jsonb; n int := 0; skipped int := 0; k text;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  for r in select * from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) loop
+    if coalesce(r->>'week', '') !~ '^W([1-9]|[12][0-9]|3[0-6])$' or coalesce(r->>'level', '') = '' then continue; end if;
+    if public.course_week_taught(r->>'level', r->>'week')
+       and not coalesce((select unlocked from public.course_weeks where level = r->>'level' and week = r->>'week'), false)
+       and exists (select 1 from public.course_weeks where level = r->>'level' and week = r->>'week') then
+      skipped := skipped + 1; continue;
+    end if;
+    insert into public.course_weeks (level, week, topic, ch1, ch2, work, kind, updated_at)
+    values (r->>'level', r->>'week', left(coalesce(r->>'topic', ''), 200), left(coalesce(r->>'ch1', ''), 500), left(coalesce(r->>'ch2', ''), 500),
+            left(coalesce(r->>'work', ''), 100),
+            case when coalesce(r->>'kind', '') in ('作品', '技能', '其他') then r->>'kind' else '' end, now())
+    on conflict (level, week) do update set
+      topic = excluded.topic, ch1 = excluded.ch1, ch2 = excluded.ch2, work = excluded.work, kind = excluded.kind, updated_at = now();
+    n := n + 1;
+  end loop;
+  for k in select * from jsonb_object_keys(coalesce(p_settings, '{}'::jsonb)) loop
+    if k in ('game_weeks', 'game_week_labels', 'game_same_week', 'grade_level', 'takehome') and p_settings->k is not null and p_settings->k <> 'null'::jsonb then
+      insert into public.course_settings (key, value, updated_at) values (k, p_settings->k, now())
+      on conflict (key) do update set value = excluded.value, updated_at = now();
+    end if;
+  end loop;
+  return jsonb_build_object('ok', true, 'weeks', n, 'skipped', skipped);
+end $_$;
+
+
+ALTER FUNCTION public.course_import(p_rows jsonb, p_settings jsonb) OWNER TO postgres;
+
+--
+-- Name: course_links_replace(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_links_replace(p_files jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare n int;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  if jsonb_typeof(p_files) <> 'array' then return jsonb_build_object('ok', false, 'error', '资料格式不对'); end if;
+  delete from public.course_links where true;
+  insert into public.course_links (id, level, week, kind, task, audience, title, name, url, path, link_ok, modified, scanned_at)
+  select distinct on (x->>'id')
+         x->>'id', x->>'level', x->>'week', x->>'kind', coalesce(x->>'task', ''),
+         case when x->>'audience' = 'student' then 'student' else 'teacher' end,
+         coalesce(x->>'title', ''), x->>'name', x->>'url', coalesce(x->>'path', ''),
+         coalesce((x->>'link_ok')::boolean, false), nullif(x->>'modified', '')::timestamptz, now()
+    from jsonb_array_elements(p_files) x
+   where coalesce(x->>'id', '') <> '' and coalesce(x->>'url', '') ~ '^https://(drive|docs)\.google\.com/'
+     and coalesce(x->>'week', '') ~ '^W([1-9]|[12][0-9]|3[0-6])$';
+  get diagnostics n = row_count;
+  return jsonb_build_object('ok', true, 'n', n);
+end $_$;
+
+
+ALTER FUNCTION public.course_links_replace(p_files jsonb) OWNER TO postgres;
+
+--
+-- Name: course_off_set(text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_off_set(p_level text, p_weeks text[]) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare v jsonb; ws text[];
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  if p_level is null or p_level not in ('L1', 'L2', 'L3', 'L4', 'L5', '快车道') then raise exception 'Level 不对：%', p_level; end if;
+  ws := array(select distinct w from unnest(coalesce(p_weeks, '{}')) w where w ~ '^W([1-9]|[12][0-9]|3[0-6])$' order by 1);
+  if exists (select 1 from unnest(coalesce(p_weeks, '{}')) w where w !~ '^W([1-9]|[12][0-9]|3[0-6])$') then raise exception '周次不对（只能 W1–W36）'; end if;
+  if coalesce(array_length(ws, 1), 0) >= 36 then raise exception '不能全部停用'; end if;
+  ws := array(select w from unnest(ws) w order by public.week_no(w));
+  select coalesce(value, '{}') into v from public.app_settings where key = 'course_layout';
+  v := coalesce(v, '{}'::jsonb);
+  v := jsonb_set(v, array[p_level], coalesce(v->p_level, '{}'::jsonb) || jsonb_build_object('off', to_jsonb(ws)));
+  insert into public.app_settings (key, value) values ('course_layout', v) on conflict (key) do update set value = excluded.value;
+  return jsonb_build_object('ok', true, 'layout', v);
+end $_$;
+
+
+ALTER FUNCTION public.course_off_set(p_level text, p_weeks text[]) OWNER TO postgres;
+
+--
+-- Name: course_release_set(uuid, text, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_release_set(p_class uuid, p_week text, p_on boolean, p_what text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare lv text; miss text; rk int;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  if p_week !~ '^W([1-9]|[12][0-9]|3[0-6])$' then return jsonb_build_object('ok', false, 'error', '周次不对'); end if;
+  select level into lv from public.classes where id = p_class;
+  if lv is null then return jsonb_build_object('ok', false, 'error', '找不到这个班'); end if;
+  if not exists (select 1 from public.course_links where level = lv and week = p_week and kind = 'code' and audience = 'student' and task = p_what) then
+    return jsonb_build_object('ok', false, 'error', lv || ' ' || p_week || ' 没有「' || coalesce(p_what, '') || '」这个程序');
+  end if;
+  rk := public.course_task_rank(p_what);
+  if p_on then
+    -- 前面每一样都要先开
+    select string_agg(t, '、' order by public.course_task_rank(t), t) into miss
+      from (select distinct task t from public.course_links
+             where level = lv and week = p_week and kind = 'code' and audience = 'student'
+               and (public.course_task_rank(task), task) < (rk, p_what)) x
+     where not exists (select 1 from public.course_release r where r.class_id = p_class and r.week = p_week and r.what = x.t);
+    if miss is not null then return jsonb_build_object('ok', false, 'error', '要先开放：' || miss); end if;
+    insert into public.course_release (class_id, week, what) values (p_class, p_week, p_what) on conflict do nothing;
+  else
+    -- 收回这一样 + 后面全部
+    delete from public.course_release r
+     where r.class_id = p_class and r.week = p_week
+       and (public.course_task_rank(r.what), r.what) >= (rk, p_what);
+  end if;
+  return jsonb_build_object('ok', true);
+end $_$;
+
+
+ALTER FUNCTION public.course_release_set(p_class uuid, p_week text, p_on boolean, p_what text) OWNER TO postgres;
+
+--
+-- Name: course_task_rank(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_task_rank(t text) RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    AS $_$
+  select case when t ~ '^Task\d+$' then substr(t, 5)::int
+              when t = '完整版' then 200
+              when t = '挑战1' then 301
+              when t = '挑战2' then 302
+              else 100 end;
+$_$;
+
+
+ALTER FUNCTION public.course_task_rank(t text) OWNER TO postgres;
+
+--
+-- Name: course_week_set(text, text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_week_set(p_level text, p_week text, p_topic text, p_ch1 text, p_ch2 text, p_work text, p_kind text, p_note text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare ul boolean;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  if p_week !~ '^W([1-9]|[12][0-9]|3[0-6])$' then return jsonb_build_object('ok', false, 'error', '周次不对'); end if;
+  if coalesce(p_kind, '') not in ('', '作品', '技能', '其他') then return jsonb_build_object('ok', false, 'error', '作品类型只能是 作品 / 技能 / 其他'); end if;
+  select unlocked into ul from public.course_weeks where level = p_level and week = p_week;
+  if public.course_week_taught(p_level, p_week) and not coalesce(ul, false) then
+    return jsonb_build_object('ok', false, 'error', '这一周已经有班上过了，锁住不能改。');
+  end if;
+  insert into public.course_weeks (level, week, topic, ch1, ch2, work, kind, note, updated_at)
+  values (p_level, p_week, btrim(coalesce(p_topic, '')), btrim(coalesce(p_ch1, '')), btrim(coalesce(p_ch2, '')),
+          btrim(coalesce(p_work, '')), coalesce(p_kind, ''), btrim(coalesce(p_note, '')), now())
+  on conflict (level, week) do update set
+    topic = excluded.topic, ch1 = excluded.ch1, ch2 = excluded.ch2, work = excluded.work,
+    kind = excluded.kind, note = excluded.note, updated_at = now();
+  return jsonb_build_object('ok', true);
+end $_$;
+
+
+ALTER FUNCTION public.course_week_set(p_level text, p_week text, p_topic text, p_ch1 text, p_ch2 text, p_work text, p_kind text, p_note text) OWNER TO postgres;
+
+--
+-- Name: course_week_taught(text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.course_week_taught(p_level text, p_week text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+  select exists (
+    select 1 from public.classes c
+     where c.level = p_level and not c.demo
+       and coalesce(c.sessions, '{}'::jsonb) ? p_week
+       and (c.sessions->>p_week) ~ '^\d{4}-\d{2}-\d{2}$'
+       and (c.sessions->>p_week)::date <= (now() at time zone 'Asia/Kuala_Lumpur')::date
+  );
+$_$;
+
+
+ALTER FUNCTION public.course_week_taught(p_level text, p_week text) OWNER TO postgres;
+
+--
+-- Name: daily_best_run(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.daily_best_run(p_student uuid) RETURNS integer
@@ -1987,8 +2730,10 @@ CREATE FUNCTION public.daily_best_run(p_student uuid) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.daily_best_run(p_student uuid) OWNER TO postgres;
+
 --
--- Name: daily_get(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: daily_get(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.daily_get() RETURNS jsonb
@@ -2019,7 +2764,8 @@ begin
       select c.level || '|W' || n || '|' || (i - 1) as qid
         from generate_series(1, mx) n
         cross join lateral jsonb_array_elements(public.quiz_week_qs(c.level, 'W' || n)) with ordinality x(q, i)
-       where not exists (select 1 from jsonb_array_elements(picks) p where p->>'id' = c.level || '|W' || n || '|' || (i - 1))
+       where not (('W' || n) = any (public._class_off(c.id)))   -- 停用 / 跳过的周不出题
+         and not exists (select 1 from jsonb_array_elements(picks) p where p->>'id' = c.level || '|W' || n || '|' || (i - 1))
          and not exists (select 1 from public.daily_sets s, jsonb_array_elements(s.qs) sq
                           where s.student_id = st.id and s.day > d - 5 and sq->>'id' = c.level || '|W' || n || '|' || (i - 1))
        order by md5(st.id::text || d::text || n || '-' || i)
@@ -2034,8 +2780,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.daily_get() OWNER TO postgres;
+
 --
--- Name: daily_q(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: daily_q(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.daily_q(p_qid text, p_src text) RETURNS jsonb
@@ -2047,8 +2795,10 @@ CREATE FUNCTION public.daily_q(p_qid text, p_src text) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.daily_q(p_qid text, p_src text) OWNER TO postgres;
+
 --
--- Name: daily_status(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: daily_status(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.daily_status() RETURNS jsonb
@@ -2065,8 +2815,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.daily_status() OWNER TO postgres;
+
 --
--- Name: daily_streak(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: daily_streak(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.daily_streak(p_student uuid) RETURNS integer
@@ -2081,8 +2833,10 @@ CREATE FUNCTION public.daily_streak(p_student uuid) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.daily_streak(p_student uuid) OWNER TO postgres;
+
 --
--- Name: daily_submit(text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: daily_submit(text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.daily_submit(p_answers text[]) RETURNS jsonb
@@ -2126,8 +2880,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.daily_submit(p_answers text[]) OWNER TO postgres;
+
 --
--- Name: daily_view(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: daily_view(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.daily_view(p_student uuid, p_day date) RETURNS jsonb
@@ -2149,8 +2905,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.daily_view(p_student uuid, p_day date) OWNER TO postgres;
+
 --
--- Name: demo_classmates(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_classmates(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_classmates() RETURNS SETOF text
@@ -2164,8 +2922,10 @@ CREATE FUNCTION public.demo_classmates() RETURNS SETOF text
 $$;
 
 
+ALTER FUNCTION public.demo_classmates() OWNER TO postgres;
+
 --
--- Name: demo_clear(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_clear(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_clear(p_class uuid) RETURNS jsonb
@@ -2190,8 +2950,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.demo_clear(p_class uuid) OWNER TO postgres;
+
 --
--- Name: demo_default_games(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_default_games(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_default_games() RETURNS trigger
@@ -2205,8 +2967,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.demo_default_games() OWNER TO postgres;
+
 --
--- Name: demo_my_submissions(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_my_submissions(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_my_submissions() RETURNS TABLE(task text, checked boolean, home boolean, date date, created_at timestamp with time zone)
@@ -2223,8 +2987,10 @@ CREATE FUNCTION public.demo_my_submissions() RETURNS TABLE(task text, checked bo
 $$;
 
 
+ALTER FUNCTION public.demo_my_submissions() OWNER TO postgres;
+
 --
--- Name: demo_pet_transfer(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_pet_transfer(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_pet_transfer(p_member uuid, p_student uuid) RETURNS jsonb
@@ -2275,8 +3041,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.demo_pet_transfer(p_member uuid, p_student uuid) OWNER TO postgres;
+
 --
--- Name: demo_sub_pet_reward(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_sub_pet_reward(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_sub_pet_reward() RETURNS trigger
@@ -2292,8 +3060,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.demo_sub_pet_reward() OWNER TO postgres;
+
 --
--- Name: demo_submit(text, text, text, text, text, text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_submit(text, text, text, text, text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_submit(p_task text, p_board text, p_problem text, p_code text, p_log text, p_partners text[]) RETURNS jsonb
@@ -2353,8 +3123,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.demo_submit(p_task text, p_board text, p_problem text, p_code text, p_log text, p_partners text[]) OWNER TO postgres;
+
 --
--- Name: demo_task_names(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: demo_task_names(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.demo_task_names(p_class uuid) RETURNS text[]
@@ -2369,8 +3141,10 @@ CREATE FUNCTION public.demo_task_names(p_class uuid) RETURNS text[]
 $$;
 
 
+ALTER FUNCTION public.demo_task_names(p_class uuid) OWNER TO postgres;
+
 --
--- Name: det_fix(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: det_fix(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.det_fix(p_week text, p_answer text) RETURNS jsonb
@@ -2394,8 +3168,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.det_fix(p_week text, p_answer text) OWNER TO postgres;
+
 --
--- Name: det_get(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: det_get(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.det_get(p_week text) RETURNS jsonb
@@ -2410,8 +3186,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.det_get(p_week text) OWNER TO postgres;
+
 --
--- Name: det_hint(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: det_hint(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.det_hint(p_week text) RETURNS jsonb
@@ -2428,8 +3206,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.det_hint(p_week text) OWNER TO postgres;
+
 --
--- Name: det_line(text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: det_line(text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.det_line(p_week text, p_line integer) RETURNS jsonb
@@ -2450,8 +3230,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.det_line(p_week text, p_line integer) OWNER TO postgres;
+
 --
--- Name: det_view(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: det_view(jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.det_view(me jsonb, p_week text) RETURNS jsonb
@@ -2483,8 +3265,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.det_view(me jsonb, p_week text) OWNER TO postgres;
+
 --
--- Name: enemy_kind(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: enemy_kind(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.enemy_kind(p_level text, p_week text) RETURNS text
@@ -2496,8 +3280,10 @@ CREATE FUNCTION public.enemy_kind(p_level text, p_week text) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.enemy_kind(p_level text, p_week text) OWNER TO postgres;
+
 --
--- Name: enemy_kind_default(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: enemy_kind_default(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.enemy_kind_default(n integer) RETURNS text
@@ -2507,8 +3293,10 @@ CREATE FUNCTION public.enemy_kind_default(n integer) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.enemy_kind_default(n integer) OWNER TO postgres;
+
 --
--- Name: enemy_name(text, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: enemy_name(text, text, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.enemy_name(p_kind text, p_boss text, p_tier integer, p_mob text) RETURNS text
@@ -2524,8 +3312,10 @@ CREATE FUNCTION public.enemy_name(p_kind text, p_boss text, p_tier integer, p_mo
 $$;
 
 
+ALTER FUNCTION public.enemy_name(p_kind text, p_boss text, p_tier integer, p_mob text) OWNER TO postgres;
+
 --
--- Name: fr_cls_name(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: fr_cls_name(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.fr_cls_name(p_class uuid) RETURNS text
@@ -2536,8 +3326,10 @@ CREATE FUNCTION public.fr_cls_name(p_class uuid) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.fr_cls_name(p_class uuid) OWNER TO postgres;
+
 --
--- Name: fr_event_internal(uuid, uuid, uuid, text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: fr_event_internal(uuid, uuid, uuid, text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.fr_event_internal(p_fid uuid, p_from uuid, p_to uuid, p_kind text, p_item text, p_n integer, p_pts integer) RETURNS integer
@@ -2571,8 +3363,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.fr_event_internal(p_fid uuid, p_from uuid, p_to uuid, p_kind text, p_item text, p_n integer, p_pts integer) OWNER TO postgres;
+
 --
--- Name: fr_lv(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: fr_lv(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.fr_lv(p integer) RETURNS integer
@@ -2583,8 +3377,10 @@ CREATE FUNCTION public.fr_lv(p integer) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.fr_lv(p integer) OWNER TO postgres;
+
 --
--- Name: friendships; Type: TABLE; Schema: public; Owner: -
+-- Name: friendships; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.friendships (
@@ -2605,8 +3401,10 @@ CREATE TABLE public.friendships (
 );
 
 
+ALTER TABLE public.friendships OWNER TO postgres;
+
 --
--- Name: fr_mine_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: fr_mine_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.fr_mine_internal(p_fid uuid, p_me uuid) RETURNS public.friendships
@@ -2617,8 +3415,10 @@ CREATE FUNCTION public.fr_mine_internal(p_fid uuid, p_me uuid) RETURNS public.fr
 $$;
 
 
+ALTER FUNCTION public.fr_mine_internal(p_fid uuid, p_me uuid) OWNER TO postgres;
+
 --
--- Name: fr_need(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: fr_need(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.fr_need(lv integer) RETURNS integer
@@ -2628,8 +3428,10 @@ CREATE FUNCTION public.fr_need(lv integer) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.fr_need(lv integer) OWNER TO postgres;
+
 --
--- Name: fr_titles(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: fr_titles(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.fr_titles() RETURNS jsonb
@@ -2642,8 +3444,10 @@ CREATE FUNCTION public.fr_titles() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.fr_titles() OWNER TO postgres;
+
 --
--- Name: friend_answer(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_answer(uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_answer(p_fid uuid, p_ok boolean) RETURNS jsonb
@@ -2665,8 +3469,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_answer(p_fid uuid, p_ok boolean) OWNER TO postgres;
+
 --
--- Name: friend_feed(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_feed(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_feed(p_fid uuid, p_item text) RETURNS jsonb
@@ -2714,8 +3520,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_feed(p_fid uuid, p_item text) OWNER TO postgres;
+
 --
--- Name: friend_gift(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_gift(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_gift(p_fid uuid, p_item text) RETURNS jsonb
@@ -2768,8 +3576,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_gift(p_fid uuid, p_item text) OWNER TO postgres;
+
 --
--- Name: friend_gift_part(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_gift_part(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_gift_part(p_fid uuid, p_part text) RETURNS jsonb
@@ -2807,8 +3617,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_gift_part(p_fid uuid, p_part text) OWNER TO postgres;
+
 --
--- Name: friend_parts(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_parts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_parts(p_fid uuid) RETURNS jsonb
@@ -2828,8 +3640,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_parts(p_fid uuid) OWNER TO postgres;
+
 --
--- Name: friend_remove(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_remove(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_remove(p_fid uuid) RETURNS jsonb
@@ -2844,8 +3658,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_remove(p_fid uuid) OWNER TO postgres;
+
 --
--- Name: friend_request(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_request(text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_request(p_code text, p_sid uuid) RETURNS jsonb
@@ -2889,8 +3705,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.friend_request(p_code text, p_sid uuid) OWNER TO postgres;
+
 --
--- Name: friend_say(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_say(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_say(p_fid uuid, p_kind text, p_n integer) RETURNS jsonb
@@ -2917,8 +3735,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_say(p_fid uuid, p_kind text, p_n integer) OWNER TO postgres;
+
 --
--- Name: friend_title_answer(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_title_answer(uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_title_answer(p_fid uuid, p_ok boolean) RETURNS jsonb
@@ -2942,8 +3762,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_title_answer(p_fid uuid, p_ok boolean) OWNER TO postgres;
+
 --
--- Name: friend_title_ask(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_title_ask(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_title_ask(p_fid uuid, p_key text) RETURNS jsonb
@@ -2968,8 +3790,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_title_ask(p_fid uuid, p_key text) OWNER TO postgres;
+
 --
--- Name: friend_title_drop(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_title_drop(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_title_drop(p_fid uuid) RETURNS jsonb
@@ -2990,8 +3814,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_title_drop(p_fid uuid) OWNER TO postgres;
+
 --
--- Name: friend_visit(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friend_visit(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friend_visit(p_fid uuid) RETURNS jsonb
@@ -3018,8 +3844,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friend_visit(p_fid uuid) OWNER TO postgres;
+
 --
--- Name: friends_admin(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friends_admin(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friends_admin(p_level text) RETURNS jsonb
@@ -3052,8 +3880,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friends_admin(p_level text) OWNER TO postgres;
+
 --
--- Name: friends_admin_remove(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friends_admin_remove(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friends_admin_remove(p_id uuid) RETURNS jsonb
@@ -3067,8 +3897,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friends_admin_remove(p_id uuid) OWNER TO postgres;
+
 --
--- Name: friends_level_set(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friends_level_set(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friends_level_set(p_level text, p_on boolean) RETURNS jsonb
@@ -3087,8 +3919,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.friends_level_set(p_level text, p_on boolean) OWNER TO postgres;
+
 --
--- Name: friends_off(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: friends_off(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.friends_off(p_level text) RETURNS boolean
@@ -3099,8 +3933,10 @@ CREATE FUNCTION public.friends_off(p_level text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.friends_off(p_level text) OWNER TO postgres;
+
 --
--- Name: game_delete(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: game_delete(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.game_delete(p_id text) RETURNS jsonb
@@ -3116,8 +3952,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.game_delete(p_id text) OWNER TO postgres;
+
 --
--- Name: game_enabled_for(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: game_enabled_for(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.game_enabled_for(p_class uuid, p_game text) RETURNS boolean
@@ -3130,8 +3968,10 @@ CREATE FUNCTION public.game_enabled_for(p_class uuid, p_game text) RETURNS boole
 $$;
 
 
+ALTER FUNCTION public.game_enabled_for(p_class uuid, p_game text) OWNER TO postgres;
+
 --
--- Name: game_register(text, text, text, text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: game_register(text, text, text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.game_register(p_file text, p_title text, p_syntax text, p_levels text[]) RETURNS jsonb
@@ -3167,8 +4007,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.game_register(p_file text, p_title text, p_syntax text, p_levels text[]) OWNER TO postgres;
+
 --
--- Name: game_star(text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: game_star(text, integer, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.game_star(p_game text, p_stars integer, p_total integer) RETURNS jsonb
@@ -3225,8 +4067,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.game_star(p_game text, p_stars integer, p_total integer) OWNER TO postgres;
+
 --
--- Name: games_set(uuid, text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: games_set(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.games_set(p_class uuid, p_games text[]) RETURNS jsonb
@@ -3250,8 +4094,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.games_set(p_class uuid, p_games text[]) OWNER TO postgres;
+
 --
--- Name: gen_class_code(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: gen_class_code(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.gen_class_code() RETURNS text
@@ -3269,8 +4115,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.gen_class_code() OWNER TO postgres;
+
 --
--- Name: gen_fcode(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: gen_fcode(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.gen_fcode() RETURNS text
@@ -3290,8 +4138,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.gen_fcode() OWNER TO postgres;
+
 --
--- Name: gen_pin(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: gen_pin(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.gen_pin() RETURNS text
@@ -3309,8 +4159,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.gen_pin() OWNER TO postgres;
+
 --
--- Name: help_done(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: help_done(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.help_done(p_id uuid) RETURNS void
@@ -3333,8 +4185,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.help_done(p_id uuid) OWNER TO postgres;
+
 --
--- Name: help_position(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: help_position(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.help_position(p_id uuid) RETURNS integer
@@ -3349,8 +4203,10 @@ CREATE FUNCTION public.help_position(p_id uuid) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.help_position(p_id uuid) OWNER TO postgres;
+
 --
--- Name: history_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: history_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.history_internal(p_student uuid) RETURNS jsonb
@@ -3365,8 +4221,10 @@ CREATE FUNCTION public.history_internal(p_student uuid) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.history_internal(p_student uuid) OWNER TO postgres;
+
 --
--- Name: ical_new_token(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: ical_new_token(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.ical_new_token() RETURNS text
@@ -3377,8 +4235,10 @@ CREATE FUNCTION public.ical_new_token() RETURNS text
 $$;
 
 
+ALTER FUNCTION public.ical_new_token() OWNER TO postgres;
+
 --
--- Name: ical_reset(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: ical_reset(uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.ical_reset(p_student uuid DEFAULT NULL::uuid, p_all_students boolean DEFAULT false) RETURNS jsonb
@@ -3404,8 +4264,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.ical_reset(p_student uuid, p_all_students boolean) OWNER TO postgres;
+
 --
--- Name: inv_alerts(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_alerts(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_alerts() RETURNS jsonb
@@ -3446,8 +4308,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_alerts() OWNER TO postgres;
+
 --
--- Name: inv_alloc_class(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_alloc_class(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_alloc_class(p_class uuid, p_items jsonb) RETURNS jsonb
@@ -3490,8 +4354,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_alloc_class(p_class uuid, p_items jsonb) OWNER TO postgres;
+
 --
--- Name: inv_alloc_return(uuid[], text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_alloc_return(uuid[], text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_alloc_return(p_ids uuid[], p_note text) RETURNS jsonb
@@ -3512,8 +4378,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_alloc_return(p_ids uuid[], p_note text) OWNER TO postgres;
+
 --
--- Name: inv_bom_set(text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_bom_set(text, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_bom_set(p_level text, p_week text, p_items jsonb) RETURNS jsonb
@@ -3536,8 +4404,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_bom_set(p_level text, p_week text, p_items jsonb) OWNER TO postgres;
+
 --
--- Name: inv_broken(text, integer, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_broken(text, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_broken(p_id text, p_qty integer, p_note text) RETURNS jsonb
@@ -3558,8 +4428,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_broken(p_id text, p_qty integer, p_note text) OWNER TO postgres;
+
 --
--- Name: inv_buy(text, integer, numeric, numeric, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_buy(text, integer, numeric, numeric, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_buy(p_id text, p_qty integer, p_unit numeric, p_total numeric, p_keep boolean, p_note text) RETURNS jsonb
@@ -3586,8 +4458,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_buy(p_id text, p_qty integer, p_unit numeric, p_total numeric, p_keep boolean, p_note text) OWNER TO postgres;
+
 --
--- Name: inv_count(text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_count(text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_count(p_id text, p_qty integer) RETURNS jsonb
@@ -3611,8 +4485,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_count(p_id text, p_qty integer) OWNER TO postgres;
+
 --
--- Name: inv_count_bulk(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_count_bulk(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_count_bulk(p_rows jsonb) RETURNS jsonb
@@ -3644,8 +4520,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_count_bulk(p_rows jsonb) OWNER TO postgres;
+
 --
--- Name: inv_daily_ok(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_daily_ok(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_daily_ok() RETURNS jsonb
@@ -3661,8 +4539,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_daily_ok() OWNER TO postgres;
+
 --
--- Name: inv_data(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_data(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_data() RETURNS jsonb
@@ -3688,8 +4568,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_data() OWNER TO postgres;
+
 --
--- Name: inv_delete(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_delete(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_delete(p_id text) RETURNS jsonb
@@ -3708,8 +4590,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_delete(p_id text) OWNER TO postgres;
+
 --
--- Name: inv_deliv_state(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_deliv_state(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_deliv_state(p_class uuid) RETURNS TABLE(takehome_id uuid, delivery_id uuid, student_id uuid, proj_id text, kind text, at timestamp with time zone)
@@ -3721,8 +4605,10 @@ CREATE FUNCTION public.inv_deliv_state(p_class uuid) RETURNS TABLE(takehome_id u
 $$;
 
 
+ALTER FUNCTION public.inv_deliv_state(p_class uuid) OWNER TO postgres;
+
 --
--- Name: inv_deliver(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_deliver(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_deliver(p_req uuid, p_rows jsonb) RETURNS jsonb
@@ -3782,8 +4668,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_deliver(p_req uuid, p_rows jsonb) OWNER TO postgres;
+
 --
--- Name: inv_deliver_preview(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_deliver_preview(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_deliver_preview(p_rows jsonb) RETURNS jsonb
@@ -3810,8 +4698,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_deliver_preview(p_rows jsonb) OWNER TO postgres;
+
 --
--- Name: inv_deliver_undo(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_deliver_undo(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_deliver_undo(p_id uuid, p_kind text, p_note text) RETURNS jsonb
@@ -3839,8 +4729,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_deliver_undo(p_id uuid, p_kind text, p_note text) OWNER TO postgres;
+
 --
--- Name: inv_import(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_import(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_import(p_rows jsonb) RETURNS jsonb
@@ -3876,8 +4768,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_import(p_rows jsonb) OWNER TO postgres;
+
 --
--- Name: inv_log_delete(bigint); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_log_delete(bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_log_delete(p_id bigint) RETURNS jsonb
@@ -3906,8 +4800,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_log_delete(p_id bigint) OWNER TO postgres;
+
 --
--- Name: inv_need(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_need(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_need(p_days integer DEFAULT 14) RETURNS TABLE(item_id text, need integer, cls text, week text, d date, held integer)
@@ -3917,9 +4813,9 @@ CREATE FUNCTION public.inv_need(p_days integer DEFAULT 14) RETURNS TABLE(item_id
   with ev as (select e.*, row_number() over (partition by e.class_id order by e.d, e.t) k from public._inv_events(p_days) e),
   -- 跨周作品：这一堂跟下一堂是同一个作品 → 两堂中间零件还装着
   hold as (
-    select a.class_id, a.level, a.d d_from, b.d d_to, a.t t_from, b.t t_to, a.week
+    select a.class_id, a.level, a.d d_from, b.d d_to, a.t t_from, b.t t_to, a.week, b.week week_to
       from ev a join ev b on b.class_id = a.class_id and b.k = a.k + 1
-     where exists (select 1 from public.inv_proj p where p.level = a.level and p.status <> 'off' and cardinality(p.weeks) > 1 and a.week = any (p.weeks) and b.week = any (p.weeks))
+     where public._inv_hold_span(a.level, a.week, b.week)
   ),
   -- 某个班某样零件要从公共库存拿几个（专属零件扣掉已经发到的学生）
   per as (
@@ -3929,11 +4825,14 @@ CREATE FUNCTION public.inv_need(p_days integer DEFAULT 14) RETURNS TABLE(item_id
       from ev e join public.inv_bom b on b.level = e.level and b.week = e.week join public.inv_items i on i.id = b.item_id
      where e.d >= (now() at time zone 'Asia/Kuala_Lumpur')::date and i.active and i.cat <> 'cons'
   ),
+  -- 还装着的：前一堂和下一堂都用的零件，数量取小的
   heldq as (
-    select h.*, b.item_id, (b.qty * greatest(ev.n - case when i.share = 'own' then (select count(*) from public.inv_alloc a join public.students s on s.id = a.student_id
+    select h.*, b.item_id, (least(b.qty, b2.qty) * greatest(ev.n - case when i.share = 'own' then (select count(*) from public.inv_alloc a join public.students s on s.id = a.student_id
                                                                    where a.item_id = b.item_id and a.returned_at is null and s.class_id = h.class_id) else 0 end, 0))::int q
       from hold h join ev on ev.class_id = h.class_id and ev.d = h.d_from and ev.week = h.week
-      join public.inv_bom b on b.level = h.level and b.week = h.week join public.inv_items i on i.id = b.item_id where i.active and i.cat <> 'cons'
+      join public.inv_bom b on b.level = h.level and b.week = h.week
+      join public.inv_bom b2 on b2.level = h.level and b2.week = h.week_to and b2.item_id = b.item_id
+      join public.inv_items i on i.id = b.item_id where i.active and i.cat <> 'cons'
   ),
   tot as (
     select p.item_id, p.class_name, p.week, p.d, p.q,
@@ -3946,8 +4845,10 @@ CREATE FUNCTION public.inv_need(p_days integer DEFAULT 14) RETURNS TABLE(item_id
 $$;
 
 
+ALTER FUNCTION public.inv_need(p_days integer) OWNER TO postgres;
+
 --
--- Name: inv_occ_add(uuid, text, text, jsonb, date, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_occ_add(uuid, text, text, jsonb, date, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_occ_add(p_class uuid, p_proj text, p_label text, p_items jsonb, p_until date, p_note text) RETURNS jsonb
@@ -3980,8 +4881,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_occ_add(p_class uuid, p_proj text, p_label text, p_items jsonb, p_until date, p_note text) OWNER TO postgres;
+
 --
--- Name: inv_occ_release(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_occ_release(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_occ_release(p_id uuid, p_items jsonb) RETURNS jsonb
@@ -4014,8 +4917,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_occ_release(p_id uuid, p_items jsonb) OWNER TO postgres;
+
 --
--- Name: inv_proj_save(text, jsonb, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_proj_save(text, jsonb, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_proj_save(p_id text, p_items jsonb, p_status text, p_note text) RETURNS jsonb
@@ -4048,8 +4953,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_proj_save(p_id text, p_items jsonb, p_status text, p_note text) OWNER TO postgres;
+
 --
--- Name: inv_proj_sync(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_proj_sync(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_proj_sync(p_list jsonb) RETURNS jsonb
@@ -4083,8 +4990,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_proj_sync(p_list jsonb) OWNER TO postgres;
+
 --
--- Name: inv_purchase(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_purchase(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_purchase(p_days integer DEFAULT 14) RETURNS jsonb
@@ -4138,8 +5047,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_purchase(p_days integer) OWNER TO postgres;
+
 --
--- Name: inv_restore(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_restore(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_restore(p_id text) RETURNS jsonb
@@ -4153,8 +5064,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_restore(p_id text) OWNER TO postgres;
+
 --
--- Name: inv_save(text, text, text, text, integer, numeric, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_save(text, text, text, text, integer, numeric, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_save(p_id text, p_name text, p_cat text, p_loc text, p_min integer, p_price numeric, p_url text, p_note text) RETURNS jsonb
@@ -4179,8 +5092,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_save(p_id text, p_name text, p_cat text, p_loc text, p_min integer, p_price numeric, p_url text, p_note text) OWNER TO postgres;
+
 --
--- Name: inv_save2(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_save2(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_save2(p jsonb) RETURNS jsonb
@@ -4221,8 +5136,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.inv_save2(p jsonb) OWNER TO postgres;
+
 --
--- Name: inv_spare(text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_spare(text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_spare(p_id text, p_pct integer) RETURNS jsonb
@@ -4237,8 +5154,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_spare(p_id text, p_pct integer) OWNER TO postgres;
+
 --
--- Name: inv_status(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_status(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_status(p_id text, p_status text) RETURNS jsonb
@@ -4252,8 +5171,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_status(p_id text, p_status text) OWNER TO postgres;
+
 --
--- Name: inv_trg_takehome(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: inv_trg_takehome(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.inv_trg_takehome() RETURNS trigger
@@ -4293,8 +5214,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.inv_trg_takehome() OWNER TO postgres;
+
 --
--- Name: is_teacher(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: is_teacher(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.is_teacher() RETURNS boolean
@@ -4305,8 +5228,10 @@ CREATE FUNCTION public.is_teacher() RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.is_teacher() OWNER TO postgres;
+
 --
--- Name: mark_absent_internal(uuid, text, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: mark_absent_internal(uuid, text, date); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.mark_absent_internal(p_class uuid, p_week text, p_date date) RETURNS integer
@@ -4328,8 +5253,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.mark_absent_internal(p_class uuid, p_week text, p_date date) OWNER TO postgres;
+
 --
--- Name: me_player(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: me_player(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.me_player(OUT o_kind text, OUT o_student uuid, OUT o_demo uuid, OUT o_class uuid, OUT o_level text, OUT o_name text) RETURNS record
@@ -4350,8 +5277,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.me_player(OUT o_kind text, OUT o_student uuid, OUT o_demo uuid, OUT o_class uuid, OUT o_level text, OUT o_name text) OWNER TO postgres;
+
 --
--- Name: my_badges(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_badges(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_badges() RETURNS jsonb
@@ -4370,8 +5299,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_badges() OWNER TO postgres;
+
 --
--- Name: my_classmates(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_classmates(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_classmates() RETURNS SETOF text
@@ -4385,8 +5316,10 @@ CREATE FUNCTION public.my_classmates() RETURNS SETOF text
 $$;
 
 
+ALTER FUNCTION public.my_classmates() OWNER TO postgres;
+
 --
--- Name: my_code_lib(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_code_lib(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_code_lib() RETURNS jsonb
@@ -4401,8 +5334,54 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_code_lib() OWNER TO postgres;
+
 --
--- Name: my_files(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_course_links(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.my_course_links() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+  with me as (
+    select s.level, s.class_id, c.sessions
+      from public.students s join public.classes c on c.id = s.class_id
+     where s.auth_user_id = auth.uid() and s.left_at is null and not c.demo
+     limit 1
+  ),
+  today as (select (now() at time zone 'Asia/Kuala_Lumpur')::date d),
+  off as (
+    select jsonb_array_elements_text(coalesce(v.value -> me.level -> 'off', '[]'::jsonb)) w
+      from me left join public.app_settings v on v.key = 'course_layout'
+  ),
+  wk as (
+    select k.key w, k.value::date d
+      from me, today, jsonb_each_text(coalesce(me.sessions, '{}'::jsonb)) k
+     where k.key ~ '^W([1-9]|[12][0-9]|3[0-6])$'
+       and k.value ~ '^\d{4}-\d{2}-\d{2}$'
+       and k.value::date <= today.d
+       and k.key not in (select w from off)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('week', l.week, 'date', wk.d, 'kind', l.kind, 'task', l.task, 'title', l.title, 'name', l.name, 'url', l.url)
+                            order by wk.d desc, l.kind, public.course_task_rank(l.task), l.task), '[]'::jsonb)
+    from public.course_links l
+    join me on l.level = me.level
+    join wk on wk.w = l.week
+    cross join today
+   where l.audience = 'student' and l.link_ok
+     and (
+       l.kind <> 'code'
+       or wk.d < today.d   -- 上课隔天起自动全开
+       or exists (select 1 from public.course_release r where r.class_id = me.class_id and r.week = l.week and r.what = l.task)
+     );
+$_$;
+
+
+ALTER FUNCTION public.my_course_links() OWNER TO postgres;
+
+--
+-- Name: my_files(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_files() RETURNS TABLE(id uuid, filename text, stored text, week text, level text, description text, created_at timestamp with time zone, for_all boolean)
@@ -4425,8 +5404,10 @@ CREATE FUNCTION public.my_files() RETURNS TABLE(id uuid, filename text, stored t
 $$;
 
 
+ALTER FUNCTION public.my_files() OWNER TO postgres;
+
 --
--- Name: my_games(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_games(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_games() RETURNS jsonb
@@ -4454,8 +5435,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_games() OWNER TO postgres;
+
 --
--- Name: my_help(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_help(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_help() RETURNS jsonb
@@ -4473,8 +5456,10 @@ CREATE FUNCTION public.my_help() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.my_help() OWNER TO postgres;
+
 --
--- Name: my_history(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_history(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_history() RETURNS jsonb
@@ -4488,8 +5473,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_history() OWNER TO postgres;
+
 --
--- Name: my_ical_token(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_ical_token(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_ical_token() RETURNS jsonb
@@ -4533,8 +5520,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_ical_token() OWNER TO postgres;
+
 --
--- Name: my_next_class(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_next_class(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_next_class() RETURNS TABLE(d date, kind text, week text, t_start text, t_end text, note text)
@@ -4561,8 +5550,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_next_class() OWNER TO postgres;
+
 --
--- Name: my_pet(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_pet(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_pet() RETURNS jsonb
@@ -4604,8 +5595,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_pet() OWNER TO postgres;
+
 --
--- Name: today_myt(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: today_myt(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.today_myt() RETURNS date
@@ -4613,8 +5606,10 @@ CREATE FUNCTION public.today_myt() RETURNS date
     AS $$ select (now() at time zone 'Asia/Kuala_Lumpur')::date $$;
 
 
+ALTER FUNCTION public.today_myt() OWNER TO postgres;
+
 --
--- Name: pets; Type: TABLE; Schema: public; Owner: -
+-- Name: pets; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.pets (
@@ -4651,8 +5646,10 @@ CREATE TABLE public.pets (
 );
 
 
+ALTER TABLE public.pets OWNER TO postgres;
+
 --
--- Name: my_pet_row(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_pet_row(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_pet_row() RETURNS public.pets
@@ -4664,8 +5661,56 @@ CREATE FUNCTION public.my_pet_row() RETURNS public.pets
 $$;
 
 
+ALTER FUNCTION public.my_pet_row() OWNER TO postgres;
+
 --
--- Name: my_progress(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_practice(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.my_practice() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me record; cls uuid; out jsonb;
+begin
+  select * into me from public.me_player();
+  if me.o_kind is distinct from 'student' or me.o_class is null then return jsonb_build_object('ok', true, 'weeks', '[]'::jsonb); end if;
+  if exists (select 1 from public.students where id = me.o_student and left_at is not null) then return jsonb_build_object('ok', true, 'weeks', '[]'::jsonb); end if;
+  cls := me.o_class;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'week', w.week, 'opened', w.opened, 'date', w.d,
+           'items', (
+             select jsonb_agg(
+                      jsonb_build_object('no', x.i, 'title', x.it ->> 'title', 'task', x.it ->> 'task',
+                                         'student_code', x.it ->> 'student_code', 'blanks', jsonb_array_length(x.it -> 'answers'))
+                      || coalesce((
+                        select jsonb_build_object(
+                                 'tries', count(*),
+                                 'first_ok', bool_or(r.first and r.ok),
+                                 'ever_ok', bool_or(r.ok),
+                                 'bones', coalesce(sum(r.bones), 0),
+                                 'last', (select jsonb_build_object('answers', to_jsonb(r2.answers), 'marks', to_jsonb(r2.marks), 'ok', r2.ok)
+                                            from public.practice_runs r2
+                                           where r2.student_id = me.o_student and r2.level = me.o_level and r2.week = w.week and r2.no = x.i
+                                           order by r2.created_at desc limit 1),
+                                 'code', x.it ->> 'code', 'answers', x.it -> 'answers', 'why', x.it ->> 'why')
+                          from public.practice_runs r
+                         where r.student_id = me.o_student and r.level = me.o_level and r.week = w.week and r.no = x.i
+                        having count(*) > 0), '{}'::jsonb)
+                      order by x.i)
+               from public.practice_bank b, jsonb_array_elements(b.items) with ordinality x(it, i)
+              where b.level = me.o_level and b.week = w.week)
+         ) order by coalesce(w.d, '9999-12-31'::date) desc, public.week_no(w.week) desc), '[]'::jsonb)
+    into out
+    from public.practice_weeks_for(cls, me.o_level) w;
+  return jsonb_build_object('ok', true, 'weeks', out, 'class_week', (select week from public.classes where id = cls));
+end $$;
+
+
+ALTER FUNCTION public.my_practice() OWNER TO postgres;
+
+--
+-- Name: my_progress(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_progress() RETURNS TABLE(week text, attend text, complete text, pending text, summary text)
@@ -4679,8 +5724,10 @@ CREATE FUNCTION public.my_progress() RETURNS TABLE(week text, attend text, compl
 $$;
 
 
+ALTER FUNCTION public.my_progress() OWNER TO postgres;
+
 --
--- Name: my_reports(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_reports(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_reports() RETURNS jsonb
@@ -4697,21 +5744,56 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_reports() OWNER TO postgres;
+
 --
--- Name: my_skip(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_skip(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_skip() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select coalesce((select c.skip from public.students s join public.classes c on c.id = s.class_id
+  select coalesce((select to_jsonb(public._class_off(c.id)) from public.students s join public.classes c on c.id = s.class_id
                     where s.auth_user_id = auth.uid() limit 1), '[]'::jsonb);
 $$;
 
 
+ALTER FUNCTION public.my_skip() OWNER TO postgres;
+
 --
--- Name: my_take_rounds(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_sync_stamp(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.my_sync_stamp() RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me public.students; c public.classes;
+begin
+  select * into me from public.students where auth_user_id = auth.uid();
+  if me.id is null then return ''; end if;
+  select * into c from public.classes where id = me.class_id;
+  return md5(concat_ws('|',
+    to_jsonb(me) - 'updated_at',
+    to_jsonb(c) - 'updated_at',
+    (select string_agg(a.level || a.week, ',' order by a.level, a.week) from public.take_auth a where a.class_id = c.id),
+    (select count(*) || ':' || coalesce(max(updated_at)::text, '') from public.takehome where student_id = me.id),
+    (select count(*) || ':' || coalesce(max(updated_at)::text, '') from public.progress where student_id = me.id),
+    (select count(*) || ':' || coalesce(max(updated_at)::text, '') from public.quiz_sessions where class_id = c.id or student_id = me.id),
+    (select count(*) || ':' || coalesce(string_agg(status, ''), '') from public.help_queue where student_id = me.id),
+    (select count(*) || ':' || coalesce(max(updated_at)::text, '') from public.teacher_files where class_id = c.id or (class_id is null and level = me.level)),
+    (select count(*) || ':' || coalesce(max(updated_at)::text, '') from public.code_remarks where student_id = me.id),
+    (select count(*) || ':' || coalesce(max(updated_at)::text, '') from public.pet_pending where student_id = me.id),
+    (select coalesce(max(updated_at)::text, '') from public.app_settings where key not like 'inv\_%'),
+    (select coalesce(max(updated_at)::text, '') from public.games)));
+end $$;
+
+
+ALTER FUNCTION public.my_sync_stamp() OWNER TO postgres;
+
+--
+-- Name: my_take_rounds(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_take_rounds() RETURNS jsonb
@@ -4725,13 +5807,16 @@ begin
   if me.class_id is null then return jsonb_build_object('ok', false, 'error', '你还没有绑班'); end if;
   r := public._take_rounds(me.id);
   return r || jsonb_build_object('ok', true, 'level', me.level,
-    'taken', coalesce((select jsonb_agg(t.week) from public.takehome t where t.student_id = me.id and t.year = r->>'year' and t.choice in ('now', 'picked')), '[]'),
+    'taken', coalesce((select jsonb_agg(t.week) from public.takehome t where t.student_id = me.id and t.year = r->>'year' and t.choice in ('now', 'picked') and t.level = me.level), '[]'),
+    'taken_lv', coalesce((select jsonb_agg(jsonb_build_object('level', t.level, 'week', t.week)) from public.takehome t where t.student_id = me.id and t.year = r->>'year' and t.choice in ('now', 'picked')), '[]'),
     'gift_weeks', coalesce((select jsonb_agg(w) from public.inv_proj p, unnest(p.weeks) w where p.gift and p.level = me.level), '[]'));
 end $$;
 
 
+ALTER FUNCTION public.my_take_rounds() OWNER TO postgres;
+
 --
--- Name: my_takehome(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_takehome(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_takehome() RETURNS jsonb
@@ -4759,7 +5844,7 @@ begin
   nfree := coalesce((rule ->> 'free')::int, 1);
   select coalesce(jsonb_agg(to_jsonb(t) - 'student_id' order by public.week_no(t.week)), '[]'::jsonb) into recs
     from public.takehome t where t.student_id = me.id and t.year = yr and t.semester = sem;
-  select to_jsonb(t) - 'student_id' into cur from public.takehome t where t.student_id = me.id and t.year = yr and t.semester = sem and t.week = c.week;
+  select to_jsonb(t) - 'student_id' into cur from public.takehome t where t.student_id = me.id and t.year = yr and t.semester = sem and t.level = me.level and t.week = c.week;   -- 第4批：加 Level
   return jsonb_build_object('ok', true, 'name', me.name, 'level', me.level, 'class_name', c.name,
     'open', c.open and not c.archived and c.date = public.today_myt(), 'week', c.week, 'semester', sem, 'year', yr,
     'finishing', c.finishing and c.open, 'rule', rule, 'allow_now', coalesce(rule ->> 'mode', 'semester') <> 'year',
@@ -4769,8 +5854,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.my_takehome() OWNER TO postgres;
+
 --
--- Name: my_week_submissions(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: my_week_submissions(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.my_week_submissions() RETURNS TABLE(task text, checked boolean, home boolean, date date, created_at timestamp with time zone)
@@ -4780,14 +5867,16 @@ CREATE FUNCTION public.my_week_submissions() RETURNS TABLE(task text, checked bo
   select s.task, s.checked, s.home, s.date, s.created_at
   from public.students me
   join public.classes c on c.id = me.class_id
-  join public.submissions s on s.student_id = me.id and s.week = c.week
+  join public.submissions s on s.student_id = me.id and s.week = c.week and (s.level = c.level or s.level = '') and not s.review   -- 第4批：加 Level
   where me.auth_user_id = auth.uid()
   order by s.created_at;
 $$;
 
 
+ALTER FUNCTION public.my_week_submissions() OWNER TO postgres;
+
 --
--- Name: now_myt_text(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: now_myt_text(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.now_myt_text() RETURNS text
@@ -4797,8 +5886,10 @@ CREATE FUNCTION public.now_myt_text() RETURNS text
 $$;
 
 
+ALTER FUNCTION public.now_myt_text() OWNER TO postgres;
+
 --
--- Name: part_drop_internal(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_drop_internal(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_drop_internal(p_student uuid, p_hard boolean, p_src text) RETURNS jsonb
@@ -4830,8 +5921,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_drop_internal(p_student uuid, p_hard boolean, p_src text) OWNER TO postgres;
+
 --
--- Name: part_eligible_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_eligible_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_eligible_internal(p_student uuid) RETURNS text[]
@@ -4860,8 +5953,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_eligible_internal(p_student uuid) OWNER TO postgres;
+
 --
--- Name: part_make(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_make(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_make(p_part text) RETURNS jsonb
@@ -4901,8 +5996,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_make(p_part text) OWNER TO postgres;
+
 --
--- Name: part_need(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_need(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_need(r integer) RETURNS integer
@@ -4910,8 +6007,10 @@ CREATE FUNCTION public.part_need(r integer) RETURNS integer
     AS $$ select case r when 3 then 12 when 2 then 8 else 5 end; $$;
 
 
+ALTER FUNCTION public.part_need(r integer) OWNER TO postgres;
+
 --
--- Name: part_recycle(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_recycle(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_recycle(p_part text) RETURNS jsonb
@@ -4933,8 +6032,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_recycle(p_part text) OWNER TO postgres;
+
 --
--- Name: part_reward(uuid, uuid[], integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_reward(uuid, uuid[], integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_reward(p_class uuid, p_students uuid[], p_n integer) RETURNS jsonb
@@ -4956,8 +6057,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_reward(p_class uuid, p_students uuid[], p_n integer) OWNER TO postgres;
+
 --
--- Name: part_seen(bigint[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_seen(bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_seen(p_ids bigint[]) RETURNS jsonb
@@ -4972,8 +6075,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_seen(p_ids bigint[]) OWNER TO postgres;
+
 --
--- Name: part_set_item(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_set_item(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_set_item(lv text) RETURNS text
@@ -4983,8 +6088,10 @@ CREATE FUNCTION public.part_set_item(lv text) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.part_set_item(lv text) OWNER TO postgres;
+
 --
--- Name: part_set_name(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_set_name(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_set_name(lv text) RETURNS text
@@ -4994,8 +6101,10 @@ CREATE FUNCTION public.part_set_name(lv text) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.part_set_name(lv text) OWNER TO postgres;
+
 --
--- Name: part_test(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_test(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_test(p_student uuid, p_action text) RETURNS jsonb
@@ -5040,8 +6149,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_test(p_student uuid, p_action text) OWNER TO postgres;
+
 --
--- Name: part_unseen(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_unseen(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_unseen() RETURNS jsonb
@@ -5055,8 +6166,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_unseen() OWNER TO postgres;
+
 --
--- Name: part_view(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: part_view(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.part_view() RETURNS jsonb
@@ -5076,8 +6189,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.part_view() OWNER TO postgres;
+
 --
--- Name: parts_defs(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: parts_defs(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.parts_defs() RETURNS jsonb
@@ -5132,8 +6247,10 @@ CREATE FUNCTION public.parts_defs() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.parts_defs() OWNER TO postgres;
+
 --
--- Name: parts_trg_battle(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: parts_trg_battle(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.parts_trg_battle() RETURNS trigger
@@ -5154,8 +6271,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.parts_trg_battle() OWNER TO postgres;
+
 --
--- Name: parts_trg_chal(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: parts_trg_chal(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.parts_trg_chal() RETURNS trigger
@@ -5173,8 +6292,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.parts_trg_chal() OWNER TO postgres;
+
 --
--- Name: parts_trg_daily(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: parts_trg_daily(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.parts_trg_daily() RETURNS trigger
@@ -5192,8 +6313,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.parts_trg_daily() OWNER TO postgres;
+
 --
--- Name: parts_trg_game(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: parts_trg_game(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.parts_trg_game() RETURNS trigger
@@ -5211,8 +6334,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.parts_trg_game() OWNER TO postgres;
+
 --
--- Name: parts_trg_progress(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: parts_trg_progress(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.parts_trg_progress() RETURNS trigger
@@ -5230,8 +6355,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.parts_trg_progress() OWNER TO postgres;
+
 --
--- Name: pending_log_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pending_log_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pending_log_internal(p_id uuid, p_msg text) RETURNS void
@@ -5246,8 +6373,10 @@ CREATE FUNCTION public.pending_log_internal(p_id uuid, p_msg text) RETURNS void
 $$;
 
 
+ALTER FUNCTION public.pending_log_internal(p_id uuid, p_msg text) OWNER TO postgres;
+
 --
--- Name: pending_text(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pending_text(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pending_text(r integer) RETURNS text
@@ -5257,8 +6386,10 @@ CREATE FUNCTION public.pending_text(r integer) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.pending_text(r integer) OWNER TO postgres;
+
 --
--- Name: period_of(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: period_of(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.period_of(p_level text, p_week text) RETURNS text
@@ -5266,8 +6397,10 @@ CREATE FUNCTION public.period_of(p_level text, p_week text) RETURNS text
     AS $$ select '全年'::text $$;
 
 
+ALTER FUNCTION public.period_of(p_level text, p_week text) OWNER TO postgres;
+
 --
--- Name: pet_adopt(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_adopt(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_adopt(p_species text, p_name text) RETURNS jsonb
@@ -5309,8 +6442,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_adopt(p_species text, p_name text) OWNER TO postgres;
+
 --
--- Name: pet_boss(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_boss(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_boss(p_game text, p_ok boolean) RETURNS jsonb
@@ -5371,8 +6506,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_boss(p_game text, p_ok boolean) OWNER TO postgres;
+
 --
--- Name: pet_brief(public.pets); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_brief(public.pets); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_brief(p public.pets) RETURNS jsonb
@@ -5385,8 +6522,10 @@ CREATE FUNCTION public.pet_brief(p public.pets) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.pet_brief(p public.pets) OWNER TO postgres;
+
 --
--- Name: pet_buy(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_buy(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_buy(p_item text) RETURNS jsonb
@@ -5438,8 +6577,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_buy(p_item text) OWNER TO postgres;
+
 --
--- Name: pet_discharge_internal(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_discharge_internal(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_discharge_internal(p_student uuid, p_demo uuid, p_why text) RETURNS void
@@ -5456,8 +6597,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_discharge_internal(p_student uuid, p_demo uuid, p_why text) OWNER TO postgres;
+
 --
--- Name: pet_give_internal(uuid, uuid, text, integer, integer, integer, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_give_internal(uuid, uuid, text, integer, integer, integer, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_give_internal(p_student uuid, p_demo uuid, p_msg text, p_bones integer, p_xp integer, p_hearts integer, p_item text, p_teacher boolean) RETURNS text
@@ -5512,8 +6655,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_give_internal(p_student uuid, p_demo uuid, p_msg text, p_bones integer, p_xp integer, p_hearts integer, p_item text, p_teacher boolean) OWNER TO postgres;
+
 --
--- Name: pet_grow_internal(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_grow_internal(uuid, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_grow_internal(p_pet uuid, p_before integer) RETURNS void
@@ -5538,8 +6683,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_grow_internal(p_pet uuid, p_before integer) OWNER TO postgres;
+
 --
--- Name: pet_heal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_heal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_heal(p_pet uuid) RETURNS jsonb
@@ -5557,8 +6704,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_heal(p_pet uuid) OWNER TO postgres;
+
 --
--- Name: pet_hp_internal(uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_hp_internal(uuid, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_hp_internal(p_student uuid, p_delta integer, p_msg text) RETURNS void
@@ -5578,8 +6727,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_hp_internal(p_student uuid, p_delta integer, p_msg text) OWNER TO postgres;
+
 --
--- Name: pet_is_bot(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_is_bot(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_is_bot(p_species text) RETURNS boolean
@@ -5589,8 +6740,10 @@ CREATE FUNCTION public.pet_is_bot(p_species text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.pet_is_bot(p_species text) OWNER TO postgres;
+
 --
--- Name: pet_item_price_set(text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_item_price_set(text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_item_price_set(p_id text, p_price integer) RETURNS jsonb
@@ -5605,8 +6758,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_item_price_set(p_id text, p_price integer) OWNER TO postgres;
+
 --
--- Name: pet_json(public.pets); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_json(public.pets); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_json(p public.pets) RETURNS jsonb
@@ -5620,8 +6775,10 @@ CREATE FUNCTION public.pet_json(p public.pets) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.pet_json(p public.pets) OWNER TO postgres;
+
 --
--- Name: pet_log_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_log_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_log_internal(p_pet uuid, p_msg text) RETURNS void
@@ -5636,8 +6793,10 @@ CREATE FUNCTION public.pet_log_internal(p_pet uuid, p_msg text) RETURNS void
 $$;
 
 
+ALTER FUNCTION public.pet_log_internal(p_pet uuid, p_msg text) OWNER TO postgres;
+
 --
--- Name: pet_merge_pending_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_merge_pending_internal(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_merge_pending_internal(p_pet uuid, p_pending uuid) RETURNS void
@@ -5672,8 +6831,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_merge_pending_internal(p_pet uuid, p_pending uuid) OWNER TO postgres;
+
 --
--- Name: pet_items; Type: TABLE; Schema: public; Owner: -
+-- Name: pet_items; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.pet_items (
@@ -5699,8 +6860,10 @@ CREATE TABLE public.pet_items (
 );
 
 
+ALTER TABLE public.pet_items OWNER TO postgres;
+
 --
--- Name: pet_price(public.pet_items); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_price(public.pet_items); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_price(it public.pet_items) RETURNS integer
@@ -5714,8 +6877,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_price(it public.pet_items) OWNER TO postgres;
+
 --
--- Name: pet_rename(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_rename(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_rename(p_name text) RETURNS jsonb
@@ -5734,8 +6899,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_rename(p_name text) OWNER TO postgres;
+
 --
--- Name: pet_reward(uuid, uuid[], integer, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_reward(uuid, uuid[], integer, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_reward(p_class uuid, p_students uuid[], p_bones integer, p_item text, p_reason text) RETURNS jsonb
@@ -5785,8 +6952,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_reward(p_class uuid, p_students uuid[], p_bones integer, p_item text, p_reason text) OWNER TO postgres;
+
 --
--- Name: pet_room(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_room(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_room(p_room jsonb) RETURNS jsonb
@@ -5825,8 +6994,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_room(p_room jsonb) OWNER TO postgres;
+
 --
--- Name: pet_room_spot(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_room_spot(jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_room_spot(p_room jsonb, p_slot text) RETURNS integer
@@ -5845,8 +7016,10 @@ CREATE FUNCTION public.pet_room_spot(p_room jsonb, p_slot text) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.pet_room_spot(p_room jsonb, p_slot text) OWNER TO postgres;
+
 --
--- Name: pet_sale_info(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_sale_info(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_sale_info() RETURNS jsonb
@@ -5859,8 +7032,10 @@ CREATE FUNCTION public.pet_sale_info() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.pet_sale_info() OWNER TO postgres;
+
 --
--- Name: pet_sale_set(integer, date, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_sale_set(integer, date, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_sale_set(p_pct integer, p_until date, p_food boolean) RETURNS jsonb
@@ -5874,8 +7049,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_sale_set(p_pct integer, p_until date, p_food boolean) OWNER TO postgres;
+
 --
--- Name: pet_season_set(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_season_set(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_season_set(p_key text, p_on boolean) RETURNS jsonb
@@ -5897,8 +7074,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_season_set(p_key text, p_on boolean) OWNER TO postgres;
+
 --
--- Name: pet_seasons_all(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_seasons_all(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_seasons_all() RETURNS jsonb
@@ -5908,8 +7087,10 @@ CREATE FUNCTION public.pet_seasons_all() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.pet_seasons_all() OWNER TO postgres;
+
 --
--- Name: pet_seasons_on(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_seasons_on(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_seasons_on() RETURNS text[]
@@ -5920,8 +7101,10 @@ CREATE FUNCTION public.pet_seasons_on() RETURNS text[]
 $$;
 
 
+ALTER FUNCTION public.pet_seasons_on() OWNER TO postgres;
+
 --
--- Name: pet_stage(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_stage(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_stage(p_xp integer) RETURNS integer
@@ -5931,8 +7114,10 @@ CREATE FUNCTION public.pet_stage(p_xp integer) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.pet_stage(p_xp integer) OWNER TO postgres;
+
 --
--- Name: pet_stage_name(text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_stage_name(text, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_stage_name(p_species text, i integer) RETURNS text
@@ -5944,8 +7129,10 @@ CREATE FUNCTION public.pet_stage_name(p_species text, i integer) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.pet_stage_name(p_species text, i integer) OWNER TO postgres;
+
 --
--- Name: pet_take_item_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_take_item_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_take_item_internal(p_pet uuid, p_item text) RETURNS void
@@ -5969,8 +7156,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_take_item_internal(p_pet uuid, p_item text) OWNER TO postgres;
+
 --
--- Name: pet_test(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_test(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_test(p_student uuid, p_action text) RETURNS jsonb
@@ -5994,8 +7183,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_test(p_student uuid, p_action text) OWNER TO postgres;
+
 --
--- Name: pet_tick_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_tick_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_tick_internal(p_pet uuid) RETURNS void
@@ -6015,8 +7206,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_tick_internal(p_pet uuid) OWNER TO postgres;
+
 --
--- Name: pet_wear(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: pet_wear(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.pet_wear(p_slot text, p_item text) RETURNS jsonb
@@ -6042,8 +7235,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.pet_wear(p_slot text, p_item text) OWNER TO postgres;
+
 --
--- Name: ping(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: ping(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.ping() RETURNS text
@@ -6051,8 +7246,235 @@ CREATE FUNCTION public.ping() RETURNS text
     AS $$ select 'ok'::text $$;
 
 
+ALTER FUNCTION public.ping() OWNER TO postgres;
+
 --
--- Name: presence_class(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: plan_unfreeze(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_unfreeze(p_class uuid, p_from date) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare k int;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  delete from public.class_plan_hist where class_id = p_class and d >= p_from;
+  get diagnostics k = row_count;
+  return jsonb_build_object('ok', true, 'n', k);
+end $$;
+
+
+ALTER FUNCTION public.plan_unfreeze(p_class uuid, p_from date) OWNER TO postgres;
+
+--
+-- Name: practice_bank_import(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_bank_import(p_file jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare lv text; wk text; it jsonb; i int := 0; nb int;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  lv := btrim(coalesce(p_file ->> 'level', ''));
+  wk := public.practice_wk(p_file ->> 'week');
+  if lv = '' or wk is null then return jsonb_build_object('ok', false, 'error', '文件里要有 level 和 week（例如 "L2"、"W03"）'); end if;
+  if jsonb_typeof(p_file -> 'items') <> 'array' or jsonb_array_length(p_file -> 'items') = 0 then
+    return jsonb_build_object('ok', false, 'error', '文件里没有 items（题目）');
+  end if;
+  for it in select * from jsonb_array_elements(p_file -> 'items') loop
+    i := i + 1;
+    if jsonb_typeof(it -> 'answers') <> 'array' or coalesce(it ->> 'student_code', '') = '' or coalesce(it ->> 'code', '') = '' then
+      return jsonb_build_object('ok', false, 'error', '第 ' || i || ' 题少了 code／answers／student_code');
+    end if;
+    nb := (char_length(it ->> 'student_code') - char_length(replace(it ->> 'student_code', '____', ''))) / 4;
+    if nb <> jsonb_array_length(it -> 'answers') then
+      return jsonb_build_object('ok', false, 'error', '第 ' || i || ' 题：student_code 有 ' || nb || ' 个 ____，answers 却有 ' || jsonb_array_length(it -> 'answers') || ' 个');
+    end if;
+  end loop;
+  insert into public.practice_bank (level, week, items, updated_at) values (lv, wk, p_file -> 'items', now())
+  on conflict (level, week) do update set items = excluded.items, updated_at = now();
+  return jsonb_build_object('ok', true, 'level', lv, 'week', wk, 'n', i);
+end $$;
+
+
+ALTER FUNCTION public.practice_bank_import(p_file jsonb) OWNER TO postgres;
+
+--
+-- Name: practice_bank_list(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_bank_list() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case when public.is_teacher() then
+    coalesce((select jsonb_agg(jsonb_build_object('level', level, 'week', week, 'n', jsonb_array_length(items)) order by level, public.week_no(week))
+                from public.practice_bank), '[]'::jsonb)
+  else '[]'::jsonb end;
+$$;
+
+
+ALTER FUNCTION public.practice_bank_list() OWNER TO postgres;
+
+--
+-- Name: practice_class_view(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_class_view(p_class uuid, p_week text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare lv text;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  select level into lv from public.classes where id = p_class;
+  return jsonb_build_object(
+    'ok', true,
+    'level', lv,
+    'items', coalesce((select items from public.practice_bank where level = lv and week = p_week), '[]'::jsonb),
+    'opened', exists (select 1 from public.practice_open where class_id = p_class and week = p_week),
+    'visible', exists (select 1 from public.practice_weeks_for(p_class, lv) w where w.week = p_week),
+    'students', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name) order by s.name)
+                            from public.students s where s.class_id = p_class and s.left_at is null), '[]'::jsonb),
+    'runs', coalesce((select jsonb_agg(jsonb_build_object('sid', r.student_id, 'no', r.no, 'answers', to_jsonb(r.answers), 'marks', to_jsonb(r.marks),
+                                                          'ok', r.ok, 'first', r.first, 'at', r.created_at) order by r.created_at)
+                        from public.practice_runs r
+                        join public.students s on s.id = r.student_id and s.class_id = p_class
+                       where r.level = lv and r.week = p_week), '[]'::jsonb));
+end $$;
+
+
+ALTER FUNCTION public.practice_class_view(p_class uuid, p_week text) OWNER TO postgres;
+
+--
+-- Name: practice_norm(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_norm(t text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  select regexp_replace(btrim(translate(normalize(coalesce(t, ''), NFKC), '“”‘’', '""''''')), '\s+', ' ', 'g');
+$$;
+
+
+ALTER FUNCTION public.practice_norm(t text) OWNER TO postgres;
+
+--
+-- Name: practice_open_set(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_open_set(p_class uuid, p_week text, p_on boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare lv text; dm boolean; n int;
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  select level, demo into lv, dm from public.classes where id = p_class;
+  if lv is null then return jsonb_build_object('ok', false, 'error', '找不到这个班'); end if;
+  if dm then return jsonb_build_object('ok', false, 'error', '体验班没有语法练习'); end if;
+  select jsonb_array_length(items) into n from public.practice_bank where level = lv and week = p_week;
+  if n is null then return jsonb_build_object('ok', false, 'error', lv || ' ' || p_week || ' 没有语法练习题库'); end if;
+  if p_on then
+    insert into public.practice_open (class_id, week) values (p_class, p_week) on conflict do nothing;
+  else
+    delete from public.practice_open where class_id = p_class and week = p_week;
+  end if;
+  return jsonb_build_object('ok', true, 'n', n);
+end $$;
+
+
+ALTER FUNCTION public.practice_open_set(p_class uuid, p_week text, p_on boolean) OWNER TO postgres;
+
+--
+-- Name: practice_submit(text, integer, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_submit(p_week text, p_no integer, p_answers text[]) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare me record; it jsonb; ans jsonb; n int; k int; m boolean[] := '{}'; allok boolean := true; isfirst boolean; v_bones int := 0; a text;
+begin
+  select * into me from public.me_player();
+  if me.o_kind is distinct from 'student' then return jsonb_build_object('ok', false, 'error', '只有正式学生可以做语法练习'); end if;
+  if exists (select 1 from public.students where id = me.o_student and left_at is not null) then return jsonb_build_object('ok', false, 'error', '账号已经停用'); end if;
+  if not exists (select 1 from public.practice_weeks_for(me.o_class, me.o_level) w where w.week = p_week) then
+    return jsonb_build_object('ok', false, 'error', '这一周的语法练习还没开放');
+  end if;
+  select b.items -> (p_no - 1) into it from public.practice_bank b where b.level = me.o_level and b.week = p_week;
+  if it is null or jsonb_typeof(it) <> 'object' then return jsonb_build_object('ok', false, 'error', '找不到这一题'); end if;
+  ans := it -> 'answers'; n := jsonb_array_length(ans);
+  if coalesce(array_length(p_answers, 1), 0) <> n then return jsonb_build_object('ok', false, 'error', '空格数量不对，重新整理再试'); end if;
+  for k in 1..n loop
+    a := p_answers[k];
+    if a is null or char_length(a) > 200 then return jsonb_build_object('ok', false, 'error', '答案太长'); end if;
+    m := m || (public.practice_norm(a) = public.practice_norm(ans ->> (k - 1)));
+    if not m[k] then allok := false; end if;
+  end loop;
+  -- 一个人同一题同时交两次：锁住，只让一个当“第一次”
+  perform pg_advisory_xact_lock(hashtext(me.o_student::text || '|' || me.o_level || '|' || p_week || '|' || p_no));
+  isfirst := not exists (select 1 from public.practice_runs where student_id = me.o_student and level = me.o_level and week = p_week and no = p_no);
+  if isfirst and allok then v_bones := 10; end if;
+  insert into public.practice_runs (student_id, class_id, level, week, no, answers, marks, ok, first, bones)
+  values (me.o_student, me.o_class, me.o_level, p_week, p_no, p_answers, m, allok, isfirst, v_bones);
+  if v_bones > 0 then
+    perform public.pet_give_internal(me.o_student, null, '📝 语法练习 ' || p_week || ' 第 ' || p_no || ' 题一次就对', v_bones, 0, 0, null, false);
+  end if;
+  return jsonb_build_object('ok', true, 'correct', allok, 'marks', to_jsonb(m), 'first', isfirst, 'bones', v_bones,
+                            'code', it ->> 'code', 'answers', ans, 'why', it ->> 'why');
+end $$;
+
+
+ALTER FUNCTION public.practice_submit(p_week text, p_no integer, p_answers text[]) OWNER TO postgres;
+
+--
+-- Name: practice_weeks_for(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_weeks_for(p_class uuid, p_level text) RETURNS TABLE(week text, opened boolean, d date)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+  with c as (select * from public.classes where id = p_class and not demo),
+  today as (select (now() at time zone 'Asia/Kuala_Lumpur')::date t),
+  off as (
+    select jsonb_array_elements_text(coalesce((select value -> p_level -> 'off' from public.app_settings where key = 'course_layout'), '[]'::jsonb)) w
+  )
+  select b.week,
+         exists (select 1 from public.practice_open o where o.class_id = p_class and o.week = b.week) as opened,
+         case when (c.sessions ->> b.week) ~ '^\d{4}-\d{2}-\d{2}$' then (c.sessions ->> b.week)::date end as d
+    from public.practice_bank b cross join c cross join today
+   where b.level = p_level
+     and (
+       exists (select 1 from public.practice_open o where o.class_id = p_class and o.week = b.week)
+       or ((c.sessions ->> b.week) ~ '^\d{4}-\d{2}-\d{2}$'
+           and (c.sessions ->> b.week)::date < today.t
+           and b.week not in (select w from off))
+     );
+$_$;
+
+
+ALTER FUNCTION public.practice_weeks_for(p_class uuid, p_level text) OWNER TO postgres;
+
+--
+-- Name: practice_wk(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.practice_wk(w text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $_$
+  select case when upper(btrim(w)) ~ '^W0*([1-9]|[12][0-9]|3[0-6])$' then 'W' || (substring(upper(btrim(w)) from '^W0*(\d+)$'))::int else null end;
+$_$;
+
+
+ALTER FUNCTION public.practice_wk(w text) OWNER TO postgres;
+
+--
+-- Name: presence_class(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.presence_class(p_class uuid) RETURNS jsonb
@@ -6080,8 +7502,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.presence_class(p_class uuid) OWNER TO postgres;
+
 --
--- Name: presence_ping(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: presence_ping(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.presence_ping() RETURNS jsonb
@@ -6106,8 +7530,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.presence_ping() OWNER TO postgres;
+
 --
--- Name: progress_all_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: progress_all_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.progress_all_internal(p_student uuid) RETURNS TABLE(week text, attend text, complete text, date date)
@@ -6120,8 +7546,10 @@ CREATE FUNCTION public.progress_all_internal(p_student uuid) RETURNS TABLE(week 
 $$;
 
 
+ALTER FUNCTION public.progress_all_internal(p_student uuid) OWNER TO postgres;
+
 --
--- Name: progress_pet_reward(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: progress_pet_reward(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.progress_pet_reward() RETURNS trigger
@@ -6150,8 +7578,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.progress_pet_reward() OWNER TO postgres;
+
 --
--- Name: quiz_bank_import(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_bank_import(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_bank_import(p_bank jsonb) RETURNS jsonb
@@ -6169,7 +7599,7 @@ begin
   for lv in select k from jsonb_object_keys(p_bank) k loop
     if jsonb_typeof(p_bank->lv) <> 'object' then raise exception '「%」下面应该是一周一周的题目', lv; end if;
   end loop;
-  delete from public.quiz_bank_default;
+  delete from public.quiz_bank_default where true;
   for lv, wk, v in select l.key, w.key, w.value from jsonb_each(p_bank) l, jsonb_each(l.value) w loop
     if wk ~ '^W([1-9]|[12][0-9]|3[0-6])$' and jsonb_typeof(v) = 'array' then
       insert into public.quiz_bank_default (level, week, qs) values (lv, wk, v);
@@ -6180,8 +7610,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.quiz_bank_import(p_bank jsonb) OWNER TO postgres;
+
 --
--- Name: quiz_bank_reset(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_bank_reset(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_bank_reset(p_level text, p_week text) RETURNS jsonb
@@ -6195,8 +7627,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_bank_reset(p_level text, p_week text) OWNER TO postgres;
+
 --
--- Name: quiz_bank_save(text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_bank_save(text, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_bank_save(p_level text, p_week text, p_qs jsonb) RETURNS jsonb
@@ -6245,8 +7679,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.quiz_bank_save(p_level text, p_week text, p_qs jsonb) OWNER TO postgres;
+
 --
--- Name: quiz_battle(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_battle(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_battle(p_class uuid, p_action text) RETURNS jsonb
@@ -6309,8 +7745,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_battle(p_class uuid, p_action text) OWNER TO postgres;
+
 --
--- Name: quiz_build(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_build(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_build(p_level text, p_week text) RETURNS jsonb
@@ -6321,15 +7759,17 @@ CREATE FUNCTION public.quiz_build(p_level text, p_week text) RETURNS jsonb
                                                         'src', case when w.ord = 1 and x.i > 5 then '上一级复习' else w.src end, 'week', w.wk)
                             order by w.ord, x.i), '[]'::jsonb)
   from (values (1, '本周', p_week),
-               (2, '上周', case when public.week_no(p_week) between 2 and 36 then 'W' || (public.week_no(p_week) - 1) end)) w(ord, src, wk)
+               (2, '上周', public.quiz_prev_week(p_level, p_week))) w(ord, src, wk)
   cross join lateral jsonb_array_elements(public.quiz_week_qs(p_level, w.wk)) with ordinality x(q, i)
   where w.wk is not null
     and (x.i <= 5 or (w.ord = 1 and public.week_no(p_week) = 1 and x.i <= 10));
 $$;
 
 
+ALTER FUNCTION public.quiz_build(p_level text, p_week text) OWNER TO postgres;
+
 --
--- Name: quiz_close(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_close(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_close(p_class uuid) RETURNS jsonb
@@ -6342,8 +7782,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_close(p_class uuid) OWNER TO postgres;
+
 --
--- Name: quiz_close_internal(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_close_internal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_close_internal(p_class uuid) RETURNS boolean
@@ -6363,8 +7805,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_close_internal(p_class uuid) OWNER TO postgres;
+
 --
--- Name: quiz_enemy(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_enemy(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_enemy(p_level text, p_week text) RETURNS jsonb
@@ -6393,8 +7837,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_enemy(p_level text, p_week text) OWNER TO postgres;
+
 --
--- Name: quiz_enemy_list(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_enemy_list(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_enemy_list(p_level text) RETURNS jsonb
@@ -6413,8 +7859,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_enemy_list(p_level text) OWNER TO postgres;
+
 --
--- Name: quiz_enemy_set(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_enemy_set(text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_enemy_set(p_level text, p_week text, p_kind text) RETURNS jsonb
@@ -6440,8 +7888,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_enemy_set(p_level text, p_week text, p_kind text) OWNER TO postgres;
+
 --
--- Name: quiz_is_right(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_is_right(jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_is_right(q jsonb, a text) RETURNS boolean
@@ -6455,8 +7905,10 @@ CREATE FUNCTION public.quiz_is_right(q jsonb, a text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.quiz_is_right(q jsonb, a text) OWNER TO postgres;
+
 --
--- Name: quiz_live(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_live(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_live(p_class uuid) RETURNS jsonb
@@ -6507,8 +7959,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_live(p_class uuid) OWNER TO postgres;
+
 --
--- Name: quiz_me(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_me(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_me(p_mk text DEFAULT NULL::text, p_again boolean DEFAULT false) RETURNS jsonb
@@ -6602,8 +8056,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_me(p_mk text, p_again boolean) OWNER TO postgres;
+
 --
--- Name: students; Type: TABLE; Schema: public; Owner: -
+-- Name: students; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.students (
@@ -6633,8 +8089,10 @@ CREATE TABLE public.students (
 );
 
 
+ALTER TABLE public.students OWNER TO postgres;
+
 --
--- Name: quiz_me_student(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_me_student(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_me_student() RETURNS public.students
@@ -6645,8 +8103,10 @@ CREATE FUNCTION public.quiz_me_student() RETURNS public.students
 $$;
 
 
+ALTER FUNCTION public.quiz_me_student() OWNER TO postgres;
+
 --
--- Name: quiz_norm(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_norm(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_norm(t text) RETURNS text
@@ -6656,8 +8116,10 @@ CREATE FUNCTION public.quiz_norm(t text) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.quiz_norm(t text) OWNER TO postgres;
+
 --
--- Name: quiz_open(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_open(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_open(p_class uuid) RETURNS jsonb
@@ -6680,8 +8142,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_open(p_class uuid) OWNER TO postgres;
+
 --
--- Name: quiz_open_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_open_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_open_internal(p_class uuid, p_week text) RETURNS uuid
@@ -6704,8 +8168,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_open_internal(p_class uuid, p_week text) OWNER TO postgres;
+
 --
--- Name: quiz_past(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_past(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_past() RETURNS jsonb
@@ -6727,12 +8193,35 @@ begin
       select r.score, r.total from public.quiz_results r join public.quiz_sessions s on s.id = r.session_id
        where r.student_id = st.id and s.class_id = c.id and s.week = ww.w and (not s.makeup or s.student_id = st.id)
        order by r.score desc, r.at desc limit 1) best on true
-    where jsonb_array_length(public.quiz_week_qs(c.level, ww.w)) > 0), '[]'::jsonb);
+    where jsonb_array_length(public.quiz_week_qs(c.level, ww.w)) > 0
+      and not (ww.w = any (public._class_off(c.id)))), '[]'::jsonb);   -- 停用 / 跳过的周不列出来
 end $$;
 
 
+ALTER FUNCTION public.quiz_past() OWNER TO postgres;
+
 --
--- Name: quiz_progress_set(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_prev_week(text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.quiz_prev_week(p_level text, p_week text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select 'W' || n
+    from generate_series(public.week_no(p_week) - 1, 1, -1) n
+   where public.week_no(p_week) between 2 and 36
+     and ('W' || n) not in (
+       select jsonb_array_elements_text(coalesce((select value -> p_level -> 'off' from public.app_settings where key = 'course_layout'), '[]'::jsonb)))
+   order by n desc
+   limit 1;
+$$;
+
+
+ALTER FUNCTION public.quiz_prev_week(p_level text, p_week text) OWNER TO postgres;
+
+--
+-- Name: quiz_progress_set(uuid, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_progress_set(p_sid uuid, p_n integer) RETURNS void
@@ -6749,8 +8238,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_progress_set(p_sid uuid, p_n integer) OWNER TO postgres;
+
 --
--- Name: quiz_public(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_public(jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_public(q jsonb, seed text) RETURNS jsonb
@@ -6762,8 +8253,10 @@ CREATE FUNCTION public.quiz_public(q jsonb, seed text) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.quiz_public(q jsonb, seed text) OWNER TO postgres;
+
 --
--- Name: quiz_results; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_results; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_results (
@@ -6784,8 +8277,10 @@ CREATE TABLE public.quiz_results (
 );
 
 
+ALTER TABLE public.quiz_results OWNER TO postgres;
+
 --
--- Name: quiz_record_internal(uuid, uuid, text[], boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_record_internal(uuid, uuid, text[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_record_internal(p_sess uuid, p_student uuid, p_answers text[], p_battle boolean) RETURNS public.quiz_results
@@ -6830,8 +8325,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_record_internal(p_sess uuid, p_student uuid, p_answers text[], p_battle boolean) OWNER TO postgres;
+
 --
--- Name: quiz_review(jsonb, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_review(jsonb, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_review(q jsonb, a text, seed text) RETURNS jsonb
@@ -6842,8 +8339,10 @@ CREATE FUNCTION public.quiz_review(q jsonb, a text, seed text) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.quiz_review(q jsonb, a text, seed text) OWNER TO postgres;
+
 --
--- Name: quiz_right_text(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_right_text(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_right_text(q jsonb) RETURNS text
@@ -6853,8 +8352,10 @@ CREATE FUNCTION public.quiz_right_text(q jsonb) RETURNS text
 $$;
 
 
+ALTER FUNCTION public.quiz_right_text(q jsonb) OWNER TO postgres;
+
 --
--- Name: quiz_session_view(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_session_view(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_session_view(p_class uuid, p_week text) RETURNS jsonb
@@ -6890,8 +8391,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_session_view(p_class uuid, p_week text) OWNER TO postgres;
+
 --
--- Name: quiz_status(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_status(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_status() RETURNS jsonb
@@ -6912,8 +8415,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_status() OWNER TO postgres;
+
 --
--- Name: quiz_submit(uuid, text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_submit(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_submit(p_sid uuid, p_answers text[]) RETURNS jsonb
@@ -6946,8 +8451,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.quiz_submit(p_sid uuid, p_answers text[]) OWNER TO postgres;
+
 --
--- Name: quiz_week_qs(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: quiz_week_qs(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.quiz_week_qs(p_level text, p_week text) RETURNS jsonb
@@ -6959,8 +8466,10 @@ CREATE FUNCTION public.quiz_week_qs(p_level text, p_week text) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.quiz_week_qs(p_level text, p_week text) OWNER TO postgres;
+
 --
--- Name: recompute_all_fees(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: recompute_all_fees(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.recompute_all_fees() RETURNS void
@@ -6977,8 +8486,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.recompute_all_fees() OWNER TO postgres;
+
 --
--- Name: recompute_fees(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: recompute_fees(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.recompute_fees(p_student uuid, p_year text, p_semester text) RETURNS void
@@ -7020,8 +8531,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.recompute_fees(p_student uuid, p_year text, p_semester text) OWNER TO postgres;
+
 --
--- Name: refresh_pending(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: refresh_pending(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.refresh_pending(p_student uuid, p_week text) RETURNS text
@@ -7034,8 +8547,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.refresh_pending(p_student uuid, p_week text) OWNER TO postgres;
+
 --
--- Name: refresh_pending_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: refresh_pending_internal(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.refresh_pending_internal(p_student uuid, p_week text) RETURNS text
@@ -7048,7 +8563,7 @@ declare
   pend text;
 begin
   select coalesce(max(greatest(public.task_rank(task), 1)), 0) into hi
-  from public.submissions where student_id = p_student and week = p_week and not checked;
+  from public.submissions where student_id = p_student and week = p_week and not review and not checked;
   select public.complete_rank(complete) into cur from public.progress where student_id = p_student and week = p_week;
   pend := case when hi > coalesce(cur, 0) then public.pending_text(hi) else '' end;
   insert into public.progress (student_id, week, pending) values (p_student, p_week, pend)
@@ -7058,8 +8573,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.refresh_pending_internal(p_student uuid, p_week text) OWNER TO postgres;
+
 --
--- Name: regen_pin(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: regen_pin(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.regen_pin(p_student uuid) RETURNS text
@@ -7075,8 +8592,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.regen_pin(p_student uuid) OWNER TO postgres;
+
 --
--- Name: report_link(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: report_link(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.report_link(p_id uuid, p_action text) RETURNS jsonb
@@ -7098,8 +8617,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.report_link(p_id uuid, p_action text) OWNER TO postgres;
+
 --
--- Name: report_mark(uuid[], text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: report_mark(uuid[], text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.report_mark(p_ids uuid[], p_status text) RETURNS integer
@@ -7122,8 +8643,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.report_mark(p_ids uuid[], p_status text) OWNER TO postgres;
+
 --
--- Name: report_photo_ok(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: report_photo_ok(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.report_photo_ok(p_name text) RETURNS boolean
@@ -7136,8 +8659,10 @@ CREATE FUNCTION public.report_photo_ok(p_name text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.report_photo_ok(p_name text) OWNER TO postgres;
+
 --
--- Name: report_photo_used(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: report_photo_used(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.report_photo_used(p_path text) RETURNS boolean
@@ -7148,8 +8673,10 @@ CREATE FUNCTION public.report_photo_used(p_path text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.report_photo_used(p_path text) OWNER TO postgres;
+
 --
--- Name: report_public(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: report_public(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.report_public(p_token text, p_view boolean DEFAULT true) RETURNS jsonb
@@ -7170,8 +8697,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.report_public(p_token text, p_view boolean) OWNER TO postgres;
+
 --
--- Name: report_save(uuid, date, text, jsonb, text, text, text[], uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: report_save(uuid, date, text, jsonb, text, text, text[], uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.report_save(p_student uuid, p_month date, p_status text, p_data jsonb, p_words text, p_lang text, p_photos text[], p_class uuid) RETURNS jsonb
@@ -7202,8 +8731,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.report_save(p_student uuid, p_month date, p_status text, p_data jsonb, p_words text, p_lang text, p_photos text[], p_class uuid) OWNER TO postgres;
+
 --
--- Name: report_skip(uuid, date, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: report_skip(uuid, date, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.report_skip(p_student uuid, p_month date, p_class uuid, p_on boolean) RETURNS jsonb
@@ -7223,8 +8754,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.report_skip(p_student uuid, p_month date, p_class uuid, p_on boolean) OWNER TO postgres;
+
 --
--- Name: rev_det_fix(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rev_det_fix(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.rev_det_fix(p_answer text) RETURNS jsonb
@@ -7248,8 +8781,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.rev_det_fix(p_answer text) OWNER TO postgres;
+
 --
--- Name: rev_det_get(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rev_det_get(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.rev_det_get() RETURNS jsonb
@@ -7264,8 +8799,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.rev_det_get() OWNER TO postgres;
+
 --
--- Name: rev_det_hint(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rev_det_hint(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.rev_det_hint() RETURNS jsonb
@@ -7281,8 +8818,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.rev_det_hint() OWNER TO postgres;
+
 --
--- Name: rev_det_line(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rev_det_line(integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.rev_det_line(p_line integer) RETURNS jsonb
@@ -7302,8 +8841,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.rev_det_line(p_line integer) OWNER TO postgres;
+
 --
--- Name: rev_list(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rev_list(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.rev_list() RETURNS jsonb
@@ -7321,8 +8862,8 @@ begin
       else select data->>'title' into t from public.wire_bank where level = rr.level and week = rr.week; end if;
       out := out || jsonb_build_object(k, jsonb_build_object('week', rr.week, 'title', t, 'done', rr.done, 'bones', rr.bones, 'bad', rr.bad, 'started', true));
     else
-      if k = 'det' then has := exists (select 1 from public.det_bank where level = me->>'level' and public.week_no(week) <= (me->>'maxw')::int);
-      else has := exists (select 1 from public.wire_bank where level = me->>'level' and public.week_no(week) <= (me->>'maxw')::int); end if;
+      if k = 'det' then has := exists (select 1 from public.det_bank where level = me->>'level' and public.week_no(week) <= (me->>'maxw')::int and not (coalesce(me->'off', '[]'::jsonb) ? week));
+      else has := exists (select 1 from public.wire_bank where level = me->>'level' and public.week_no(week) <= (me->>'maxw')::int and not (coalesce(me->'off', '[]'::jsonb) ? week)); end if;
       if has then out := out || jsonb_build_object(k, jsonb_build_object('started', false)); end if;
     end if;
   end loop;
@@ -7330,8 +8871,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.rev_list() OWNER TO postgres;
+
 --
--- Name: rev_wire_check(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rev_wire_check(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.rev_wire_check(p_wires jsonb) RETURNS jsonb
@@ -7376,8 +8919,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.rev_wire_check(p_wires jsonb) OWNER TO postgres;
+
 --
--- Name: rev_wire_get(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rev_wire_get(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.rev_wire_get() RETURNS jsonb
@@ -7392,8 +8937,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.rev_wire_get() OWNER TO postgres;
+
 --
--- Name: set_course_works(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: set_course_works(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.set_course_works(p jsonb) RETURNS jsonb
@@ -7409,29 +8956,41 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.set_course_works(p jsonb) OWNER TO postgres;
+
 --
--- Name: set_takehome_internal(uuid, uuid, text, date, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: set_takehome_internal(uuid, uuid, text, date, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.set_takehome_internal(p_class uuid, p_student uuid, p_week text, p_date date, p_choice text, p_by text, p_project text) RETURNS uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select public.set_takehome_lv(p_class, p_student, null, p_week, p_date, p_choice, p_by, p_project);
+$$;
+
+
+ALTER FUNCTION public.set_takehome_internal(p_class uuid, p_student uuid, p_week text, p_date date, p_choice text, p_by text, p_project text) OWNER TO postgres;
+
+--
+-- Name: set_takehome_lv(uuid, uuid, text, text, date, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_takehome_lv(p_class uuid, p_student uuid, p_level text, p_week text, p_date date, p_choice text, p_by text, p_project text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare
-  st public.students;
-  c public.classes;
-  yr text;
-  sem text;
-  rid uuid;
+declare st public.students; c public.classes; yr text; sem text; rid uuid; lv text;
 begin
   select * into st from public.students where id = p_student;
   select * into c from public.classes where id = p_class;
+  lv := coalesce(nullif(p_level, ''), st.level);
   yr := to_char(coalesce(p_date, public.today_myt()), 'YYYY');
-  sem := public.period_of(st.level, p_week);
+  sem := public.period_of(lv, p_week);
   insert into public.takehome (student_id, name, class_id, class_name, level, week, date, year, semester, project, choice, decided_at, decided_by)
-  values (st.id, st.name, c.id, coalesce(c.name, ''), st.level, p_week, coalesce(p_date, public.today_myt()), yr, sem,
+  values (st.id, st.name, c.id, coalesce(c.name, ''), lv, p_week, coalesce(p_date, public.today_myt()), yr, sem,
           coalesce(p_project, ''), p_choice, now(), p_by)
-  on conflict (student_id, year, semester, week) do update
+  on conflict (student_id, year, semester, level, week) do update
     set choice = excluded.choice, decided_at = now(), decided_by = excluded.decided_by,
         project = case when public.takehome.project = '' then excluded.project else public.takehome.project end
   returning id into rid;
@@ -7440,8 +8999,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.set_takehome_lv(p_class uuid, p_student uuid, p_level text, p_week text, p_date date, p_choice text, p_by text, p_project text) OWNER TO postgres;
+
 --
--- Name: soc_me(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: soc_me(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.soc_me() RETURNS public.students
@@ -7452,8 +9013,10 @@ CREATE FUNCTION public.soc_me() RETURNS public.students
 $$;
 
 
+ALTER FUNCTION public.soc_me() OWNER TO postgres;
+
 --
--- Name: soc_test(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: soc_test(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.soc_test(p_student uuid, p_fid uuid, p_action text) RETURNS jsonb
@@ -7480,8 +9043,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.soc_test(p_student uuid, p_fid uuid, p_action text) OWNER TO postgres;
+
 --
--- Name: soc_trg_chal(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: soc_trg_chal(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.soc_trg_chal() RETURNS trigger
@@ -7497,8 +9062,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.soc_trg_chal() OWNER TO postgres;
+
 --
--- Name: soc_trg_daily(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: soc_trg_daily(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.soc_trg_daily() RETURNS trigger
@@ -7514,8 +9081,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.soc_trg_daily() OWNER TO postgres;
+
 --
--- Name: soc_trg_sub(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: soc_trg_sub(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.soc_trg_sub() RETURNS trigger
@@ -7531,8 +9100,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.soc_trg_sub() OWNER TO postgres;
+
 --
--- Name: social_home(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: social_home(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.social_home() RETURNS jsonb
@@ -7579,8 +9150,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.social_home() OWNER TO postgres;
+
 --
--- Name: social_seen(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: social_seen(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.social_seen() RETURNS jsonb
@@ -7595,8 +9168,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.social_seen() OWNER TO postgres;
+
 --
--- Name: start_class(uuid, text, date, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: start_class(uuid, text, date, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.start_class(p_id uuid, p_week text, p_date date, p_time text) RETURNS void
@@ -7618,8 +9193,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.start_class(p_id uuid, p_week text, p_date date, p_time text) OWNER TO postgres;
+
 --
--- Name: start_finishing(uuid, date, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: start_finishing(uuid, date, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.start_finishing(p_id uuid, p_date date, p_time text) RETURNS void
@@ -7636,8 +9213,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.start_finishing(p_id uuid, p_date date, p_time text) OWNER TO postgres;
+
 --
--- Name: start_review(uuid, date, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: start_review(uuid, date, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.start_review(p_id uuid, p_date date, p_time text) RETURNS void
@@ -7653,8 +9232,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.start_review(p_id uuid, p_date date, p_time text) OWNER TO postgres;
+
 --
--- Name: stop_class(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: stop_class(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.stop_class(p_id uuid) RETURNS void
@@ -7669,8 +9250,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.stop_class(p_id uuid) OWNER TO postgres;
+
 --
--- Name: storage_usage(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: storage_usage(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.storage_usage() RETURNS bigint
@@ -7681,8 +9264,10 @@ CREATE FUNCTION public.storage_usage() RETURNS bigint
 $$;
 
 
+ALTER FUNCTION public.storage_usage() OWNER TO postgres;
+
 --
--- Name: student_history(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: student_history(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.student_history(p_student uuid) RETURNS jsonb
@@ -7695,8 +9280,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.student_history(p_student uuid) OWNER TO postgres;
+
 --
--- Name: student_leave(uuid[], boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: student_leave(uuid[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.student_leave(p_students uuid[], p_left boolean) RETURNS jsonb
@@ -7715,8 +9302,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.student_leave(p_students uuid[], p_left boolean) OWNER TO postgres;
+
 --
--- Name: student_promote(uuid[], text, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: student_promote(uuid[], text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.student_promote(p_students uuid[], p_level text, p_class uuid) RETURNS jsonb
@@ -7754,8 +9343,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.student_promote(p_students uuid[], p_level text, p_class uuid) OWNER TO postgres;
+
 --
--- Name: students_move(jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: students_move(jsonb, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.students_move(p_moves jsonb, p_target uuid) RETURNS jsonb
@@ -7808,8 +9399,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.students_move(p_moves jsonb, p_target uuid) OWNER TO postgres;
+
 --
--- Name: submission_mark_present(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: submission_mark_present(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.submission_mark_present() RETURNS trigger
@@ -7817,7 +9410,7 @@ CREATE FUNCTION public.submission_mark_present() RETURNS trigger
     SET search_path TO 'public'
     AS $$
 begin
-  if new.student_id is not null and not new.home
+  if new.student_id is not null and not new.home and not coalesce(new.review, false)   -- 第5批：复习课的不改 W 的出席
      and not exists (select 1 from public.classes c where c.id = new.class_id and c.open and c.special is not null) then
     update public.progress set attend = '✓' where student_id = new.student_id and week = new.week and attend = '缺';
   end if;
@@ -7825,8 +9418,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.submission_mark_present() OWNER TO postgres;
+
 --
--- Name: submissions_block_fin_day(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: submissions_block_fin_day(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.submissions_block_fin_day() RETURNS trigger
@@ -7842,8 +9437,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.submissions_block_fin_day() OWNER TO postgres;
+
 --
--- Name: submit_code(text, text, text, text, text, text[], text, text, text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: submit_code(text, text, text, text, text, text[], text, text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.submit_code(p_task text, p_board text, p_problem text, p_code text, p_log text, p_partners text[], p_kind text DEFAULT 'ino'::text, p_file text DEFAULT ''::text, p_photos text[] DEFAULT '{}'::text[]) RETURNS jsonb
@@ -7864,6 +9461,8 @@ declare
   mname text;
   existed boolean;
   updated_self boolean := false;
+  rv boolean := false;
+  dk text := '';
 begin
   select * into me from public.students where auth_user_id = auth.uid();
   if me.id is null then raise exception '找不到你的账号，请问老师'; end if;
@@ -7887,6 +9486,9 @@ begin
   -- 老师按了开始上课、而且是今天 → 在中心交（算出席）；不然就是在家交
   is_home := not (c.open and c.date = public.today_myt());
   d := case when is_home then public.today_myt() else c.date end;
+  -- 第5批：在中心、今天是复习课或成品化日 → 记成复习课自己的 Code（不算进任何一个 W、不动 W 的进度和出席）
+  dk := case when is_home then '' else public._special_day(c.id, d) end;
+  rv := dk <> '';
 
   -- 同组同学（共用一台电脑）：一定要是同班名单上的，最多再 3 位
   members := array[me.id];
@@ -7909,17 +9511,18 @@ begin
     select exists (select 1 from public.submissions where student_id = m and class_id = c.id and week = c.week and date = d and task = p_task) into existed;
     if m = me.id then updated_self := existed; end if;
     insert into public.submissions as s (student_id, name, class_id, class_name, level, week, date, slot, task, board, problem,
-                                         code, log, home, group_id, partners, submitted_by, checked, checked_at, kind, file_path, photos)
+                                         code, log, home, group_id, partners, submitted_by, checked, checked_at, kind, file_path, photos, review, day_kind)
     values (m, mname, c.id, c.name, c.level, c.week, d, coalesce(c.time, ''), p_task, p_board, left(coalesce(p_problem, ''), 300),
             p_code, left(coalesce(p_log, ''), 20000), is_home, gid,
-            array(select x from unnest(member_names) x where x <> mname), case when gid is null then '' else me.name end, false, null, p_kind, coalesce(p_file, ''), p_photos)
+            array(select x from unnest(member_names) x where x <> mname), case when gid is null then '' else me.name end, false, null, p_kind, coalesce(p_file, ''), p_photos, rv, dk)
     on conflict (student_id, class_id, week, date, task) where student_id is not null do update
       set name = excluded.name, class_name = excluded.class_name, slot = excluded.slot, board = excluded.board,
           problem = excluded.problem, code = excluded.code, log = excluded.log, home = excluded.home,
           group_id = excluded.group_id, partners = excluded.partners, submitted_by = excluded.submitted_by,
           checked = false, checked_at = null, created_at = now(),
-          kind = excluded.kind, file_path = excluded.file_path, photos = excluded.photos;
+          kind = excluded.kind, file_path = excluded.file_path, photos = excluded.photos, review = excluded.review, day_kind = excluded.day_kind;
 
+    continue when rv;   -- 复习课 / 成品化日：不动 W 的进度、出席、待检查
     -- 进度：在中心交 → 自动打出席（只填空白的，老师标的「缺」不会被改）；完成度只标「待检查」
     insert into public.progress (student_id, week, class_id, date) values (m, c.week, c.id, d)
     on conflict (student_id, week) do nothing;
@@ -7931,12 +9534,14 @@ begin
   end loop;
 
   return jsonb_build_object('ok', true, 'updated', updated_self, 'class_name', c.name, 'week', c.week, 'task', p_task,
-                            'home', is_home, 'partners', to_jsonb(member_names[2:]));
+                            'home', is_home, 'review', rv, 'day_kind', dk, 'date', d, 'partners', to_jsonb(member_names[2:]));
 end $$;
 
 
+ALTER FUNCTION public.submit_code(p_task text, p_board text, p_problem text, p_code text, p_log text, p_partners text[], p_kind text, p_file text, p_photos text[]) OWNER TO postgres;
+
 --
--- Name: svc_backup_done(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_backup_done(text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_backup_done(p_stamp text, p_folder text, p_error text) RETURNS void
@@ -7955,8 +9560,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.svc_backup_done(p_stamp text, p_folder text, p_error text) OWNER TO postgres;
+
 --
--- Name: svc_backup_export(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_backup_export(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_backup_export() RETURNS jsonb
@@ -7967,8 +9574,10 @@ CREATE FUNCTION public.svc_backup_export() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.svc_backup_export() OWNER TO postgres;
+
 --
--- Name: svc_backup_export_with(boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_backup_export_with(boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_backup_export_with(p_code boolean) RETURNS jsonb
@@ -8001,8 +9610,10 @@ CREATE FUNCTION public.svc_backup_export_with(p_code boolean) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.svc_backup_export_with(p_code boolean) OWNER TO postgres;
+
 --
--- Name: svc_backup_force(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_backup_force(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_backup_force() RETURNS void
@@ -8013,8 +9624,10 @@ CREATE FUNCTION public.svc_backup_force() RETURNS void
 $$;
 
 
+ALTER FUNCTION public.svc_backup_force() OWNER TO postgres;
+
 --
--- Name: svc_backup_info(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_backup_info(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_backup_info() RETURNS jsonb
@@ -8029,8 +9642,10 @@ CREATE FUNCTION public.svc_backup_info() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.svc_backup_info() OWNER TO postgres;
+
 --
--- Name: svc_cron_ok(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_cron_ok(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_cron_ok(p_secret text) RETURNS boolean
@@ -8041,8 +9656,10 @@ CREATE FUNCTION public.svc_cron_ok(p_secret text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.svc_cron_ok(p_secret text) OWNER TO postgres;
+
 --
--- Name: svc_data_stamp(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_data_stamp(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_data_stamp() RETURNS text
@@ -8071,8 +9688,10 @@ CREATE FUNCTION public.svc_data_stamp() RETURNS text
 $$;
 
 
+ALTER FUNCTION public.svc_data_stamp() OWNER TO postgres;
+
 --
--- Name: svc_demo_join(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_demo_join(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_demo_join(p_code text, p_name text) RETURNS jsonb
@@ -8097,8 +9716,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.svc_demo_join(p_code text, p_name text) OWNER TO postgres;
+
 --
--- Name: svc_fail_count(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_fail_count(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_fail_count(p_key text) RETURNS integer
@@ -8109,8 +9730,10 @@ CREATE FUNCTION public.svc_fail_count(p_key text) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.svc_fail_count(p_key text) OWNER TO postgres;
+
 --
--- Name: svc_find_student(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_find_student(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_find_student(p_key text, p_pin text) RETURNS TABLE(id uuid, name text, auth_user_id uuid)
@@ -8123,8 +9746,10 @@ CREATE FUNCTION public.svc_find_student(p_key text, p_pin text) RETURNS TABLE(id
 $$;
 
 
+ALTER FUNCTION public.svc_find_student(p_key text, p_pin text) OWNER TO postgres;
+
 --
--- Name: svc_folder_reset(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_folder_reset(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_folder_reset() RETURNS void
@@ -8135,8 +9760,10 @@ CREATE FUNCTION public.svc_folder_reset() RETURNS void
 $$;
 
 
+ALTER FUNCTION public.svc_folder_reset() OWNER TO postgres;
+
 --
--- Name: svc_google_save(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_google_save(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_google_save(p_refresh text, p_email text) RETURNS void
@@ -8152,8 +9779,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.svc_google_save(p_refresh text, p_email text) OWNER TO postgres;
+
 --
--- Name: svc_ical_feed(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_ical_feed(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_ical_feed(p_token text) RETURNS jsonb
@@ -8226,8 +9855,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.svc_ical_feed(p_token text) OWNER TO postgres;
+
 --
--- Name: svc_login_clear(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_login_clear(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_login_clear(p_key text) RETURNS void
@@ -8238,8 +9869,10 @@ CREATE FUNCTION public.svc_login_clear(p_key text) RETURNS void
 $$;
 
 
+ALTER FUNCTION public.svc_login_clear(p_key text) OWNER TO postgres;
+
 --
--- Name: svc_login_fail(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_login_fail(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_login_fail(p_key text) RETURNS void
@@ -8251,8 +9884,10 @@ CREATE FUNCTION public.svc_login_fail(p_key text) RETURNS void
 $$;
 
 
+ALTER FUNCTION public.svc_login_fail(p_key text) OWNER TO postgres;
+
 --
--- Name: svc_login_locked(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_login_locked(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_login_locked(p_key text) RETURNS boolean
@@ -8264,8 +9899,10 @@ CREATE FUNCTION public.svc_login_locked(p_key text) RETURNS boolean
 $$;
 
 
+ALTER FUNCTION public.svc_login_locked(p_key text) OWNER TO postgres;
+
 --
--- Name: svc_push_all(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_push_all(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_push_all() RETURNS SETOF jsonb
@@ -8276,8 +9913,10 @@ CREATE FUNCTION public.svc_push_all() RETURNS SETOF jsonb
 $$;
 
 
+ALTER FUNCTION public.svc_push_all() OWNER TO postgres;
+
 --
--- Name: svc_push_remove(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_push_remove(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_push_remove(p_endpoint text) RETURNS void
@@ -8288,8 +9927,10 @@ CREATE FUNCTION public.svc_push_remove(p_endpoint text) RETURNS void
 $$;
 
 
+ALTER FUNCTION public.svc_push_remove(p_endpoint text) OWNER TO postgres;
+
 --
--- Name: svc_reminder_due(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_reminder_due(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_reminder_due() RETURNS SETOF jsonb
@@ -8309,8 +9950,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.svc_reminder_due() OWNER TO postgres;
+
 --
--- Name: svc_set_auth_user(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_set_auth_user(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_set_auth_user(p_student uuid, p_uid uuid) RETURNS void
@@ -8321,8 +9964,10 @@ CREATE FUNCTION public.svc_set_auth_user(p_student uuid, p_uid uuid) RETURNS voi
 $$;
 
 
+ALTER FUNCTION public.svc_set_auth_user(p_student uuid, p_uid uuid) OWNER TO postgres;
+
 --
--- Name: svc_set_demo_auth(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: svc_set_demo_auth(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.svc_set_demo_auth(p_member uuid, p_uid uuid) RETURNS void
@@ -8333,8 +9978,10 @@ CREATE FUNCTION public.svc_set_demo_auth(p_member uuid, p_uid uuid) RETURNS void
 $$;
 
 
+ALTER FUNCTION public.svc_set_demo_auth(p_member uuid, p_uid uuid) OWNER TO postgres;
+
 --
--- Name: sync_game_levels(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: sync_game_levels(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.sync_game_levels(p_weeks jsonb) RETURNS jsonb
@@ -8354,8 +10001,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.sync_game_levels(p_weeks jsonb) OWNER TO postgres;
+
 --
--- Name: sync_takehome_rules(jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: sync_takehome_rules(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.sync_takehome_rules(p_rules jsonb) RETURNS boolean
@@ -8376,11 +10025,37 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.sync_takehome_rules(p_rules jsonb) OWNER TO postgres;
+
 --
--- Name: take_round_extra(integer, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: take_auth_set(uuid, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid) RETURNS jsonb
+CREATE FUNCTION public.take_auth_set(p_class uuid, p_level text, p_week text, p_on boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+begin
+  if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
+  if p_level not in ('L1', 'L2', 'L3', 'L4', 'L5', '快车道') then raise exception 'Level 不对：%', p_level; end if;
+  if p_week !~ '^W([1-9]|[12][0-9]|3[0-6])$' then raise exception '周次不对'; end if;
+  if not exists (select 1 from public._take_works(p_level) w where w.last = p_week) then raise exception '% % 不是作品（作品要照 course_works 的最后一周）', p_level, p_week; end if;
+  if p_on then
+    insert into public.take_auth (class_id, level, week) values (p_class, p_level, p_week) on conflict do nothing;
+  else
+    delete from public.take_auth where class_id = p_class and level = p_level and week = p_week;
+  end if;
+  return jsonb_build_object('ok', true, 'list', coalesce((select jsonb_agg(jsonb_build_object('level', level, 'week', week)) from public.take_auth where class_id = p_class), '[]'));
+end $_$;
+
+
+ALTER FUNCTION public.take_auth_set(p_class uuid, p_level text, p_week text, p_on boolean) OWNER TO postgres;
+
+--
+-- Name: take_round_extra(integer, text, text, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid, p_level text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -8388,29 +10063,33 @@ declare me public.students;
 begin
   select * into me from public.students where auth_user_id = auth.uid();
   if me.id is null then return jsonb_build_object('ok', false, 'error', '找不到你的账号'); end if;
-  return public._take_round_extra(me.id, p_round, p_week, p_project, p_remove, '学生', false);
+  return public._take_round_extra(me.id, p_round, p_level, p_week, p_project, p_remove, '学生', false);
 end $$;
 
 
+ALTER FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid, p_level text) OWNER TO postgres;
+
 --
--- Name: take_round_extra_set(uuid, integer, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: take_round_extra_set(uuid, integer, text, text, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid) RETURNS jsonb
+CREATE FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_level text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 begin
   if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
-  return public._take_round_extra(p_student, p_round, p_week, p_project, p_remove, '老师', true);
+  return public._take_round_extra(p_student, p_round, p_level, p_week, p_project, p_remove, '老师', true);
 end $$;
 
 
+ALTER FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_level text) OWNER TO postgres;
+
 --
--- Name: take_round_pick(integer, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: take_round_pick(integer, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text) RETURNS jsonb
+CREATE FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text, p_level text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -8418,26 +10097,30 @@ declare me public.students;
 begin
   select * into me from public.students where auth_user_id = auth.uid();
   if me.id is null then return jsonb_build_object('ok', false, 'error', '找不到你的账号'); end if;
-  return public._take_round_set(me.id, p_round, p_week, p_project, '学生', false);
+  return public._take_round_set(me.id, p_round, p_level, p_week, p_project, '学生', false);
 end $$;
 
 
+ALTER FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text, p_level text) OWNER TO postgres;
+
 --
--- Name: take_round_set(uuid, integer, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: take_round_set(uuid, integer, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text) RETURNS jsonb
+CREATE FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_level text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 begin
   if not public.is_teacher() then raise exception '要先登入老师账号'; end if;
-  return public._take_round_set(p_student, p_round, p_week, p_project, '老师', true);
+  return public._take_round_set(p_student, p_round, p_level, p_week, p_project, '老师', true);
 end $$;
 
 
+ALTER FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_level text) OWNER TO postgres;
+
 --
--- Name: take_rounds_teacher(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: take_rounds_teacher(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.take_rounds_teacher() RETURNS jsonb
@@ -8458,8 +10141,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.take_rounds_teacher() OWNER TO postgres;
+
 --
--- Name: take_rule(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: take_rule(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.take_rule(p_level text) RETURNS jsonb
@@ -8469,8 +10154,10 @@ CREATE FUNCTION public.take_rule(p_level text) RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.take_rule(p_level text) OWNER TO postgres;
+
 --
--- Name: takehome_choose(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: takehome_choose(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.takehome_choose(p_choice text, p_project text) RETURNS jsonb
@@ -8498,8 +10185,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.takehome_choose(p_choice text, p_project text) OWNER TO postgres;
+
 --
--- Name: takehome_delete(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: takehome_delete(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.takehome_delete(p_id uuid) RETURNS void
@@ -8515,8 +10204,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.takehome_delete(p_id uuid) OWNER TO postgres;
+
 --
--- Name: takehome_free_decide(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: takehome_free_decide(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.takehome_free_decide(p_id uuid, p_action text) RETURNS jsonb
@@ -8545,8 +10236,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.takehome_free_decide(p_id uuid, p_action text) OWNER TO postgres;
+
 --
--- Name: takehome_pet_reward(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: takehome_pet_reward(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.takehome_pet_reward() RETURNS trigger
@@ -8568,8 +10261,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.takehome_pet_reward() OWNER TO postgres;
+
 --
--- Name: takehome_pick(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: takehome_pick(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.takehome_pick(p_id uuid) RETURNS jsonb
@@ -8592,8 +10287,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.takehome_pick(p_id uuid) OWNER TO postgres;
+
 --
--- Name: takehome_pick_week(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: takehome_pick_week(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.takehome_pick_week(p_week text, p_project text) RETURNS jsonb
@@ -8628,8 +10325,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.takehome_pick_week(p_week text, p_project text) OWNER TO postgres;
+
 --
--- Name: takehome_set(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: takehome_set(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.takehome_set(p_class uuid, p_student uuid, p_week text, p_choice text, p_project text) RETURNS uuid
@@ -8649,8 +10348,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.takehome_set(p_class uuid, p_student uuid, p_week text, p_choice text, p_project text) OWNER TO postgres;
+
 --
--- Name: task_rank(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: task_rank(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.task_rank(t text) RETURNS integer
@@ -8660,8 +10361,10 @@ CREATE FUNCTION public.task_rank(t text) RETURNS integer
 $$;
 
 
+ALTER FUNCTION public.task_rank(t text) OWNER TO postgres;
+
 --
--- Name: teacher_ping(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: teacher_ping(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.teacher_ping() RETURNS void
@@ -8675,8 +10378,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.teacher_ping() OWNER TO postgres;
+
 --
--- Name: touch_updated_at(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: touch_updated_at(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.touch_updated_at() RETURNS trigger
@@ -8688,8 +10393,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.touch_updated_at() OWNER TO postgres;
+
 --
--- Name: week_no(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: week_no(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.week_no(w text) RETURNS integer
@@ -8699,8 +10406,10 @@ CREATE FUNCTION public.week_no(w text) RETURNS integer
 $_$;
 
 
+ALTER FUNCTION public.week_no(w text) OWNER TO postgres;
+
 --
--- Name: whoami(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: whoami(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.whoami() RETURNS jsonb
@@ -8730,8 +10439,10 @@ CREATE FUNCTION public.whoami() RETURNS jsonb
 $$;
 
 
+ALTER FUNCTION public.whoami() OWNER TO postgres;
+
 --
--- Name: wire_check(text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: wire_check(text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.wire_check(p_week text, p_wires jsonb) RETURNS jsonb
@@ -8776,8 +10487,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.wire_check(p_week text, p_wires jsonb) OWNER TO postgres;
+
 --
--- Name: wire_get(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: wire_get(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.wire_get(p_week text) RETURNS jsonb
@@ -8791,8 +10504,10 @@ begin
 end $$;
 
 
+ALTER FUNCTION public.wire_get(p_week text) OWNER TO postgres;
+
 --
--- Name: wire_hint(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: wire_hint(text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.wire_hint(p_board text, p_k text, p_got text) RETURNS text
@@ -8844,8 +10559,10 @@ begin
 end $_$;
 
 
+ALTER FUNCTION public.wire_hint(p_board text, p_k text, p_got text) OWNER TO postgres;
+
 --
--- Name: wire_view(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: wire_view(jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.wire_view(me jsonb, p_week text) RETURNS jsonb
@@ -8863,82 +10580,2065 @@ begin
 end $$;
 
 
---
--- Name: app_secrets; Type: TABLE; Schema: private; Owner: -
---
-
-CREATE TABLE private.app_secrets (
-    key text NOT NULL,
-    value text NOT NULL
-);
-
+ALTER FUNCTION public.wire_view(me jsonb, p_week text) OWNER TO postgres;
 
 --
--- Name: backup_state; Type: TABLE; Schema: private; Owner: -
+-- Name: allow_any_operation(text[]); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
 --
 
-CREATE TABLE private.backup_state (
-    id integer DEFAULT 1 NOT NULL,
-    last_stamp text,
-    last_at timestamp with time zone,
-    last_try timestamp with time zone,
-    last_error text,
-    CONSTRAINT backup_state_id_check CHECK ((id = 1))
-);
+CREATE FUNCTION storage.allow_any_operation(expected_operations text[]) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+  WITH current_operation AS (
+    SELECT storage.operation() AS raw_operation
+  ),
+  normalized AS (
+    SELECT CASE
+      WHEN raw_operation LIKE 'storage.%' THEN substr(raw_operation, 9)
+      ELSE raw_operation
+    END AS current_operation
+    FROM current_operation
+  )
+  SELECT EXISTS (
+    SELECT 1
+    FROM normalized n
+    CROSS JOIN LATERAL unnest(expected_operations) AS expected_operation
+    WHERE expected_operation IS NOT NULL
+      AND expected_operation <> ''
+      AND n.current_operation = CASE
+        WHEN expected_operation LIKE 'storage.%' THEN substr(expected_operation, 9)
+        ELSE expected_operation
+      END
+  );
+$$;
 
 
---
--- Name: google; Type: TABLE; Schema: private; Owner: -
---
-
-CREATE TABLE private.google (
-    id integer DEFAULT 1 NOT NULL,
-    refresh_token text,
-    folder_id text,
-    email text,
-    connected_at timestamp with time zone,
-    CONSTRAINT google_id_check CHECK ((id = 1))
-);
-
-
---
--- Name: ical_tokens; Type: TABLE; Schema: private; Owner: -
---
-
-CREATE TABLE private.ical_tokens (
-    token text NOT NULL,
-    is_teacher boolean DEFAULT false NOT NULL,
-    student_id uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    last_used timestamp with time zone,
-    CONSTRAINT ical_tokens_check CHECK ((is_teacher = (student_id IS NULL)))
-);
-
+ALTER FUNCTION storage.allow_any_operation(expected_operations text[]) OWNER TO supabase_storage_admin;
 
 --
--- Name: login_failures; Type: TABLE; Schema: private; Owner: -
+-- Name: allow_only_operation(text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
 --
 
-CREATE TABLE private.login_failures (
-    name_key text NOT NULL,
-    at timestamp with time zone DEFAULT now() NOT NULL
-);
+CREATE FUNCTION storage.allow_only_operation(expected_operation text) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+  WITH current_operation AS (
+    SELECT storage.operation() AS raw_operation
+  ),
+  normalized AS (
+    SELECT
+      CASE
+        WHEN raw_operation LIKE 'storage.%' THEN substr(raw_operation, 9)
+        ELSE raw_operation
+      END AS current_operation,
+      CASE
+        WHEN expected_operation LIKE 'storage.%' THEN substr(expected_operation, 9)
+        ELSE expected_operation
+      END AS requested_operation
+    FROM current_operation
+  )
+  SELECT CASE
+    WHEN requested_operation IS NULL OR requested_operation = '' THEN FALSE
+    ELSE COALESCE(current_operation = requested_operation, FALSE)
+  END
+  FROM normalized;
+$$;
 
+
+ALTER FUNCTION storage.allow_only_operation(expected_operation text) OWNER TO supabase_storage_admin;
 
 --
--- Name: teacher_activity; Type: TABLE; Schema: private; Owner: -
+-- Name: can_insert_object(text, text, uuid, jsonb); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
 --
 
-CREATE TABLE private.teacher_activity (
-    id integer DEFAULT 1 NOT NULL,
-    last_seen timestamp with time zone,
-    last_reminded timestamp with time zone,
-    CONSTRAINT teacher_activity_id_check CHECK ((id = 1))
-);
+CREATE FUNCTION storage.can_insert_object(bucketid text, name text, owner uuid, metadata jsonb) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  INSERT INTO "storage"."objects" ("bucket_id", "name", "owner", "metadata") VALUES (bucketid, name, owner, metadata);
+  -- hack to rollback the successful insert
+  RAISE sqlstate 'PT200' using
+  message = 'ROLLBACK',
+  detail = 'rollback successful insert';
+END
+$$;
 
+
+ALTER FUNCTION storage.can_insert_object(bucketid text, name text, owner uuid, metadata jsonb) OWNER TO supabase_storage_admin;
 
 --
--- Name: app_settings; Type: TABLE; Schema: public; Owner: -
+-- Name: delete_lifecycle_objects(uuid[]); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.delete_lifecycle_objects(object_ids uuid[]) RETURNS TABLE(id uuid, is_delete_marker boolean, metadata jsonb)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    object_id uuid;
+    deleted_row storage.objects%ROWTYPE;
+    deleted_ids uuid[];
+    deleted_markers boolean[];
+    deleted_metadata jsonb[];
+    bulk_deleted boolean := false;
+BEGIN
+    -- Surface pre-existing deferred violations instead of treating them as blocked rows.
+    SET CONSTRAINTS ALL IMMEDIATE;
+    PERFORM set_config('storage.allow_delete_query', 'true', true);
+
+    -- One subxact keeps the subxid cache from overflowing; rows return only once it commits.
+    BEGIN
+        WITH deleted AS (
+            DELETE FROM storage.objects AS object_row
+              WHERE object_row.id = ANY(object_ids) AND object_row.archived_at IS NOT NULL
+              RETURNING object_row.id, object_row.is_delete_marker, object_row.metadata
+        )
+        SELECT array_agg(deleted.id), array_agg(deleted.is_delete_marker), array_agg(deleted.metadata)
+          INTO deleted_ids, deleted_markers, deleted_metadata
+          FROM deleted;
+        bulk_deleted := true;
+    EXCEPTION
+        WHEN OTHERS THEN
+            -- User triggers may use insufficient_privilege to block a row.
+            IF SQLSTATE <> '42501' AND left(SQLSTATE, 2) IN ('08', '40', '42', '53', '55', '57', '58', 'XX') THEN
+                RAISE;
+            END IF;
+    END;
+    IF bulk_deleted THEN
+        RETURN QUERY SELECT * FROM unnest(deleted_ids, deleted_markers, deleted_metadata);
+        RETURN;
+    END IF;
+
+    FOREACH object_id IN ARRAY object_ids LOOP
+        BEGIN
+            DELETE FROM storage.objects AS object_row
+              WHERE object_row.id = object_id AND object_row.archived_at IS NOT NULL
+              RETURNING object_row.* INTO deleted_row;
+            IF FOUND THEN
+                id := deleted_row.id;
+                is_delete_marker := deleted_row.is_delete_marker;
+                metadata := deleted_row.metadata;
+                RETURN NEXT;
+            END IF;
+        EXCEPTION
+            WHEN OTHERS THEN
+                IF SQLSTATE <> '42501' AND left(SQLSTATE, 2) IN ('08', '40', '42', '53', '55', '57', '58', 'XX') THEN
+                    RAISE;
+                END IF;
+        END;
+    END LOOP;
+END;
+$$;
+
+
+ALTER FUNCTION storage.delete_lifecycle_objects(object_ids uuid[]) OWNER TO supabase_storage_admin;
+
+--
+-- Name: enforce_bucket_lifecycle_service_role(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.enforce_bucket_lifecycle_service_role() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+  IF current_user::text IS DISTINCT FROM TG_ARGV[0] THEN
+    -- Keep this check AFTER caller RLS accepts the proposed row. The API
+    -- recognizes this exact signal after rolling back its permission probe.
+    RAISE EXCEPTION 'bucket control columns may only be changed by the configured storage service role'
+      USING ERRCODE = 'PST01',
+            SCHEMA = TG_TABLE_SCHEMA,
+            TABLE = TG_TABLE_NAME,
+            CONSTRAINT = TG_NAME;
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+
+ALTER FUNCTION storage.enforce_bucket_lifecycle_service_role() OWNER TO supabase_storage_admin;
+
+--
+-- Name: enforce_bucket_name_length(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.enforce_bucket_name_length() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+begin
+    if length(new.name) > 100 then
+        raise exception 'bucket name "%" is too long (% characters). Max is 100.', new.name, length(new.name);
+    end if;
+    return new;
+end;
+$$;
+
+
+ALTER FUNCTION storage.enforce_bucket_name_length() OWNER TO supabase_storage_admin;
+
+--
+-- Name: enforce_versioning_status_transition(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.enforce_versioning_status_transition() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.versioning_status = OLD.versioning_status THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.versioning_status = 'DISABLED' OR
+       (OLD.versioning_status = 'DISABLED' AND NEW.versioning_status = 'SUSPENDED') THEN
+        RAISE EXCEPTION 'Cannot transition bucket versioning status from % to %',
+            OLD.versioning_status, NEW.versioning_status;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION storage.enforce_versioning_status_transition() OWNER TO supabase_storage_admin;
+
+--
+-- Name: extension(text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.extension(name text) RETURNS text
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT reverse(split_part(reverse((string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)]), '.', 1))
+$$;
+
+
+ALTER FUNCTION storage.extension(name text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: filename(text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.filename(name text) RETURNS text
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT (string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)]
+$$;
+
+
+ALTER FUNCTION storage.filename(name text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: foldername(text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.foldername(name text) RETURNS text[]
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1]
+$$;
+
+
+ALTER FUNCTION storage.foldername(name text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: get_common_prefix(text, text, text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.get_common_prefix(p_key text, p_prefix text, p_delimiter text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$
+SELECT CASE
+    WHEN p_delimiter <> ''
+         AND position(p_delimiter IN substring(p_key FROM length(p_prefix) + 1)) > 0
+    THEN left(
+        p_key,
+        length(p_prefix)
+            + position(p_delimiter IN substring(p_key FROM length(p_prefix) + 1))
+            + length(p_delimiter) - 1
+    )
+    ELSE NULL
+END;
+$$;
+
+
+ALTER FUNCTION storage.get_common_prefix(p_key text, p_prefix text, p_delimiter text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: get_size_by_bucket(text, text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.get_size_by_bucket(noncurrent_versions text DEFAULT 'include'::text, delete_markers text DEFAULT 'include'::text) RETURNS TABLE(size bigint, bucket_id text)
+    LANGUAGE plpgsql STABLE
+    AS $$
+BEGIN
+    -- COALESCE first: NULL NOT IN (...) evaluates to NULL (not TRUE), so a
+    -- bare NOT IN check silently leaves an explicit NULL argument unreset.
+    noncurrent_versions := COALESCE(noncurrent_versions, 'include');
+    delete_markers := COALESCE(delete_markers, 'include');
+    IF noncurrent_versions NOT IN ('exclude', 'only', 'include') THEN
+        noncurrent_versions := 'include';
+    END IF;
+    IF delete_markers NOT IN ('exclude', 'only', 'include') THEN
+        delete_markers := 'include';
+    END IF;
+
+    return query
+        select sum((metadata->>'size')::bigint)::bigint as size, obj.bucket_id
+        from "storage".objects as obj
+        where (noncurrent_versions != 'exclude' OR obj.archived_at IS NULL)
+          and (noncurrent_versions != 'only' OR obj.archived_at IS NOT NULL)
+          and (delete_markers != 'exclude' OR NOT obj.is_delete_marker)
+          and (delete_markers != 'only' OR obj.is_delete_marker)
+        group by obj.bucket_id;
+END
+$$;
+
+
+ALTER FUNCTION storage.get_size_by_bucket(noncurrent_versions text, delete_markers text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: list_multipart_uploads_with_delimiter(text, text, text, integer, text, text, text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.list_multipart_uploads_with_delimiter(bucket_id text, prefix_param text, delimiter_param text, max_keys integer DEFAULT 100, next_key_token text DEFAULT ''::text, next_upload_token text DEFAULT ''::text, raw_prefix_param text DEFAULT NULL::text) RETURNS TABLE(key text, id text, created_at timestamp with time zone)
+    LANGUAGE sql STABLE
+    AS $_$
+WITH candidates AS (
+    SELECT
+        upload.key AS object_key,
+        CASE
+            WHEN position($3 IN substring(upload.key FROM length(coalesce($7, $2)) + 1)) > 0
+            THEN left(
+                upload.key,
+                length(coalesce($7, $2))
+                    + position($3 IN substring(upload.key FROM length(coalesce($7, $2)) + 1))
+                    + length($3) - 1
+            )
+            ELSE upload.key
+        END AS result_key,
+        upload.id,
+        upload.created_at,
+        position($3 IN substring(upload.key FROM length(coalesce($7, $2)) + 1)) > 0 AS is_common_prefix
+    FROM storage.s3_multipart_uploads AS upload
+    WHERE upload.bucket_id = $1
+      AND upload.key COLLATE "C" LIKE $2 || '%'
+), filtered AS (
+    SELECT candidate.*
+    FROM candidates AS candidate
+    WHERE $5 = ''
+       OR candidate.result_key COLLATE "C" > $5
+       OR (
+           candidate.result_key COLLATE "C" = $5
+           AND NOT candidate.is_common_prefix
+           AND $6 <> ''
+           -- A completed or aborted marker repeats the remaining same-key uploads.
+           AND COALESCE(
+               (candidate.created_at, candidate.id COLLATE "C") > (
+                   SELECT marker.created_at, marker.id COLLATE "C"
+                   FROM storage.s3_multipart_uploads AS marker
+                   WHERE marker.bucket_id = $1
+                     AND marker.key COLLATE "C" = $5
+                     AND marker.id = $6
+               ),
+               TRUE
+           )
+       )
+), ranked AS (
+    SELECT
+        filtered.*,
+        row_number() OVER (
+            PARTITION BY filtered.result_key COLLATE "C"
+            ORDER BY filtered.created_at, filtered.id COLLATE "C"
+        ) AS prefix_rank
+    FROM filtered
+)
+SELECT ranked.result_key, ranked.id, ranked.created_at
+FROM ranked
+WHERE NOT ranked.is_common_prefix OR ranked.prefix_rank = 1
+ORDER BY ranked.result_key COLLATE "C", ranked.created_at, ranked.id COLLATE "C"
+LIMIT $4;
+$_$;
+
+
+ALTER FUNCTION storage.list_multipart_uploads_with_delimiter(bucket_id text, prefix_param text, delimiter_param text, max_keys integer, next_key_token text, next_upload_token text, raw_prefix_param text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: list_objects_with_delimiter(text, text, text, integer, text, text, text, text, text, timestamp with time zone, text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.list_objects_with_delimiter(_bucket_id text, prefix_param text, delimiter_param text, max_keys integer DEFAULT 100, start_after text DEFAULT ''::text, next_token text DEFAULT ''::text, sort_order text DEFAULT 'asc'::text, noncurrent_versions text DEFAULT 'exclude'::text, delete_markers text DEFAULT 'exclude'::text, next_token_archived_at timestamp with time zone DEFAULT NULL::timestamp with time zone, next_token_version text DEFAULT ''::text) RETURNS TABLE(name text, id uuid, metadata jsonb, updated_at timestamp with time zone, created_at timestamp with time zone, last_accessed_at timestamp with time zone, version text, archived_at timestamp with time zone, is_delete_marker boolean, is_versioned boolean)
+    LANGUAGE plpgsql STABLE
+    AS $_$
+DECLARE
+    v_peek_name TEXT;
+    v_current RECORD;
+    v_common_prefix TEXT;
+
+    -- Configuration
+    v_is_asc BOOLEAN;
+    v_prefix TEXT;
+    v_start TEXT;
+    v_start_relative TEXT;
+    v_upper_bound TEXT;
+    v_file_batch_size INT;
+    v_version_filter TEXT;
+
+    -- true when noncurrent_versions can return >1 row per name; keeps them
+    -- ordered most-recent-first and lets pagination resume mid-key
+    v_multi_row BOOLEAN;
+    v_name_order TEXT;
+    v_exact_range_predicate TEXT;
+    v_strict_range_predicate TEXT;
+    v_inclusive_range_predicate TEXT;
+
+    -- Seek state for the current name. archived_at is normalized to JavaScript's
+    -- millisecond precision and version breaks ties within the same millisecond.
+    -- Current rows use 'infinity'; NULL means no tiebreak has been established.
+    v_next_seek TEXT;
+    v_next_seek_at TIMESTAMPTZ;
+    v_next_seek_version TEXT;
+    v_next_seek_strict BOOLEAN := false;
+    v_cursor_is_folder BOOLEAN;
+    v_count INT := 0;
+    v_previous_seek TEXT;
+    v_previous_seek_at TIMESTAMPTZ;
+    v_previous_seek_version TEXT;
+    v_previous_count INT;
+
+    -- Dynamic SQL for batch query only
+    v_batch_query TEXT;
+    v_batch_query_strict TEXT;
+    v_delete_marker_peek_query TEXT;
+    v_delete_marker_peek_query_strict TEXT;
+
+BEGIN
+    -- ========================================================================
+    -- INITIALIZATION
+    -- ========================================================================
+    v_is_asc := lower(coalesce(sort_order, 'asc')) = 'asc';
+    v_prefix := coalesce(prefix_param, '');
+    v_start := CASE WHEN coalesce(next_token, '') <> '' THEN next_token ELSE coalesce(start_after, '') END;
+    v_file_batch_size := LEAST(GREATEST(max_keys * 2, 100), 1000);
+    v_next_seek_at := NULL;
+    v_next_seek_version := '';
+
+    -- COALESCE first: NULL NOT IN (...) evaluates to NULL (not TRUE), so a
+    -- bare NOT IN check silently leaves an explicit NULL argument unreset.
+    noncurrent_versions := COALESCE(noncurrent_versions, 'exclude');
+    delete_markers := COALESCE(delete_markers, 'exclude');
+    IF noncurrent_versions NOT IN ('exclude', 'only', 'include') THEN
+        noncurrent_versions := 'exclude';
+    END IF;
+    IF delete_markers NOT IN ('exclude', 'only', 'include') THEN
+        delete_markers := 'exclude';
+    END IF;
+
+    v_multi_row := noncurrent_versions IN ('only', 'include');
+    v_name_order := CASE WHEN v_is_asc THEN 'ASC' ELSE 'DESC' END;
+
+    v_version_filter := '';
+    IF noncurrent_versions = 'exclude' THEN
+        v_version_filter := v_version_filter || ' AND o.archived_at IS NULL';
+    ELSIF noncurrent_versions = 'only' THEN
+        v_version_filter := v_version_filter || ' AND o.archived_at IS NOT NULL';
+    END IF;
+    IF delete_markers = 'exclude' THEN
+        v_version_filter := v_version_filter || ' AND NOT o.is_delete_marker';
+    ELSIF delete_markers = 'only' THEN
+        v_version_filter := v_version_filter || ' AND o.is_delete_marker';
+    END IF;
+
+    -- Calculate upper bound for prefix filtering (bytewise, using COLLATE "C")
+    IF v_prefix = '' THEN
+        v_upper_bound := NULL;
+    ELSE
+        v_upper_bound := left(v_prefix, -1) || chr(ascii(right(v_prefix, 1)) + 1);
+    END IF;
+
+    -- Keep caller-provided cursors inside the requested prefix range.
+    IF v_start <> '' AND v_upper_bound IS NOT NULL THEN
+        IF v_is_asc THEN
+            IF v_start COLLATE "C" < v_prefix COLLATE "C" THEN
+                v_start := '';
+            ELSIF v_start COLLATE "C" >= v_upper_bound COLLATE "C" THEN
+                RETURN;
+            END IF;
+        ELSE
+            IF v_start COLLATE "C" < v_prefix COLLATE "C" THEN
+                RETURN;
+            ELSIF v_start COLLATE "C" >= v_upper_bound COLLATE "C" THEN
+                v_start := '';
+            END IF;
+        END IF;
+    END IF;
+
+    v_start_relative := substring(v_start FROM length(v_prefix) + 1);
+
+    -- Direction affects only the indexed name range and its ordering. Cursor
+    -- state transitions and within-key version ordering stay shared.
+    IF v_is_asc THEN
+        v_exact_range_predicate := 'TRUE';
+        v_strict_range_predicate := 'o.name COLLATE "C" > $2';
+        v_inclusive_range_predicate := 'o.name COLLATE "C" >= $2';
+        IF v_upper_bound IS NOT NULL THEN
+            v_exact_range_predicate := 'o.name COLLATE "C" < $3';
+            v_strict_range_predicate := v_strict_range_predicate || ' AND o.name COLLATE "C" < $3';
+            v_inclusive_range_predicate := v_inclusive_range_predicate || ' AND o.name COLLATE "C" < $3';
+        END IF;
+    ELSE
+        v_exact_range_predicate := 'TRUE';
+        v_strict_range_predicate := 'o.name COLLATE "C" < $2';
+        v_inclusive_range_predicate := 'o.name COLLATE "C" < $2';
+        IF v_prefix <> '' THEN
+            v_exact_range_predicate := 'o.name COLLATE "C" >= $3';
+            v_strict_range_predicate := v_strict_range_predicate || ' AND o.name COLLATE "C" >= $3';
+            v_inclusive_range_predicate := v_inclusive_range_predicate || ' AND o.name COLLATE "C" >= $3';
+        END IF;
+    END IF;
+
+    -- Build batch query (dynamic SQL - called infrequently, amortized over many rows)
+    -- The multi-row order matches the externally serialized cursor exactly:
+    -- archived_at at millisecond precision, then version as the final tiebreak.
+    --
+    -- When v_multi_row, the seek is a keyset tuple comparison ("name > $2 OR
+    -- (name = $2 AND tiebreak)") - Postgres won't split that OR into indexable
+    -- form (confirmed even with fully literal values), so as one WHERE clause
+    -- it forces a full bucket scan filtered row-by-row. Splitting it into two
+    -- independently-indexable branches (exact name match with the tiebreak
+    -- filter, vs. strictly-past names) combined with UNION ALL lets each
+    -- branch keep name as a real index condition; the outer ORDER BY/LIMIT
+    -- re-merges them into the same page the single query used to produce.
+    IF v_multi_row THEN
+        v_batch_query := format(
+            $sql$
+            SELECT *
+            FROM (
+                (
+                    SELECT o.name, o.id, o.updated_at, o.created_at,
+                           o.last_accessed_at, o.metadata, o.version,
+                           o.archived_at, o.is_delete_marker, o.is_versioned
+                    FROM storage.objects o
+                    WHERE o.bucket_id = $1
+                      AND o.name COLLATE "C" = $2
+                      AND %s
+                      AND NOT $7::boolean
+                      AND (
+                          $5::timestamptz IS NULL
+                          OR COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) < $5
+                          OR (
+                              COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) = $5
+                              AND COALESCE(o.version, '') > $6
+                          )
+                      )
+                      %s
+                    ORDER BY
+                        COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) DESC,
+                        COALESCE(o.version, '') ASC
+                    LIMIT $4
+                )
+                UNION ALL
+                (
+                    SELECT o.name, o.id, o.updated_at, o.created_at,
+                           o.last_accessed_at, o.metadata, o.version,
+                           o.archived_at, o.is_delete_marker, o.is_versioned
+                    FROM storage.objects o
+                    WHERE o.bucket_id = $1
+                      AND %s
+                      %s
+                    ORDER BY
+                        o.name COLLATE "C" %s,
+                        COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) DESC,
+                        COALESCE(o.version, '') ASC
+                    LIMIT $4
+                )
+            ) sub
+            ORDER BY
+                sub.name COLLATE "C" %s,
+                COALESCE(date_trunc('milliseconds', sub.archived_at), 'infinity'::timestamptz) DESC,
+                COALESCE(sub.version, '') ASC
+            LIMIT $4
+            $sql$,
+            v_exact_range_predicate,
+            v_version_filter,
+            v_strict_range_predicate,
+            v_version_filter,
+            v_name_order,
+            v_name_order
+        );
+    ELSE
+        v_batch_query := format(
+            $sql$
+            SELECT o.name, o.id, o.updated_at, o.created_at,
+                   o.last_accessed_at, o.metadata, o.version,
+                   o.archived_at, o.is_delete_marker, o.is_versioned
+            FROM storage.objects o
+            WHERE o.bucket_id = $1
+              AND %s
+              %s
+            ORDER BY o.name COLLATE "C" %s, o.archived_at DESC
+            LIMIT $4
+            $sql$,
+            v_inclusive_range_predicate,
+            v_version_filter,
+            v_name_order
+        );
+
+        -- Strict counterpart of the query above: used once the single-row
+        -- ASC batch advance (below) has left v_next_seek pointing at the
+        -- last row already emitted, so an inclusive predicate would
+        -- re-match it forever. Only single-row mode ever sets strict mode,
+        -- so this variant is never needed when v_multi_row.
+        v_batch_query_strict := format(
+            $sql$
+            SELECT o.name, o.id, o.updated_at, o.created_at,
+                   o.last_accessed_at, o.metadata, o.version,
+                   o.archived_at, o.is_delete_marker, o.is_versioned
+            FROM storage.objects o
+            WHERE o.bucket_id = $1
+              AND %s
+              %s
+            ORDER BY o.name COLLATE "C" %s, o.archived_at DESC
+            LIMIT $4
+            $sql$,
+            v_strict_range_predicate,
+            v_version_filter,
+            v_name_order
+        );
+    END IF;
+
+    -- The static peek predicates cannot use the partial delete-marker index
+    -- once PL/pgSQL switches to a generic plan because whether
+    -- is_delete_marker is required remains parameter-dependent. Reuse the
+    -- already-specialized batch query with a one-row limit for this sparse
+    -- filter so the plan sees a literal `o.is_delete_marker` predicate.
+    IF delete_markers = 'only' THEN
+        v_delete_marker_peek_query :=
+            'SELECT marker_page.name FROM (' || v_batch_query || ') marker_page LIMIT 1';
+        IF NOT v_multi_row THEN
+            v_delete_marker_peek_query_strict :=
+                'SELECT marker_page.name FROM (' || v_batch_query_strict || ') marker_page LIMIT 1';
+        END IF;
+    END IF;
+
+    -- ========================================================================
+    -- SEEK INITIALIZATION: Determine starting position
+    -- ========================================================================
+    IF v_start = '' THEN
+        IF v_is_asc THEN
+            v_next_seek := v_prefix;
+        ELSE
+            -- DESC without cursor performs one specialized initial seek so
+            -- partial current-version and delete-marker indexes remain available.
+            EXECUTE format(
+                'SELECT o.name FROM storage.objects o WHERE o.bucket_id = $1%s%s ORDER BY o.name COLLATE "C" DESC LIMIT 1',
+                CASE WHEN v_upper_bound IS NOT NULL
+                    THEN ' AND o.name COLLATE "C" >= $2 AND o.name COLLATE "C" < $3'
+                    ELSE ''
+                END,
+                v_version_filter
+            )
+            INTO v_next_seek
+            USING _bucket_id, v_prefix, v_upper_bound;
+
+            IF v_next_seek IS NOT NULL THEN
+                v_next_seek := v_next_seek || delimiter_param;
+            ELSE
+                RETURN;
+            END IF;
+        END IF;
+    ELSE
+        -- Folder continuation tokens retain their trailing delimiter. A
+        -- delimiter-less startAfter is always a literal key boundary.
+        v_cursor_is_folder := delimiter_param <> ''
+            AND v_start_relative <> ''
+            AND right(v_start_relative, length(delimiter_param)) = delimiter_param;
+
+        IF v_cursor_is_folder THEN
+            v_next_seek := CASE
+                WHEN right(v_start, length(delimiter_param)) = delimiter_param
+                    THEN v_start
+                ELSE v_start || delimiter_param
+            END;
+            IF v_is_asc THEN
+                v_next_seek := left(v_next_seek, -1)
+                    || chr(ascii(right(v_next_seek, 1)) + 1);
+            END IF;
+            v_next_seek_strict := NOT v_is_asc;
+        ELSE
+            -- leaf object: when v_multi_row, stay on v_start with the
+            -- caller-supplied tiebreak so a page boundary mid-key resumes
+            -- that key's remaining rows instead of skipping them. Truncate
+            -- to milliseconds like every other v_next_seek_at assignment -
+            -- harmless today since object.ts's cursor always round-trips
+            -- through JS Date first, but this shouldn't rely on that.
+            IF v_multi_row THEN
+                v_next_seek := v_start;
+                v_next_seek_at := date_trunc('milliseconds', next_token_archived_at);
+                v_next_seek_version := coalesce(next_token_version, '');
+                v_next_seek_strict := coalesce(next_token, '') = '';
+            ELSIF v_is_asc THEN
+                v_next_seek := v_start;
+                v_next_seek_strict := true;
+            ELSE
+                v_next_seek := v_start;
+            END IF;
+        END IF;
+    END IF;
+
+    -- ========================================================================
+    -- MAIN LOOP: Hybrid peek-then-batch algorithm
+    -- Uses STATIC SQL for peek (hot path) and DYNAMIC SQL for batch
+    -- ========================================================================
+    LOOP
+        EXIT WHEN v_count >= max_keys;
+
+        v_previous_seek := v_next_seek;
+        v_previous_seek_at := v_next_seek_at;
+        v_previous_seek_version := v_next_seek_version;
+        v_previous_count := v_count;
+
+        -- STEP 1: PEEK using STATIC SQL (plan cached, very fast)
+        -- v_multi_row is branched here (rather than folded into the WHERE
+        -- clause as a bound parameter) so each concrete query keeps an
+        -- unconditional seek predicate - once PL/pgSQL switches to its
+        -- cached generic plan (after 5 calls), a parameter-gated
+        -- "(NOT v_multi_row AND name >= $x) OR (v_multi_row AND ...)"
+        -- predicate stops the planner from using name as an index
+        -- condition at all, degrading every subsequent peek to a full
+        -- index scan filtered row-by-row instead of a bounded range scan.
+        -- v_multi_row's seek predicate is a keyset tuple comparison
+        -- ("name > x OR (name = x AND tiebreak)") - Postgres does not
+        -- split this OR into indexable form even with fully literal
+        -- values, so it falls back to a full scan filtered row-by-row.
+        -- Splitting it into two independently-indexable branches (exact
+        -- name match with the tiebreak filter, vs. strictly-past name)
+        -- combined with UNION ALL lets each branch keep name as a real
+        -- index condition; the outer ORDER BY/LIMIT picks whichever of
+        -- the (at most 2) rows sorts first.
+        IF delete_markers = 'only' THEN
+            EXECUTE CASE WHEN v_next_seek_strict AND NOT v_multi_row
+                THEN v_delete_marker_peek_query_strict
+                ELSE v_delete_marker_peek_query
+            END
+                INTO v_peek_name
+                USING _bucket_id, v_next_seek,
+                    CASE WHEN v_is_asc THEN COALESCE(v_upper_bound, v_prefix) ELSE v_prefix END,
+                    1, v_next_seek_at, v_next_seek_version, v_next_seek_strict;
+        ELSIF v_multi_row THEN
+            IF v_is_asc THEN
+                IF v_upper_bound IS NOT NULL THEN
+                    SELECT sub.name INTO v_peek_name FROM (
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" = v_next_seek
+                           AND o.name COLLATE "C" < v_upper_bound
+                           AND NOT v_next_seek_strict
+                           AND (v_next_seek_at IS NULL
+                                OR COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) < v_next_seek_at
+                                OR (COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) = v_next_seek_at
+                                    AND COALESCE(o.version, '') > v_next_seek_version))
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) DESC, COALESCE(o.version, '') ASC LIMIT 1)
+                        UNION ALL
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" > v_next_seek AND o.name COLLATE "C" < v_upper_bound
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY o.name COLLATE "C" ASC LIMIT 1)
+                    ) sub ORDER BY sub.name COLLATE "C" ASC LIMIT 1;
+                ELSE
+                    SELECT sub.name INTO v_peek_name FROM (
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" = v_next_seek
+                           AND NOT v_next_seek_strict
+                           AND (v_next_seek_at IS NULL
+                                OR COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) < v_next_seek_at
+                                OR (COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) = v_next_seek_at
+                                    AND COALESCE(o.version, '') > v_next_seek_version))
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) DESC, COALESCE(o.version, '') ASC LIMIT 1)
+                        UNION ALL
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" > v_next_seek
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY o.name COLLATE "C" ASC LIMIT 1)
+                    ) sub ORDER BY sub.name COLLATE "C" ASC LIMIT 1;
+                END IF;
+            ELSE
+                IF v_upper_bound IS NOT NULL THEN
+                    SELECT sub.name INTO v_peek_name FROM (
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" = v_next_seek
+                           AND o.name COLLATE "C" >= v_prefix
+                           AND NOT v_next_seek_strict
+                           AND (v_next_seek_at IS NULL
+                                OR COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) < v_next_seek_at
+                                OR (COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) = v_next_seek_at
+                                    AND COALESCE(o.version, '') > v_next_seek_version))
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) DESC, COALESCE(o.version, '') ASC LIMIT 1)
+                        UNION ALL
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" < v_next_seek AND o.name COLLATE "C" >= v_prefix
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY o.name COLLATE "C" DESC LIMIT 1)
+                    ) sub ORDER BY sub.name COLLATE "C" DESC LIMIT 1;
+                ELSE
+                    SELECT sub.name INTO v_peek_name FROM (
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" = v_next_seek
+                           AND NOT v_next_seek_strict
+                           AND (v_next_seek_at IS NULL
+                                OR COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) < v_next_seek_at
+                                OR (COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) = v_next_seek_at
+                                    AND COALESCE(o.version, '') > v_next_seek_version))
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY COALESCE(date_trunc('milliseconds', o.archived_at), 'infinity'::timestamptz) DESC, COALESCE(o.version, '') ASC LIMIT 1)
+                        UNION ALL
+                        (SELECT o.name FROM storage.objects o
+                         WHERE o.bucket_id = _bucket_id AND o.name COLLATE "C" < v_next_seek
+                           AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                           AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                           AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                           AND (delete_markers != 'only' OR o.is_delete_marker)
+                         ORDER BY o.name COLLATE "C" DESC LIMIT 1)
+                    ) sub ORDER BY sub.name COLLATE "C" DESC LIMIT 1;
+                END IF;
+            END IF;
+        ELSE
+            -- Single-row mode is always noncurrent_versions='exclude'. Keep
+            -- this predicate literal so generic plans use the current index.
+            IF v_is_asc THEN
+                IF v_next_seek_strict AND v_upper_bound IS NOT NULL THEN
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = _bucket_id
+                      AND o.name COLLATE "C" > v_next_seek
+                      AND o.name COLLATE "C" < v_upper_bound
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                      AND (delete_markers != 'only' OR o.is_delete_marker)
+                    ORDER BY o.name COLLATE "C" ASC LIMIT 1;
+                ELSIF v_next_seek_strict THEN
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = _bucket_id
+                      AND o.name COLLATE "C" > v_next_seek
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                      AND (delete_markers != 'only' OR o.is_delete_marker)
+                    ORDER BY o.name COLLATE "C" ASC LIMIT 1;
+                ELSIF v_upper_bound IS NOT NULL THEN
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = _bucket_id
+                      AND o.name COLLATE "C" >= v_next_seek
+                      AND o.name COLLATE "C" < v_upper_bound
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                      AND (delete_markers != 'only' OR o.is_delete_marker)
+                    ORDER BY o.name COLLATE "C" ASC LIMIT 1;
+                ELSE
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = _bucket_id
+                      AND o.name COLLATE "C" >= v_next_seek
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                      AND (delete_markers != 'only' OR o.is_delete_marker)
+                    ORDER BY o.name COLLATE "C" ASC LIMIT 1;
+                END IF;
+            ELSE
+                IF v_upper_bound IS NOT NULL THEN
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = _bucket_id
+                      AND o.name COLLATE "C" < v_next_seek
+                      AND o.name COLLATE "C" >= v_prefix
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                      AND (delete_markers != 'only' OR o.is_delete_marker)
+                    ORDER BY o.name COLLATE "C" DESC LIMIT 1;
+                ELSE
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = _bucket_id
+                      AND o.name COLLATE "C" < v_next_seek
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                      AND (delete_markers != 'only' OR o.is_delete_marker)
+                    ORDER BY o.name COLLATE "C" DESC LIMIT 1;
+                END IF;
+            END IF;
+        END IF;
+
+        EXIT WHEN v_peek_name IS NULL;
+
+        -- STEP 2: Check if this is a FOLDER or FILE
+        v_common_prefix := storage.get_common_prefix(v_peek_name, v_prefix, delimiter_param);
+
+        IF v_common_prefix IS NOT NULL THEN
+            -- FOLDER: Emit and skip to next folder (no heap access needed)
+            name := v_common_prefix;
+            id := NULL;
+            updated_at := NULL;
+            created_at := NULL;
+            last_accessed_at := NULL;
+            metadata := NULL;
+            version := NULL;
+            archived_at := NULL;
+            is_delete_marker := NULL;
+            is_versioned := NULL;
+            RETURN NEXT;
+            v_count := v_count + 1;
+
+            -- Advance seek past the folder range
+            IF v_is_asc THEN
+                v_next_seek := left(v_common_prefix, -1)
+                    || chr(ascii(right(v_common_prefix, 1)) + 1);
+            ELSE
+                v_next_seek := v_common_prefix;
+            END IF;
+            v_next_seek_at := NULL;
+            v_next_seek_version := '';
+            v_next_seek_strict := NOT v_is_asc;
+        ELSE
+            -- FILE: Batch fetch using DYNAMIC SQL (overhead amortized over many rows)
+            -- For ASC: upper_bound is the exclusive upper limit (< condition)
+            -- For DESC: prefix is the inclusive lower limit (>= condition)
+            FOR v_current IN EXECUTE CASE WHEN v_next_seek_strict AND NOT v_multi_row THEN v_batch_query_strict ELSE v_batch_query END
+                USING _bucket_id, v_next_seek,
+                CASE WHEN v_is_asc THEN COALESCE(v_upper_bound, v_prefix) ELSE v_prefix END, v_file_batch_size, v_next_seek_at, v_next_seek_version,
+                v_next_seek_strict
+            LOOP
+                v_common_prefix := storage.get_common_prefix(v_current.name, v_prefix, delimiter_param);
+
+                IF v_common_prefix IS NOT NULL THEN
+                    -- Hit a folder: exit batch, let peek handle it. Reset
+                    -- strict mode too it may have been set by an earlier
+                    -- row in this same batch (see the single-row ASC advance
+                    -- below), and v_next_seek here is the folder-triggering
+                    -- row's own name, which the next peek must find inclusively.
+                    v_next_seek := CASE
+                        WHEN v_is_asc THEN v_current.name
+                        ELSE v_current.name || delimiter_param
+                    END;
+                    v_next_seek_at := NULL;
+                    v_next_seek_version := '';
+                    v_next_seek_strict := false;
+                    EXIT;
+                END IF;
+
+                -- Emit file
+                name := v_current.name;
+                id := v_current.id;
+                updated_at := v_current.updated_at;
+                created_at := v_current.created_at;
+                last_accessed_at := v_current.last_accessed_at;
+                metadata := v_current.metadata;
+                version := v_current.version;
+                archived_at := v_current.archived_at;
+                is_delete_marker := v_current.is_delete_marker;
+                is_versioned := v_current.is_versioned;
+                RETURN NEXT;
+                v_count := v_count + 1;
+
+                -- when v_multi_row, stay on this name and record its
+                -- archived_at as the new tiebreak so remaining rows for the
+                -- same key are picked up before moving to the next name
+                IF v_multi_row THEN
+                    v_next_seek := v_current.name;
+                    v_next_seek_at := COALESCE(date_trunc('milliseconds', v_current.archived_at), 'infinity'::timestamptz);
+                    v_next_seek_version := COALESCE(v_current.version, '');
+                    v_next_seek_strict := false;
+                ELSIF v_is_asc THEN
+                    -- Appending the delimiter as a fake lexical successor
+                    -- would skip a real key like `name || '!'` (or any
+                    -- character sorting below the delimiter), which sorts
+                    -- between `name` and `name || delimiter`. Track the real
+                    -- name and mark the next comparison strict instead.
+                    v_next_seek := v_current.name;
+                    v_next_seek_strict := true;
+                ELSE
+                    v_next_seek := v_current.name;
+                END IF;
+
+                EXIT WHEN v_count >= max_keys;
+            END LOOP;
+        END IF;
+
+        IF v_count = v_previous_count
+           AND v_next_seek IS NOT DISTINCT FROM v_previous_seek
+           AND v_next_seek_at IS NOT DISTINCT FROM v_previous_seek_at
+           AND v_next_seek_version IS NOT DISTINCT FROM v_previous_seek_version THEN
+            RAISE EXCEPTION 'storage.list_objects_with_delimiter made no progress at seek (%, %, %)',
+                v_next_seek, v_next_seek_at, v_next_seek_version;
+        END IF;
+    END LOOP;
+END;
+$_$;
+
+
+ALTER FUNCTION storage.list_objects_with_delimiter(_bucket_id text, prefix_param text, delimiter_param text, max_keys integer, start_after text, next_token text, sort_order text, noncurrent_versions text, delete_markers text, next_token_archived_at timestamp with time zone, next_token_version text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: operation(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.operation() RETURNS text
+    LANGUAGE plpgsql STABLE
+    AS $$
+BEGIN
+    RETURN current_setting('storage.operation', true);
+END;
+$$;
+
+
+ALTER FUNCTION storage.operation() OWNER TO supabase_storage_admin;
+
+--
+-- Name: protect_active_lifecycle_states(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.protect_active_lifecycle_states() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM storage.bucket_lifecycle_states
+        WHERE bucket_id = OLD.id
+          AND NOT (
+              continuation IS NULL
+              OR (continuation @> '{"continuationVersion": 1}' AND continuation #> '{batch,inFlight}' IS NULL)
+          )
+    ) THEN
+        RAISE EXCEPTION 'update or delete on table "buckets" violates foreign key constraint "bucket_lifecycle_states_bucket_id_fkey" on table "bucket_lifecycle_states"'
+            USING ERRCODE = 'foreign_key_violation',
+                  DETAIL = format('Key (id)=(%s) is still referenced from table "bucket_lifecycle_states".', OLD.id),
+                  SCHEMA = 'storage',
+                  TABLE = 'bucket_lifecycle_states',
+                  CONSTRAINT = 'bucket_lifecycle_states_bucket_id_fkey';
+    END IF;
+    RETURN OLD;
+END;
+$$;
+
+
+ALTER FUNCTION storage.protect_active_lifecycle_states() OWNER TO supabase_storage_admin;
+
+--
+-- Name: protect_bucket_control_columns(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.protect_bucket_control_columns() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+  configuration_changed boolean;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.lifecycle_configuration IS NOT NULL
+       OR NEW.lifecycle_configuration_generation IS NOT NULL THEN
+      IF NOT pg_has_role(current_user, TG_ARGV[0], 'MEMBER') THEN
+        RAISE EXCEPTION 'only members of the configured storage service role may insert lifecycle policy state'
+          USING ERRCODE = '42501',
+                HINT = format(
+                  'Insert with both lifecycle columns NULL and configure lifecycle through the Storage API afterward, or insert as a member of %I.',
+                  TG_ARGV[0]
+                );
+      END IF;
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  configuration_changed =
+    OLD.lifecycle_configuration IS DISTINCT FROM NEW.lifecycle_configuration
+    OR OLD.lifecycle_configuration_generation IS DISTINCT FROM NEW.lifecycle_configuration_generation;
+
+  IF NOT configuration_changed THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.type IS DISTINCT FROM 'STANDARD' THEN
+    RAISE EXCEPTION 'bucket versioning and lifecycle controls require a Standard bucket'
+      USING ERRCODE = '0A000';
+  END IF;
+
+  IF NEW.lifecycle_configuration IS NULL
+     AND NEW.lifecycle_configuration_generation IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.lifecycle_configuration IS NULL
+     OR NEW.lifecycle_configuration_generation IS NULL
+     OR OLD.lifecycle_configuration IS NOT DISTINCT FROM NEW.lifecycle_configuration
+     OR OLD.lifecycle_configuration_generation IS NOT DISTINCT FROM NEW.lifecycle_configuration_generation THEN
+    RAISE EXCEPTION 'a changed lifecycle policy requires a new non-null generation'
+      USING ERRCODE = '22023';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION storage.protect_bucket_control_columns() OWNER TO supabase_storage_admin;
+
+--
+-- Name: protect_delete(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.protect_delete() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    -- Check if storage.allow_delete_query is set to 'true'
+    IF COALESCE(current_setting('storage.allow_delete_query', true), 'false') != 'true' THEN
+        RAISE EXCEPTION 'Direct deletion from storage tables is not allowed. Use the Storage API instead.'
+            USING HINT = 'This prevents accidental data loss from orphaned objects.',
+                  ERRCODE = '42501';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+
+ALTER FUNCTION storage.protect_delete() OWNER TO supabase_storage_admin;
+
+--
+-- Name: reconcile_lifecycle_state(text, boolean); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.reconcile_lifecycle_state(target_bucket_id text, policy_changed boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    bucket storage.buckets%ROWTYPE;
+    active boolean;
+    idle boolean;
+    state_generation uuid;
+BEGIN
+    SELECT * INTO bucket FROM storage.buckets WHERE id = target_bucket_id FOR NO KEY UPDATE;
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+
+    SELECT continuation IS NULL OR (
+               continuation @> '{"continuationVersion": 1}'
+               AND continuation #> '{batch,inFlight}' IS NULL
+           ), generation
+    INTO idle, state_generation
+    FROM storage.bucket_lifecycle_states
+    WHERE bucket_id = target_bucket_id
+    FOR UPDATE;
+
+    IF bucket.lifecycle_configuration IS NULL THEN
+        DELETE FROM storage.bucket_lifecycle_states
+        WHERE bucket_id = target_bucket_id
+          AND idle IS TRUE;
+
+        UPDATE storage.bucket_lifecycle_states
+        SET next_run_at = clock_timestamp(), updated_at = clock_timestamp()
+        WHERE bucket_id = target_bucket_id
+          AND idle IS NOT TRUE;
+        RETURN;
+    END IF;
+
+    active := bucket.versioning_status <> 'DISABLED'
+        AND bucket.lifecycle_configuration @> '{"rules":[{"status":"Enabled"}]}'::jsonb;
+
+    -- The state row records the generation it was reconciled with so callers need not detect
+    -- policy changes. Rows without a recorded generation keep their work.
+    policy_changed := policy_changed OR (
+        state_generation IS NOT NULL AND state_generation <> bucket.lifecycle_configuration_generation
+    );
+
+    INSERT INTO storage.bucket_lifecycle_states AS state (bucket_id, generation, next_run_at)
+    VALUES (bucket.id, bucket.lifecycle_configuration_generation, CASE WHEN active THEN clock_timestamp() END)
+    ON CONFLICT (bucket_id) DO UPDATE
+    SET next_run_at = CASE
+            WHEN policy_changed THEN
+                CASE WHEN active OR idle IS NOT TRUE THEN clock_timestamp() END
+            ELSE EXCLUDED.next_run_at
+        END,
+        generation = EXCLUDED.generation,
+        claim_id = CASE WHEN policy_changed AND idle IS TRUE
+                        THEN NULL ELSE state.claim_id END,
+        claim_until = CASE WHEN policy_changed AND idle IS TRUE
+                           THEN NULL ELSE state.claim_until END,
+        continuation = CASE WHEN policy_changed AND idle IS TRUE
+                            THEN NULL ELSE state.continuation END,
+        failure_count = CASE WHEN policy_changed AND idle IS TRUE
+                             THEN 0 ELSE state.failure_count END,
+        last_error = CASE WHEN policy_changed AND idle IS TRUE
+                          THEN NULL ELSE state.last_error END,
+        updated_at = clock_timestamp()
+    WHERE policy_changed OR (state.next_run_at IS NULL AND EXCLUDED.next_run_at IS NOT NULL);
+END;
+$$;
+
+
+ALTER FUNCTION storage.reconcile_lifecycle_state(target_bucket_id text, policy_changed boolean) OWNER TO supabase_storage_admin;
+
+--
+-- Name: search(text, text, integer, integer, integer, text, text, text, text, text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.search(prefix text, bucketname text, limits integer DEFAULT 100, levels integer DEFAULT 1, offsets integer DEFAULT 0, search text DEFAULT ''::text, sortcolumn text DEFAULT 'name'::text, sortorder text DEFAULT 'asc'::text, noncurrent_versions text DEFAULT 'exclude'::text, delete_markers text DEFAULT 'exclude'::text) RETURNS TABLE(name text, id uuid, updated_at timestamp with time zone, created_at timestamp with time zone, last_accessed_at timestamp with time zone, metadata jsonb, version text, archived_at timestamp with time zone, is_delete_marker boolean, is_versioned boolean)
+    LANGUAGE plpgsql STABLE
+    AS $_$
+DECLARE
+    v_peek_name TEXT;
+    v_current RECORD;
+    v_common_prefix TEXT;
+    v_delimiter CONSTANT TEXT := '/';
+
+    -- Configuration
+    v_limit INT;
+    v_prefix TEXT;
+    v_prefix_lower TEXT;
+    v_prefix_len INT;
+    v_prefix_start INT;
+    v_combined_levels INT;
+    v_is_asc BOOLEAN;
+    v_order_by TEXT;
+    v_sort_order TEXT;
+    v_upper_bound TEXT;
+    v_file_batch_size INT;
+    v_version_filter TEXT;
+    v_multi_row BOOLEAN;
+
+    -- Dynamic SQL for batch query only
+    v_batch_query TEXT;
+    v_delete_marker_peek_query TEXT;
+    v_delete_marker_peek_query_strict TEXT;
+
+    -- Seek state
+    v_next_seek TEXT;
+    v_next_seek_at TIMESTAMPTZ;
+    v_next_seek_version TEXT;
+    v_next_seek_strict BOOLEAN := false;
+    v_count INT := 0;
+    v_skipped INT := 0;
+    v_previous_seek TEXT;
+    v_previous_seek_at TIMESTAMPTZ;
+    v_previous_seek_version TEXT;
+    v_previous_count INT;
+    v_previous_skipped INT;
+BEGIN
+    -- ========================================================================
+    -- INITIALIZATION
+    -- ========================================================================
+    v_limit := LEAST(coalesce(limits, 100), 1500);
+    v_prefix := coalesce(prefix, '') || coalesce(search, '');
+    v_prefix_lower := lower(v_prefix);
+    v_prefix_len := length(coalesce(prefix, ''));
+    v_prefix_start := coalesce(array_length(string_to_array(coalesce(prefix, ''), v_delimiter), 1), 1);
+    v_combined_levels := coalesce(array_length(string_to_array(v_prefix, v_delimiter), 1), 1);
+    v_is_asc := lower(coalesce(sortorder, 'asc')) = 'asc';
+    v_file_batch_size := LEAST(GREATEST(v_limit * 2, 100), 1000);
+    v_next_seek_at := NULL;
+    v_next_seek_version := '';
+
+    -- COALESCE first: NULL NOT IN (...) evaluates to NULL (not TRUE), so a
+    -- bare NOT IN check silently leaves an explicit NULL argument unreset.
+    noncurrent_versions := COALESCE(noncurrent_versions, 'exclude');
+    delete_markers := COALESCE(delete_markers, 'exclude');
+    IF noncurrent_versions NOT IN ('exclude', 'only', 'include') THEN
+        noncurrent_versions := 'exclude';
+    END IF;
+    IF delete_markers NOT IN ('exclude', 'only', 'include') THEN
+        delete_markers := 'exclude';
+    END IF;
+
+    v_multi_row := noncurrent_versions IN ('only', 'include');
+
+    v_version_filter := '';
+    IF noncurrent_versions = 'exclude' THEN
+        v_version_filter := v_version_filter || ' AND o.archived_at IS NULL';
+    ELSIF noncurrent_versions = 'only' THEN
+        v_version_filter := v_version_filter || ' AND o.archived_at IS NOT NULL';
+    END IF;
+    IF delete_markers = 'exclude' THEN
+        v_version_filter := v_version_filter || ' AND NOT o.is_delete_marker';
+    ELSIF delete_markers = 'only' THEN
+        v_version_filter := v_version_filter || ' AND o.is_delete_marker';
+    END IF;
+
+    -- Validate sort column
+    CASE lower(coalesce(sortcolumn, 'name'))
+        WHEN 'name' THEN v_order_by := 'name';
+        WHEN 'updated_at' THEN v_order_by := 'updated_at';
+        WHEN 'created_at' THEN v_order_by := 'created_at';
+        WHEN 'last_accessed_at' THEN v_order_by := 'last_accessed_at';
+        ELSE v_order_by := 'name';
+    END CASE;
+
+    v_sort_order := CASE WHEN v_is_asc THEN 'asc' ELSE 'desc' END;
+
+    -- ========================================================================
+    -- NON-NAME SORTING: Use path_tokens approach
+    -- ========================================================================
+    IF v_order_by != 'name' THEN
+        RETURN QUERY EXECUTE format(
+            $sql$
+            WITH folders AS (
+                SELECT array_to_string(path_tokens[$1:$2], '/') AS folder
+                FROM storage.objects
+                WHERE objects.name ILIKE $3 || '%%'
+                  AND bucket_id = $4
+                  AND array_length(objects.path_tokens, 1) <> $2
+                  AND ($7 != 'exclude' OR objects.archived_at IS NULL)
+                  AND ($7 != 'only' OR objects.archived_at IS NOT NULL)
+                  AND ($8 != 'exclude' OR NOT objects.is_delete_marker)
+                  AND ($8 != 'only' OR objects.is_delete_marker)
+                GROUP BY folder
+                ORDER BY folder %s
+            )
+            (SELECT folder AS "name",
+                   NULL::uuid AS id,
+                   NULL::timestamptz AS updated_at,
+                   NULL::timestamptz AS created_at,
+                   NULL::timestamptz AS last_accessed_at,
+                   NULL::jsonb AS metadata,
+                   NULL::text AS version,
+                   NULL::timestamptz AS archived_at,
+                   NULL::boolean AS is_delete_marker,
+                   NULL::boolean AS is_versioned FROM folders)
+            UNION ALL
+            (SELECT array_to_string(path_tokens[$1:$2], '/') AS "name",
+                   id, updated_at, created_at, last_accessed_at, metadata,
+                   version, archived_at, is_delete_marker, is_versioned
+             FROM storage.objects
+             WHERE objects.name ILIKE $3 || '%%'
+               AND bucket_id = $4
+               AND array_length(objects.path_tokens, 1) = $2
+               AND ($7 != 'exclude' OR objects.archived_at IS NULL)
+               AND ($7 != 'only' OR objects.archived_at IS NOT NULL)
+               AND ($8 != 'exclude' OR NOT objects.is_delete_marker)
+               AND ($8 != 'only' OR objects.is_delete_marker)
+             -- name, then version, as tiebreaks so two versions of the same
+             -- key tying on the sort column still sort deterministically
+             ORDER BY %I %s, name COLLATE "C" %s, COALESCE(version, '') %s)
+            LIMIT $5 OFFSET $6
+            $sql$, v_sort_order, v_order_by, v_sort_order, v_sort_order, v_sort_order
+        ) USING v_prefix_start, v_combined_levels, v_prefix, bucketname, v_limit, offsets, noncurrent_versions, delete_markers;
+        RETURN;
+    END IF;
+
+    -- ========================================================================
+    -- NAME SORTING: Hybrid skip-scan with batch optimization
+    -- ========================================================================
+
+    -- Calculate upper bound for prefix filtering
+    IF v_prefix_lower = '' THEN
+        v_upper_bound := NULL;
+    ELSIF right(v_prefix_lower, 1) = v_delimiter THEN
+        v_upper_bound := left(v_prefix_lower, -1) || chr(ascii(v_delimiter) + 1);
+    ELSE
+        v_upper_bound := left(v_prefix_lower, -1) || chr(ascii(right(v_prefix_lower, 1)) + 1);
+    END IF;
+
+    -- Build a resume-safe batch query. The exact-name branch returns remaining
+    -- versions after the current (archived_at, version) boundary; the strict
+    -- name branch returns subsequent keys. UNION ALL keeps both predicates
+    -- independently indexable.
+    IF v_is_asc THEN
+        IF v_upper_bound IS NOT NULL THEN
+            v_batch_query := 'SELECT * FROM (' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" = $2 AND ($5::timestamptz IS NULL OR COALESCE(o.archived_at, ''infinity''::timestamptz) < $5 OR (COALESCE(o.archived_at, ''infinity''::timestamptz) = $5 AND COALESCE(o.version, '''') > $6))' ||
+                v_version_filter || ' ORDER BY COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4) UNION ALL ' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" > $2 AND lower(o.name) COLLATE "C" < $3' || v_version_filter ||
+                ' ORDER BY lower(o.name) COLLATE "C" ASC, COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4)' ||
+                ') sub ORDER BY lower(sub.name) COLLATE "C" ASC, COALESCE(sub.archived_at, ''infinity''::timestamptz) DESC, COALESCE(sub.version, '''') ASC LIMIT $4';
+        ELSE
+            v_batch_query := 'SELECT * FROM (' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" = $2 AND ($5::timestamptz IS NULL OR COALESCE(o.archived_at, ''infinity''::timestamptz) < $5 OR (COALESCE(o.archived_at, ''infinity''::timestamptz) = $5 AND COALESCE(o.version, '''') > $6))' ||
+                v_version_filter || ' ORDER BY COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4) UNION ALL ' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" > $2' || v_version_filter ||
+                ' ORDER BY lower(o.name) COLLATE "C" ASC, COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4)' ||
+                ') sub ORDER BY lower(sub.name) COLLATE "C" ASC, COALESCE(sub.archived_at, ''infinity''::timestamptz) DESC, COALESCE(sub.version, '''') ASC LIMIT $4';
+        END IF;
+    ELSE
+        IF v_upper_bound IS NOT NULL THEN
+            v_batch_query := 'SELECT * FROM (' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" = $2 AND ($5::timestamptz IS NULL OR COALESCE(o.archived_at, ''infinity''::timestamptz) < $5 OR (COALESCE(o.archived_at, ''infinity''::timestamptz) = $5 AND COALESCE(o.version, '''') > $6))' ||
+                v_version_filter || ' ORDER BY COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4) UNION ALL ' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" < $2 AND lower(o.name) COLLATE "C" >= $3' || v_version_filter ||
+                ' ORDER BY lower(o.name) COLLATE "C" DESC, COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4)' ||
+                ') sub ORDER BY lower(sub.name) COLLATE "C" DESC, COALESCE(sub.archived_at, ''infinity''::timestamptz) DESC, COALESCE(sub.version, '''') ASC LIMIT $4';
+        ELSE
+            v_batch_query := 'SELECT * FROM (' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" = $2 AND ($5::timestamptz IS NULL OR COALESCE(o.archived_at, ''infinity''::timestamptz) < $5 OR (COALESCE(o.archived_at, ''infinity''::timestamptz) = $5 AND COALESCE(o.version, '''') > $6))' ||
+                v_version_filter || ' ORDER BY COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4) UNION ALL ' ||
+                '(SELECT o.name, o.id, o.updated_at, o.created_at, o.last_accessed_at, o.metadata, o.version, o.archived_at, o.is_delete_marker, o.is_versioned FROM storage.objects o ' ||
+                'WHERE o.bucket_id = $1 AND lower(o.name) COLLATE "C" < $2' || v_version_filter ||
+                ' ORDER BY lower(o.name) COLLATE "C" DESC, COALESCE(o.archived_at, ''infinity''::timestamptz) DESC, COALESCE(o.version, '''') ASC LIMIT $4)' ||
+                ') sub ORDER BY lower(sub.name) COLLATE "C" DESC, COALESCE(sub.archived_at, ''infinity''::timestamptz) DESC, COALESCE(sub.version, '''') ASC LIMIT $4';
+        END IF;
+    END IF;
+
+    -- Keep the delete-marker predicate literal so the cached generic
+    -- plan can use idx_objects_delete_markers during the main-loop peek.
+    IF delete_markers = 'only' THEN
+        IF v_multi_row THEN
+            v_delete_marker_peek_query :=
+                'SELECT marker_page.name FROM (' || v_batch_query || ') marker_page LIMIT 1';
+        ELSIF v_is_asc THEN
+            -- Two separate literal query strings, not one gated by a bound
+            -- boolean: folding "$n AND op1 OR NOT $n AND op2" into a single
+            -- query defeats the generic plan's ability to push either
+            -- comparison into the index. Branching in PL/pgSQL control flow
+            -- instead keeps each query's index condition intact.
+            v_delete_marker_peek_query :=
+                'SELECT o.name FROM storage.objects o WHERE o.bucket_id = $1 ' ||
+                'AND lower(o.name) COLLATE "C" >= $2' ||
+                CASE WHEN v_upper_bound IS NOT NULL
+                    THEN ' AND lower(o.name) COLLATE "C" < $3'
+                    ELSE ''
+                END ||
+                v_version_filter ||
+                ' ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1';
+            -- Strict variant: used once the single-row ASC batch advance
+            -- (below) has left v_next_seek pointing at the last row already
+            -- emitted, so a plain >= would re-match it forever.
+            v_delete_marker_peek_query_strict :=
+                'SELECT o.name FROM storage.objects o WHERE o.bucket_id = $1 ' ||
+                'AND lower(o.name) COLLATE "C" > $2' ||
+                CASE WHEN v_upper_bound IS NOT NULL
+                    THEN ' AND lower(o.name) COLLATE "C" < $3'
+                    ELSE ''
+                END ||
+                v_version_filter ||
+                ' ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1';
+        ELSE
+            v_delete_marker_peek_query :=
+                'SELECT o.name FROM storage.objects o WHERE o.bucket_id = $1 ' ||
+                'AND lower(o.name) COLLATE "C" < $2' ||
+                CASE WHEN v_upper_bound IS NOT NULL
+                    THEN ' AND lower(o.name) COLLATE "C" >= $3'
+                    ELSE ''
+                END ||
+                v_version_filter ||
+                ' ORDER BY lower(o.name) COLLATE "C" DESC LIMIT 1';
+        END IF;
+    END IF;
+
+    -- Initialize seek position
+    IF v_is_asc THEN
+        v_next_seek := v_prefix_lower;
+    ELSE
+        -- DESC performs one specialized initial seek so partial current-version
+        -- and delete-marker indexes remain available.
+        EXECUTE format(
+            'SELECT o.name FROM storage.objects o WHERE o.bucket_id = $1%s%s ORDER BY lower(o.name) COLLATE "C" DESC LIMIT 1',
+            CASE WHEN v_upper_bound IS NOT NULL
+                THEN ' AND lower(o.name) COLLATE "C" >= $2 AND lower(o.name) COLLATE "C" < $3'
+                ELSE ''
+            END,
+            v_version_filter
+        )
+        INTO v_peek_name
+        USING bucketname, v_prefix_lower, v_upper_bound;
+
+        IF v_peek_name IS NOT NULL THEN
+            v_next_seek := lower(v_peek_name) || v_delimiter;
+        ELSE
+            RETURN;
+        END IF;
+    END IF;
+
+    -- ========================================================================
+    -- MAIN LOOP: Hybrid peek-then-batch algorithm
+    -- Uses STATIC SQL for peek (hot path) and DYNAMIC SQL for batch and
+    -- the delete-marker-only path
+    -- ========================================================================
+    LOOP
+        EXIT WHEN v_count >= v_limit;
+
+        v_previous_seek := v_next_seek;
+        v_previous_seek_at := v_next_seek_at;
+        v_previous_seek_version := v_next_seek_version;
+        v_previous_count := v_count;
+        v_previous_skipped := v_skipped;
+
+        -- STEP 1: PEEK
+        v_peek_name := NULL;
+        IF delete_markers = 'only' THEN
+            EXECUTE CASE WHEN v_next_seek_strict
+                THEN v_delete_marker_peek_query_strict
+                ELSE v_delete_marker_peek_query
+            END
+                INTO v_peek_name
+                USING bucketname, v_next_seek,
+                    CASE WHEN v_is_asc THEN COALESCE(v_upper_bound, v_prefix_lower) ELSE v_prefix_lower END,
+                    1, v_next_seek_at, v_next_seek_version;
+        ELSIF v_multi_row AND v_next_seek_at IS NOT NULL THEN
+            SELECT o.name INTO v_peek_name
+            FROM storage.objects o
+            WHERE o.bucket_id = bucketname
+              AND lower(o.name) COLLATE "C" = v_next_seek
+              AND (COALESCE(o.archived_at, 'infinity'::timestamptz) < v_next_seek_at
+                   OR (COALESCE(o.archived_at, 'infinity'::timestamptz) = v_next_seek_at
+                       AND COALESCE(o.version, '') > v_next_seek_version))
+              AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+              AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+              AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+              AND (delete_markers != 'only' OR o.is_delete_marker)
+            ORDER BY COALESCE(o.archived_at, 'infinity'::timestamptz) DESC,
+                     COALESCE(o.version, '') ASC
+            LIMIT 1;
+
+            -- The current key is exhausted. Clear its version boundary and
+            -- make the following ASC name peek strict. Appending '/' is not a
+            -- valid lexical successor because keys ending in characters such
+            -- as '!' sort between the exhausted name and name || '/'.
+            IF v_peek_name IS NULL THEN
+                IF v_is_asc THEN
+                    v_next_seek_strict := true;
+                END IF;
+                v_next_seek_at := NULL;
+                v_next_seek_version := '';
+            END IF;
+        END IF;
+
+        -- Single-row mode is always noncurrent_versions='exclude'. Keep the
+        -- current-row predicate literal so generic plans use the current index.
+        IF delete_markers != 'only' AND v_peek_name IS NULL AND NOT v_multi_row THEN
+            IF v_is_asc THEN
+                IF v_next_seek_strict AND v_upper_bound IS NOT NULL THEN
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" > v_next_seek AND lower(o.name) COLLATE "C" < v_upper_bound
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                    ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+                ELSIF v_next_seek_strict THEN
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" > v_next_seek
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                    ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+                ELSIF v_upper_bound IS NOT NULL THEN
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" >= v_next_seek AND lower(o.name) COLLATE "C" < v_upper_bound
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                    ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+                ELSE
+                    SELECT o.name INTO v_peek_name FROM storage.objects o
+                    WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" >= v_next_seek
+                      AND o.archived_at IS NULL
+                      AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                    ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+                END IF;
+            ELSIF v_upper_bound IS NOT NULL THEN
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" < v_next_seek AND lower(o.name) COLLATE "C" >= v_prefix_lower
+                  AND o.archived_at IS NULL
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" DESC LIMIT 1;
+            ELSE
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" < v_next_seek
+                  AND o.archived_at IS NULL
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" DESC LIMIT 1;
+            END IF;
+        ELSIF delete_markers != 'only' AND v_peek_name IS NULL AND v_is_asc THEN
+            IF v_next_seek_strict AND v_upper_bound IS NOT NULL THEN
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" > v_next_seek AND lower(o.name) COLLATE "C" < v_upper_bound
+                  AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                  AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                  AND (delete_markers != 'only' OR o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+            ELSIF v_next_seek_strict THEN
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" > v_next_seek
+                  AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                  AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                  AND (delete_markers != 'only' OR o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+            ELSIF v_upper_bound IS NOT NULL THEN
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" >= v_next_seek AND lower(o.name) COLLATE "C" < v_upper_bound
+                  AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                  AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                  AND (delete_markers != 'only' OR o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+            ELSE
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" >= v_next_seek
+                  AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                  AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                  AND (delete_markers != 'only' OR o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" ASC LIMIT 1;
+            END IF;
+        ELSIF delete_markers != 'only' AND v_peek_name IS NULL THEN
+            IF v_upper_bound IS NOT NULL THEN
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" < v_next_seek AND lower(o.name) COLLATE "C" >= v_prefix_lower
+                  AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                  AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                  AND (delete_markers != 'only' OR o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" DESC LIMIT 1;
+            ELSE
+                SELECT o.name INTO v_peek_name FROM storage.objects o
+                WHERE o.bucket_id = bucketname AND lower(o.name) COLLATE "C" < v_next_seek
+                  AND (noncurrent_versions != 'exclude' OR o.archived_at IS NULL)
+                  AND (noncurrent_versions != 'only' OR o.archived_at IS NOT NULL)
+                  AND (delete_markers != 'exclude' OR NOT o.is_delete_marker)
+                  AND (delete_markers != 'only' OR o.is_delete_marker)
+                ORDER BY lower(o.name) COLLATE "C" DESC LIMIT 1;
+            END IF;
+        END IF;
+
+        EXIT WHEN v_peek_name IS NULL;
+
+        -- If the peek landed on a different key than we were tracking, any
+        -- version boundary belongs to the OLD key and must not leak into the
+        -- new one - e.g. the deleteMarkers='only' peek doesn't know or care
+        -- whether it's continuing the same key or jumping to a new one, so
+        -- it never clears these itself.
+        IF lower(v_peek_name) IS DISTINCT FROM v_next_seek THEN
+            v_next_seek_at := NULL;
+            v_next_seek_version := '';
+        END IF;
+
+        -- The peek is authoritative for the next key to process. This is
+        -- especially important after exhausting a multi-version key: the
+        -- version boundary has been cleared, so executing the batch against
+        -- a stale v_next_seek would replay every version of that old key.
+        v_next_seek := lower(v_peek_name);
+        v_next_seek_strict := false;
+
+        -- STEP 2: Check if this is a FOLDER or FILE
+        v_common_prefix := storage.get_common_prefix(lower(v_peek_name), v_prefix_lower, v_delimiter);
+
+        IF v_common_prefix IS NOT NULL THEN
+            -- FOLDER: Handle offset, emit if needed, skip to next folder
+            IF v_skipped < offsets THEN
+                v_skipped := v_skipped + 1;
+            ELSE
+                name := substring(rtrim(storage.get_common_prefix(v_peek_name, v_prefix, v_delimiter), v_delimiter) from v_prefix_len + 1);
+                id := NULL;
+                updated_at := NULL;
+                created_at := NULL;
+                last_accessed_at := NULL;
+                metadata := NULL;
+                version := NULL;
+                archived_at := NULL;
+                is_delete_marker := NULL;
+                is_versioned := NULL;
+                RETURN NEXT;
+                v_count := v_count + 1;
+            END IF;
+
+            -- Advance seek past the folder range
+            IF v_is_asc THEN
+                v_next_seek := lower(left(v_common_prefix, -1)) || chr(ascii(v_delimiter) + 1);
+            ELSE
+                v_next_seek := lower(v_common_prefix);
+            END IF;
+            v_next_seek_at := NULL;
+            v_next_seek_version := '';
+        ELSE
+            -- FILE: Batch fetch using DYNAMIC SQL (overhead amortized over many rows)
+            -- For ASC: upper_bound is the exclusive upper limit (< condition)
+            -- For DESC: prefix_lower is the inclusive lower limit (>= condition)
+            FOR v_current IN EXECUTE v_batch_query
+                USING bucketname, v_next_seek,
+                    CASE WHEN v_is_asc THEN COALESCE(v_upper_bound, v_prefix_lower) ELSE v_prefix_lower END, v_file_batch_size,
+                    v_next_seek_at, v_next_seek_version
+            LOOP
+                v_common_prefix := storage.get_common_prefix(lower(v_current.name), v_prefix_lower, v_delimiter);
+
+                IF v_common_prefix IS NOT NULL THEN
+                    -- Hit a folder: exit batch, let peek handle it. Reset
+                    -- strict mode too - it may have been set by an earlier
+                    -- row in this same batch (see the single-row ASC advance
+                    -- below), and v_next_seek here is the folder-triggering
+                    -- row's own name, which the next peek must find inclusively.
+                    v_next_seek := CASE
+                        WHEN v_is_asc THEN lower(v_current.name)
+                        ELSE lower(v_current.name) || v_delimiter
+                    END;
+                    v_next_seek_at := NULL;
+                    v_next_seek_version := '';
+                    v_next_seek_strict := false;
+                    EXIT;
+                END IF;
+
+                -- Handle offset skipping
+                IF v_skipped < offsets THEN
+                    v_skipped := v_skipped + 1;
+                ELSE
+                    -- Emit file
+                    name := substring(v_current.name from v_prefix_len + 1);
+                    id := v_current.id;
+                    updated_at := v_current.updated_at;
+                    created_at := v_current.created_at;
+                    last_accessed_at := v_current.last_accessed_at;
+                    metadata := v_current.metadata;
+                    version := v_current.version;
+                    archived_at := v_current.archived_at;
+                    is_delete_marker := v_current.is_delete_marker;
+                    is_versioned := v_current.is_versioned;
+                    RETURN NEXT;
+                    v_count := v_count + 1;
+                END IF;
+
+                -- Multi-row mode must remain on this key until all of its
+                -- versions have crossed the internal batch boundary.
+                IF v_multi_row THEN
+                    v_next_seek := lower(v_current.name);
+                    v_next_seek_at := COALESCE(v_current.archived_at, 'infinity'::timestamptz);
+                    v_next_seek_version := COALESCE(v_current.version, '');
+                ELSIF v_is_asc THEN
+                    -- Appending the delimiter as a fake lexical successor would
+                    -- skip a real key like `name || '!'` (or any character
+                    -- sorting below the delimiter), which sorts between `name`
+                    -- and `name || delimiter`. Track the real name and mark the
+                    -- next comparison strict instead - same fix as the
+                    -- exhausted-key case above.
+                    v_next_seek := lower(v_current.name);
+                    v_next_seek_strict := true;
+                ELSE
+                    v_next_seek := lower(v_current.name);
+                END IF;
+
+                EXIT WHEN v_count >= v_limit;
+            END LOOP;
+        END IF;
+
+        IF v_count = v_previous_count
+           AND v_skipped = v_previous_skipped
+           AND v_next_seek IS NOT DISTINCT FROM v_previous_seek
+           AND v_next_seek_at IS NOT DISTINCT FROM v_previous_seek_at
+           AND v_next_seek_version IS NOT DISTINCT FROM v_previous_seek_version THEN
+            RAISE EXCEPTION 'storage.search made no progress at seek (%, %, %)',
+                v_next_seek, v_next_seek_at, v_next_seek_version;
+        END IF;
+    END LOOP;
+END;
+$_$;
+
+
+ALTER FUNCTION storage.search(prefix text, bucketname text, limits integer, levels integer, offsets integer, search text, sortcolumn text, sortorder text, noncurrent_versions text, delete_markers text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: search_by_timestamp(text, text, integer, integer, text, text, text, text, text, text, text); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.search_by_timestamp(p_prefix text, p_bucket_id text, p_limit integer, p_level integer, p_start_after text, p_sort_order text, p_sort_column text, p_sort_column_after text, noncurrent_versions text DEFAULT 'exclude'::text, delete_markers text DEFAULT 'exclude'::text, p_start_after_version text DEFAULT ''::text) RETURNS TABLE(key text, name text, id uuid, updated_at timestamp with time zone, created_at timestamp with time zone, last_accessed_at timestamp with time zone, metadata jsonb, version text, archived_at timestamp with time zone, is_delete_marker boolean, is_versioned boolean)
+    LANGUAGE plpgsql STABLE
+    AS $_$
+DECLARE
+    v_cursor_op text;
+    v_query text;
+    v_prefix text;
+    v_prefix_pattern text;
+    v_sort_order text;
+    v_sort_column text;
+    v_version_tiebreak text;
+BEGIN
+    v_prefix := coalesce(p_prefix, '');
+    -- Keep the raw prefix for common-prefix calculations and escape only LIKE metacharacters.
+    v_prefix_pattern := replace(v_prefix, chr(92), chr(92) || chr(92));
+    v_prefix_pattern := replace(v_prefix_pattern, '%', chr(92) || '%');
+    v_prefix_pattern := replace(v_prefix_pattern, '_', chr(92) || '_');
+
+    -- COALESCE first: NULL NOT IN (...) evaluates to NULL (not TRUE), so a
+    -- bare NOT IN check silently leaves an explicit NULL argument unreset.
+    noncurrent_versions := COALESCE(noncurrent_versions, 'exclude');
+    delete_markers := COALESCE(delete_markers, 'exclude');
+    IF noncurrent_versions NOT IN ('exclude', 'only', 'include') THEN
+        noncurrent_versions := 'exclude';
+    END IF;
+    IF delete_markers NOT IN ('exclude', 'only', 'include') THEN
+        delete_markers := 'exclude';
+    END IF;
+
+    -- $9 is only populated in multi-row mode; it's always '' otherwise, so
+    -- only use each row's real version as a tiebreak in multi-row mode.
+    v_version_tiebreak := CASE WHEN noncurrent_versions IN ('only', 'include') THEN 'COALESCE(version, '''')' ELSE '''''' END;
+
+    -- Defense-in-depth: this function is independently reachable and must
+    -- not trust p_sort_order/p_sort_column to already be validated by a
+    -- caller. Normalize to the same strict allow-list storage.search_v2
+    -- uses before interpolating anything into dynamic SQL below.
+    v_sort_order := lower(coalesce(p_sort_order, 'asc'));
+    IF v_sort_order NOT IN ('asc', 'desc') THEN
+        v_sort_order := 'asc';
+    END IF;
+
+    v_sort_column := lower(coalesce(p_sort_column, 'updated_at'));
+    IF v_sort_column NOT IN ('updated_at', 'created_at') THEN
+        v_sort_column := 'updated_at';
+    END IF;
+
+    IF v_sort_order = 'asc' THEN
+        v_cursor_op := '>';
+    ELSE
+        v_cursor_op := '<';
+    END IF;
+
+    v_query := format($sql$
+        WITH raw_objects AS (
+            SELECT
+                o.name AS obj_name,
+                o.id AS obj_id,
+                o.updated_at AS obj_updated_at,
+                o.created_at AS obj_created_at,
+                o.last_accessed_at AS obj_last_accessed_at,
+                o.metadata AS obj_metadata,
+                o.version AS obj_version,
+                o.archived_at AS obj_archived_at,
+                o.is_delete_marker AS obj_is_delete_marker,
+                o.is_versioned AS obj_is_versioned,
+                storage.get_common_prefix(o.name, $1, '/') AS common_prefix
+            FROM storage.objects o
+            WHERE o.bucket_id = $2
+              AND o.name COLLATE "C" LIKE $10 || '%%'
+              AND ($7 != 'exclude' OR o.archived_at IS NULL)
+              AND ($7 != 'only' OR o.archived_at IS NOT NULL)
+              AND ($8 != 'exclude' OR NOT o.is_delete_marker)
+              AND ($8 != 'only' OR o.is_delete_marker)
+        ),
+        -- Aggregate common prefixes (folders)
+        -- Both created_at and updated_at use MIN(obj_created_at) to match the old prefixes table behavior
+        aggregated_prefixes AS (
+            SELECT
+                common_prefix AS name,
+                NULL::uuid AS id,
+                MIN(obj_created_at) AS updated_at,
+                MIN(obj_created_at) AS created_at,
+                NULL::timestamptz AS last_accessed_at,
+                NULL::jsonb AS metadata,
+                NULL::text AS version,
+                NULL::timestamptz AS archived_at,
+                NULL::boolean AS is_delete_marker,
+                NULL::boolean AS is_versioned,
+                TRUE AS is_prefix
+            FROM raw_objects
+            WHERE common_prefix IS NOT NULL
+            GROUP BY common_prefix
+        ),
+        leaf_objects AS (
+            SELECT
+                obj_name AS name,
+                obj_id AS id,
+                obj_updated_at AS updated_at,
+                obj_created_at AS created_at,
+                obj_last_accessed_at AS last_accessed_at,
+                obj_metadata AS metadata,
+                obj_version AS version,
+                obj_archived_at AS archived_at,
+                obj_is_delete_marker AS is_delete_marker,
+                obj_is_versioned AS is_versioned,
+                FALSE AS is_prefix
+            FROM raw_objects
+            WHERE common_prefix IS NULL
+        ),
+        combined AS (
+            SELECT * FROM aggregated_prefixes
+            UNION ALL
+            SELECT * FROM leaf_objects
+        ),
+        filtered AS (
+            SELECT *
+            FROM combined
+            WHERE (
+                $5 = ''
+                OR ROW(
+                    COALESCE(date_trunc('milliseconds', %I), 'epoch'::timestamptz),
+                    name COLLATE "C",
+                    %s
+                ) %s ROW(
+                    -- truncated the same way as the stored value above
+                    date_trunc('milliseconds', COALESCE(NULLIF($6, '')::timestamptz, 'epoch'::timestamptz)),
+                    $5,
+                    $9
+                )
+            )
+        )
+        SELECT
+            split_part(name, '/', $3) AS key,
+            name,
+            id,
+            updated_at,
+            created_at,
+            last_accessed_at,
+            metadata,
+            version,
+            archived_at,
+            is_delete_marker,
+            is_versioned
+        FROM filtered
+        ORDER BY
+            COALESCE(date_trunc('milliseconds', %I), 'epoch'::timestamptz) %s,
+            name COLLATE "C" %s,
+            COALESCE(version, '') %s
+        LIMIT $4
+    $sql$,
+        v_sort_column,
+        v_version_tiebreak,
+        v_cursor_op,
+        v_sort_column,
+        v_sort_order,
+        v_sort_order,
+        v_sort_order
+    );
+
+    -- version is the third tiebreak component for two versions of the same
+    -- key tying on both timestamp and name (see filtered CTE / ORDER BY above)
+    RETURN QUERY EXECUTE v_query
+    USING v_prefix, p_bucket_id, p_level, p_limit, p_start_after, p_sort_column_after, noncurrent_versions, delete_markers, coalesce(p_start_after_version, ''), v_prefix_pattern;
+END;
+$_$;
+
+
+ALTER FUNCTION storage.search_by_timestamp(p_prefix text, p_bucket_id text, p_limit integer, p_level integer, p_start_after text, p_sort_order text, p_sort_column text, p_sort_column_after text, noncurrent_versions text, delete_markers text, p_start_after_version text) OWNER TO supabase_storage_admin;
+
+--
+-- Name: search_v2(text, text, integer, integer, text, text, text, text, text, text, timestamp with time zone, text, boolean); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.search_v2(prefix text, bucket_name text, limits integer DEFAULT 100, levels integer DEFAULT 1, start_after text DEFAULT ''::text, sort_order text DEFAULT 'asc'::text, sort_column text DEFAULT 'name'::text, sort_column_after text DEFAULT ''::text, noncurrent_versions text DEFAULT 'exclude'::text, delete_markers text DEFAULT 'exclude'::text, start_after_archived_at timestamp with time zone DEFAULT NULL::timestamp with time zone, start_after_version text DEFAULT ''::text, start_after_is_continuation boolean DEFAULT false) RETURNS TABLE(key text, name text, id uuid, updated_at timestamp with time zone, created_at timestamp with time zone, last_accessed_at timestamp with time zone, metadata jsonb, version text, archived_at timestamp with time zone, is_delete_marker boolean, is_versioned boolean)
+    LANGUAGE plpgsql STABLE
+    AS $$
+DECLARE
+    v_sort_col text;
+    v_sort_ord text;
+    v_limit int;
+BEGIN
+    -- Cap limit to maximum of 1500 records
+    v_limit := LEAST(coalesce(limits, 100), 1500);
+
+    -- Validate and normalize sort_order
+    v_sort_ord := lower(coalesce(sort_order, 'asc'));
+    IF v_sort_ord NOT IN ('asc', 'desc') THEN
+        v_sort_ord := 'asc';
+    END IF;
+
+    -- Validate and normalize sort_column
+    v_sort_col := lower(coalesce(sort_column, 'name'));
+    IF v_sort_col NOT IN ('name', 'updated_at', 'created_at') THEN
+        v_sort_col := 'name';
+    END IF;
+
+    -- Route to appropriate implementation
+    IF v_sort_col = 'name' THEN
+        -- Use list_objects_with_delimiter for name sorting (most efficient: O(k * log n))
+        RETURN QUERY
+        SELECT
+            split_part(l.name, '/', levels) AS key,
+            l.name AS name,
+            l.id,
+            l.updated_at,
+            l.created_at,
+            l.last_accessed_at,
+            l.metadata,
+            l.version,
+            l.archived_at,
+            l.is_delete_marker,
+            l.is_versioned
+        FROM storage.list_objects_with_delimiter(
+            bucket_name,
+            coalesce(prefix, ''),
+            '/',
+            v_limit,
+            CASE WHEN start_after_is_continuation THEN '' ELSE start_after END,
+            CASE WHEN start_after_is_continuation THEN start_after ELSE '' END,
+            v_sort_ord,
+            noncurrent_versions,
+            delete_markers,
+            start_after_archived_at,
+            start_after_version
+        ) l;
+    ELSE
+        -- Use aggregation approach for timestamp sorting
+        -- Not efficient for large datasets but supports correct pagination
+        RETURN QUERY SELECT * FROM storage.search_by_timestamp(
+            prefix, bucket_name, v_limit, levels, start_after,
+            v_sort_ord, v_sort_col, sort_column_after,
+            noncurrent_versions, delete_markers, start_after_version
+        );
+    END IF;
+END;
+$$;
+
+
+ALTER FUNCTION storage.search_v2(prefix text, bucket_name text, limits integer, levels integer, start_after text, sort_order text, sort_column text, sort_column_after text, noncurrent_versions text, delete_markers text, start_after_archived_at timestamp with time zone, start_after_version text, start_after_is_continuation boolean) OWNER TO supabase_storage_admin;
+
+--
+-- Name: update_updated_at_column(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.update_updated_at_column() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW; 
+END;
+$$;
+
+
+ALTER FUNCTION storage.update_updated_at_column() OWNER TO supabase_storage_admin;
+
+--
+-- Name: wake_lifecycle_state(); Type: FUNCTION; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE FUNCTION storage.wake_lifecycle_state() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    IF TG_OP = 'INSERT' AND NEW.lifecycle_configuration IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    PERFORM storage.reconcile_lifecycle_state(NEW.id, false);
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION storage.wake_lifecycle_state() OWNER TO supabase_storage_admin;
+
+--
+-- Name: app_settings; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.app_settings (
@@ -8948,8 +12648,10 @@ CREATE TABLE public.app_settings (
 );
 
 
+ALTER TABLE public.app_settings OWNER TO postgres;
+
 --
--- Name: battle_hits; Type: TABLE; Schema: public; Owner: -
+-- Name: battle_hits; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.battle_hits (
@@ -8962,8 +12664,10 @@ CREATE TABLE public.battle_hits (
 );
 
 
+ALTER TABLE public.battle_hits OWNER TO postgres;
+
 --
--- Name: battle_hits_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: battle_hits_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
 CREATE SEQUENCE public.battle_hits_id_seq
@@ -8974,15 +12678,17 @@ CREATE SEQUENCE public.battle_hits_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE public.battle_hits_id_seq OWNER TO postgres;
+
 --
--- Name: battle_hits_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: battle_hits_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
 --
 
 ALTER SEQUENCE public.battle_hits_id_seq OWNED BY public.battle_hits.id;
 
 
 --
--- Name: battle_players; Type: TABLE; Schema: public; Owner: -
+-- Name: battle_players; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.battle_players (
@@ -8999,8 +12705,10 @@ CREATE TABLE public.battle_players (
 );
 
 
+ALTER TABLE public.battle_players OWNER TO postgres;
+
 --
--- Name: class_notes; Type: TABLE; Schema: public; Owner: -
+-- Name: class_notes; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.class_notes (
@@ -9016,8 +12724,50 @@ CREATE TABLE public.class_notes (
 );
 
 
+ALTER TABLE public.class_notes OWNER TO postgres;
+
 --
--- Name: classes; Type: TABLE; Schema: public; Owner: -
+-- Name: class_plan_hist; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.class_plan_hist (
+    id bigint NOT NULL,
+    class_id uuid NOT NULL,
+    d date NOT NULL,
+    kind text NOT NULL,
+    week text,
+    t_start text,
+    t_end text,
+    note text,
+    frozen_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE public.class_plan_hist OWNER TO postgres;
+
+--
+-- Name: class_plan_hist_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.class_plan_hist_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.class_plan_hist_id_seq OWNER TO postgres;
+
+--
+-- Name: class_plan_hist_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.class_plan_hist_id_seq OWNED BY public.class_plan_hist.id;
+
+
+--
+-- Name: classes; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.classes (
@@ -9057,8 +12807,10 @@ CREATE TABLE public.classes (
 );
 
 
+ALTER TABLE public.classes OWNER TO postgres;
+
 --
--- Name: code_file_versions; Type: TABLE; Schema: public; Owner: -
+-- Name: code_file_versions; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.code_file_versions (
@@ -9071,8 +12823,10 @@ CREATE TABLE public.code_file_versions (
 );
 
 
+ALTER TABLE public.code_file_versions OWNER TO postgres;
+
 --
--- Name: code_files; Type: TABLE; Schema: public; Owner: -
+-- Name: code_files; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.code_files (
@@ -9090,8 +12844,10 @@ CREATE TABLE public.code_files (
 );
 
 
+ALTER TABLE public.code_files OWNER TO postgres;
+
 --
--- Name: code_remarks; Type: TABLE; Schema: public; Owner: -
+-- Name: code_remarks; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.code_remarks (
@@ -9112,8 +12868,10 @@ CREATE TABLE public.code_remarks (
 );
 
 
+ALTER TABLE public.code_remarks OWNER TO postgres;
+
 --
--- Name: code_remarks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: code_remarks_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
 CREATE SEQUENCE public.code_remarks_id_seq
@@ -9124,15 +12882,17 @@ CREATE SEQUENCE public.code_remarks_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE public.code_remarks_id_seq OWNER TO postgres;
+
 --
--- Name: code_remarks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: code_remarks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
 --
 
 ALTER SEQUENCE public.code_remarks_id_seq OWNED BY public.code_remarks.id;
 
 
 --
--- Name: compile_results; Type: TABLE; Schema: public; Owner: -
+-- Name: compile_results; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.compile_results (
@@ -9157,8 +12917,10 @@ CREATE TABLE public.compile_results (
 );
 
 
+ALTER TABLE public.compile_results OWNER TO postgres;
+
 --
--- Name: compile_results_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: compile_results_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
 CREATE SEQUENCE public.compile_results_id_seq
@@ -9169,15 +12931,98 @@ CREATE SEQUENCE public.compile_results_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE public.compile_results_id_seq OWNER TO postgres;
+
 --
--- Name: compile_results_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: compile_results_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
 --
 
 ALTER SEQUENCE public.compile_results_id_seq OWNED BY public.compile_results.id;
 
 
 --
--- Name: daily_review; Type: TABLE; Schema: public; Owner: -
+-- Name: course_links; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.course_links (
+    id text NOT NULL,
+    level text NOT NULL,
+    week text NOT NULL,
+    kind text NOT NULL,
+    task text DEFAULT ''::text NOT NULL,
+    audience text NOT NULL,
+    title text DEFAULT ''::text NOT NULL,
+    name text NOT NULL,
+    url text NOT NULL,
+    path text DEFAULT ''::text NOT NULL,
+    link_ok boolean DEFAULT false NOT NULL,
+    modified timestamp with time zone,
+    scanned_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT course_links_audience_check CHECK ((audience = ANY (ARRAY['student'::text, 'teacher'::text])))
+);
+
+
+ALTER TABLE public.course_links OWNER TO postgres;
+
+--
+-- Name: course_release; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.course_release (
+    class_id uuid NOT NULL,
+    week text NOT NULL,
+    released_at timestamp with time zone DEFAULT now() NOT NULL,
+    what text DEFAULT '完整版'::text NOT NULL,
+    CONSTRAINT course_release_week_check CHECK ((week ~ '^W([1-9]|[12][0-9]|3[0-6])$'::text)),
+    CONSTRAINT course_release_what_len CHECK (((char_length(what) >= 1) AND (char_length(what) <= 60)))
+);
+
+
+ALTER TABLE public.course_release OWNER TO postgres;
+
+--
+-- Name: course_settings; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.course_settings (
+    key text NOT NULL,
+    value jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT course_settings_key_check CHECK ((key = ANY (ARRAY['game_weeks'::text, 'game_week_labels'::text, 'game_same_week'::text, 'grade_level'::text, 'takehome'::text])))
+);
+
+
+ALTER TABLE public.course_settings OWNER TO postgres;
+
+--
+-- Name: course_weeks; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.course_weeks (
+    level text NOT NULL,
+    week text NOT NULL,
+    topic text DEFAULT ''::text NOT NULL,
+    ch1 text DEFAULT ''::text NOT NULL,
+    ch2 text DEFAULT ''::text NOT NULL,
+    work text DEFAULT ''::text NOT NULL,
+    kind text DEFAULT ''::text NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    unlocked boolean DEFAULT false NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT course_weeks_ch1_check CHECK ((char_length(ch1) <= 500)),
+    CONSTRAINT course_weeks_ch2_check CHECK ((char_length(ch2) <= 500)),
+    CONSTRAINT course_weeks_kind_check CHECK ((kind = ANY (ARRAY[''::text, '作品'::text, '技能'::text, '其他'::text]))),
+    CONSTRAINT course_weeks_note_check CHECK ((char_length(note) <= 1000)),
+    CONSTRAINT course_weeks_topic_check CHECK ((char_length(topic) <= 200)),
+    CONSTRAINT course_weeks_week_check CHECK ((week ~ '^W([1-9]|[12][0-9]|3[0-6])$'::text)),
+    CONSTRAINT course_weeks_work_check CHECK ((char_length(work) <= 100))
+);
+
+
+ALTER TABLE public.course_weeks OWNER TO postgres;
+
+--
+-- Name: daily_review; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.daily_review (
@@ -9188,8 +13033,10 @@ CREATE TABLE public.daily_review (
 );
 
 
+ALTER TABLE public.daily_review OWNER TO postgres;
+
 --
--- Name: daily_sets; Type: TABLE; Schema: public; Owner: -
+-- Name: daily_sets; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.daily_sets (
@@ -9204,8 +13051,10 @@ CREATE TABLE public.daily_sets (
 );
 
 
+ALTER TABLE public.daily_sets OWNER TO postgres;
+
 --
--- Name: demo_members; Type: TABLE; Schema: public; Owner: -
+-- Name: demo_members; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.demo_members (
@@ -9218,8 +13067,10 @@ CREATE TABLE public.demo_members (
 );
 
 
+ALTER TABLE public.demo_members OWNER TO postgres;
+
 --
--- Name: det_bank; Type: TABLE; Schema: public; Owner: -
+-- Name: det_bank; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.det_bank (
@@ -9230,8 +13081,10 @@ CREATE TABLE public.det_bank (
 );
 
 
+ALTER TABLE public.det_bank OWNER TO postgres;
+
 --
--- Name: friend_events; Type: TABLE; Schema: public; Owner: -
+-- Name: friend_events; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.friend_events (
@@ -9250,8 +13103,10 @@ CREATE TABLE public.friend_events (
 );
 
 
+ALTER TABLE public.friend_events OWNER TO postgres;
+
 --
--- Name: friend_events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: friend_events_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
 CREATE SEQUENCE public.friend_events_id_seq
@@ -9262,15 +13117,17 @@ CREATE SEQUENCE public.friend_events_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE public.friend_events_id_seq OWNER TO postgres;
+
 --
--- Name: friend_events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: friend_events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
 --
 
 ALTER SEQUENCE public.friend_events_id_seq OWNED BY public.friend_events.id;
 
 
 --
--- Name: game_stars; Type: TABLE; Schema: public; Owner: -
+-- Name: game_stars; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.game_stars (
@@ -9287,8 +13144,10 @@ CREATE TABLE public.game_stars (
 );
 
 
+ALTER TABLE public.game_stars OWNER TO postgres;
+
 --
--- Name: games; Type: TABLE; Schema: public; Owner: -
+-- Name: games; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.games (
@@ -9306,8 +13165,10 @@ CREATE TABLE public.games (
 );
 
 
+ALTER TABLE public.games OWNER TO postgres;
+
 --
--- Name: help_queue; Type: TABLE; Schema: public; Owner: -
+-- Name: help_queue; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.help_queue (
@@ -9329,8 +13190,10 @@ CREATE TABLE public.help_queue (
 );
 
 
+ALTER TABLE public.help_queue OWNER TO postgres;
+
 --
--- Name: inv_alloc; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_alloc; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_alloc (
@@ -9347,8 +13210,10 @@ CREATE TABLE public.inv_alloc (
 );
 
 
+ALTER TABLE public.inv_alloc OWNER TO postgres;
+
 --
--- Name: inv_bom; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_bom; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_bom (
@@ -9360,8 +13225,10 @@ CREATE TABLE public.inv_bom (
 );
 
 
+ALTER TABLE public.inv_bom OWNER TO postgres;
+
 --
--- Name: inv_deliv; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_deliv; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_deliv (
@@ -9391,8 +13258,10 @@ CREATE TABLE public.inv_deliv (
 );
 
 
+ALTER TABLE public.inv_deliv OWNER TO postgres;
+
 --
--- Name: inv_items; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_items; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_items (
@@ -9427,8 +13296,10 @@ CREATE TABLE public.inv_items (
 );
 
 
+ALTER TABLE public.inv_items OWNER TO postgres;
+
 --
--- Name: inv_log; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_log; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_log (
@@ -9452,8 +13323,10 @@ CREATE TABLE public.inv_log (
 );
 
 
+ALTER TABLE public.inv_log OWNER TO postgres;
+
 --
--- Name: inv_log_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: inv_log_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
 CREATE SEQUENCE public.inv_log_id_seq
@@ -9464,15 +13337,17 @@ CREATE SEQUENCE public.inv_log_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE public.inv_log_id_seq OWNER TO postgres;
+
 --
--- Name: inv_log_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: inv_log_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
 --
 
 ALTER SEQUENCE public.inv_log_id_seq OWNED BY public.inv_log.id;
 
 
 --
--- Name: inv_occ; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_occ; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_occ (
@@ -9491,8 +13366,10 @@ CREATE TABLE public.inv_occ (
 );
 
 
+ALTER TABLE public.inv_occ OWNER TO postgres;
+
 --
--- Name: inv_proj; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_proj; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_proj (
@@ -9510,8 +13387,10 @@ CREATE TABLE public.inv_proj (
 );
 
 
+ALTER TABLE public.inv_proj OWNER TO postgres;
+
 --
--- Name: inv_proj_items; Type: TABLE; Schema: public; Owner: -
+-- Name: inv_proj_items; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.inv_proj_items (
@@ -9522,8 +13401,10 @@ CREATE TABLE public.inv_proj_items (
 );
 
 
+ALTER TABLE public.inv_proj_items OWNER TO postgres;
+
 --
--- Name: monthly_reports; Type: TABLE; Schema: public; Owner: -
+-- Name: monthly_reports; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.monthly_reports (
@@ -9550,8 +13431,10 @@ CREATE TABLE public.monthly_reports (
 );
 
 
+ALTER TABLE public.monthly_reports OWNER TO postgres;
+
 --
--- Name: part_drops; Type: TABLE; Schema: public; Owner: -
+-- Name: part_drops; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.part_drops (
@@ -9566,8 +13449,10 @@ CREATE TABLE public.part_drops (
 );
 
 
+ALTER TABLE public.part_drops OWNER TO postgres;
+
 --
--- Name: part_drops_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: part_drops_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
 CREATE SEQUENCE public.part_drops_id_seq
@@ -9578,15 +13463,17 @@ CREATE SEQUENCE public.part_drops_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE public.part_drops_id_seq OWNER TO postgres;
+
 --
--- Name: part_drops_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: part_drops_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
 --
 
 ALTER SEQUENCE public.part_drops_id_seq OWNED BY public.part_drops.id;
 
 
 --
--- Name: part_sets; Type: TABLE; Schema: public; Owner: -
+-- Name: part_sets; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.part_sets (
@@ -9596,8 +13483,10 @@ CREATE TABLE public.part_sets (
 );
 
 
+ALTER TABLE public.part_sets OWNER TO postgres;
+
 --
--- Name: pet_pending; Type: TABLE; Schema: public; Owner: -
+-- Name: pet_pending; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.pet_pending (
@@ -9615,8 +13504,10 @@ CREATE TABLE public.pet_pending (
 );
 
 
+ALTER TABLE public.pet_pending OWNER TO postgres;
+
 --
--- Name: pet_sale; Type: TABLE; Schema: public; Owner: -
+-- Name: pet_sale; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.pet_sale (
@@ -9629,8 +13520,62 @@ CREATE TABLE public.pet_sale (
 );
 
 
+ALTER TABLE public.pet_sale OWNER TO postgres;
+
 --
--- Name: presence; Type: TABLE; Schema: public; Owner: -
+-- Name: practice_bank; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.practice_bank (
+    level text NOT NULL,
+    week text NOT NULL,
+    items jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT practice_bank_items_check CHECK ((jsonb_typeof(items) = 'array'::text)),
+    CONSTRAINT practice_bank_week_check CHECK ((week ~ '^W([1-9]|[12][0-9]|3[0-6])$'::text))
+);
+
+
+ALTER TABLE public.practice_bank OWNER TO postgres;
+
+--
+-- Name: practice_open; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.practice_open (
+    class_id uuid NOT NULL,
+    week text NOT NULL,
+    opened_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT practice_open_week_check CHECK ((week ~ '^W([1-9]|[12][0-9]|3[0-6])$'::text))
+);
+
+
+ALTER TABLE public.practice_open OWNER TO postgres;
+
+--
+-- Name: practice_runs; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.practice_runs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    student_id uuid NOT NULL,
+    class_id uuid,
+    level text NOT NULL,
+    week text NOT NULL,
+    no integer NOT NULL,
+    answers text[] DEFAULT '{}'::text[] NOT NULL,
+    marks boolean[] DEFAULT '{}'::boolean[] NOT NULL,
+    ok boolean DEFAULT false NOT NULL,
+    first boolean DEFAULT false NOT NULL,
+    bones integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE public.practice_runs OWNER TO postgres;
+
+--
+-- Name: presence; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.presence (
@@ -9642,8 +13587,10 @@ CREATE TABLE public.presence (
 );
 
 
+ALTER TABLE public.presence OWNER TO postgres;
+
 --
--- Name: progress; Type: TABLE; Schema: public; Owner: -
+-- Name: progress; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.progress (
@@ -9665,8 +13612,10 @@ CREATE TABLE public.progress (
 );
 
 
+ALTER TABLE public.progress OWNER TO postgres;
+
 --
--- Name: progress_archive; Type: TABLE; Schema: public; Owner: -
+-- Name: progress_archive; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.progress_archive (
@@ -9680,8 +13629,10 @@ CREATE TABLE public.progress_archive (
 );
 
 
+ALTER TABLE public.progress_archive OWNER TO postgres;
+
 --
--- Name: progress_archive_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: progress_archive_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
 CREATE SEQUENCE public.progress_archive_id_seq
@@ -9692,15 +13643,17 @@ CREATE SEQUENCE public.progress_archive_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE public.progress_archive_id_seq OWNER TO postgres;
+
 --
--- Name: progress_archive_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: progress_archive_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
 --
 
 ALTER SEQUENCE public.progress_archive_id_seq OWNED BY public.progress_archive.id;
 
 
 --
--- Name: push_subs; Type: TABLE; Schema: public; Owner: -
+-- Name: push_subs; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.push_subs (
@@ -9710,8 +13663,10 @@ CREATE TABLE public.push_subs (
 );
 
 
+ALTER TABLE public.push_subs OWNER TO postgres;
+
 --
--- Name: quiz_bank_default; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_bank_default; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_bank_default (
@@ -9722,8 +13677,10 @@ CREATE TABLE public.quiz_bank_default (
 );
 
 
+ALTER TABLE public.quiz_bank_default OWNER TO postgres;
+
 --
--- Name: quiz_bank_edit; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_bank_edit; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_bank_edit (
@@ -9735,8 +13692,10 @@ CREATE TABLE public.quiz_bank_edit (
 );
 
 
+ALTER TABLE public.quiz_bank_edit OWNER TO postgres;
+
 --
--- Name: quiz_enemy_edit; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_enemy_edit; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_enemy_edit (
@@ -9748,8 +13707,10 @@ CREATE TABLE public.quiz_enemy_edit (
 );
 
 
+ALTER TABLE public.quiz_enemy_edit OWNER TO postgres;
+
 --
--- Name: quiz_paid; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_paid; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_paid (
@@ -9758,8 +13719,10 @@ CREATE TABLE public.quiz_paid (
 );
 
 
+ALTER TABLE public.quiz_paid OWNER TO postgres;
+
 --
--- Name: quiz_progress; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_progress; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_progress (
@@ -9770,8 +13733,10 @@ CREATE TABLE public.quiz_progress (
 );
 
 
+ALTER TABLE public.quiz_progress OWNER TO postgres;
+
 --
--- Name: quiz_sessions; Type: TABLE; Schema: public; Owner: -
+-- Name: quiz_sessions; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.quiz_sessions (
@@ -9789,8 +13754,10 @@ CREATE TABLE public.quiz_sessions (
 );
 
 
+ALTER TABLE public.quiz_sessions OWNER TO postgres;
+
 --
--- Name: reward_log; Type: TABLE; Schema: public; Owner: -
+-- Name: reward_log; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.reward_log (
@@ -9808,8 +13775,10 @@ CREATE TABLE public.reward_log (
 );
 
 
+ALTER TABLE public.reward_log OWNER TO postgres;
+
 --
--- Name: student_badges; Type: TABLE; Schema: public; Owner: -
+-- Name: student_badges; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.student_badges (
@@ -9819,8 +13788,10 @@ CREATE TABLE public.student_badges (
 );
 
 
+ALTER TABLE public.student_badges OWNER TO postgres;
+
 --
--- Name: student_levels; Type: TABLE; Schema: public; Owner: -
+-- Name: student_levels; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.student_levels (
@@ -9835,8 +13806,10 @@ CREATE TABLE public.student_levels (
 );
 
 
+ALTER TABLE public.student_levels OWNER TO postgres;
+
 --
--- Name: student_parts; Type: TABLE; Schema: public; Owner: -
+-- Name: student_parts; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.student_parts (
@@ -9848,8 +13821,10 @@ CREATE TABLE public.student_parts (
 );
 
 
+ALTER TABLE public.student_parts OWNER TO postgres;
+
 --
--- Name: submissions; Type: TABLE; Schema: public; Owner: -
+-- Name: submissions; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.submissions (
@@ -9880,13 +13855,33 @@ CREATE TABLE public.submissions (
     kind text DEFAULT 'ino'::text NOT NULL,
     file_path text DEFAULT ''::text NOT NULL,
     photos text[] DEFAULT '{}'::text[] NOT NULL,
+    review boolean DEFAULT false NOT NULL,
+    day_kind text DEFAULT ''::text NOT NULL,
     CONSTRAINT submissions_kind_chk CHECK ((kind = ANY (ARRAY['ino'::text, 'mblock'::text]))),
     CONSTRAINT submissions_task_check CHECK (((task = ANY (ARRAY['基础'::text, '挑战1'::text, '挑战2'::text])) OR (task ~ '^T\d{1,2}$'::text)))
 );
 
 
+ALTER TABLE public.submissions OWNER TO postgres;
+
 --
--- Name: takehome; Type: TABLE; Schema: public; Owner: -
+-- Name: take_auth; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.take_auth (
+    class_id uuid NOT NULL,
+    level text NOT NULL,
+    week text NOT NULL,
+    by_name text DEFAULT '老师'::text NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT take_auth_week_check CHECK ((week ~ '^W([1-9]|[12][0-9]|3[0-6])$'::text))
+);
+
+
+ALTER TABLE public.take_auth OWNER TO postgres;
+
+--
+-- Name: takehome; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.takehome (
@@ -9922,8 +13917,10 @@ CREATE TABLE public.takehome (
 );
 
 
+ALTER TABLE public.takehome OWNER TO postgres;
+
 --
--- Name: teacher_files; Type: TABLE; Schema: public; Owner: -
+-- Name: teacher_files; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.teacher_files (
@@ -9942,8 +13939,10 @@ CREATE TABLE public.teacher_files (
 );
 
 
+ALTER TABLE public.teacher_files OWNER TO postgres;
+
 --
--- Name: teachers; Type: TABLE; Schema: public; Owner: -
+-- Name: teachers; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.teachers (
@@ -9952,8 +13951,10 @@ CREATE TABLE public.teachers (
 );
 
 
+ALTER TABLE public.teachers OWNER TO postgres;
+
 --
--- Name: wire_bank; Type: TABLE; Schema: public; Owner: -
+-- Name: wire_bank; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.wire_bank (
@@ -9964,105 +13965,284 @@ CREATE TABLE public.wire_bank (
 );
 
 
+ALTER TABLE public.wire_bank OWNER TO postgres;
+
 --
--- Name: battle_hits id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: bucket_lifecycle_states; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.bucket_lifecycle_states (
+    bucket_id text NOT NULL,
+    generation uuid,
+    next_run_at timestamp with time zone,
+    claim_id uuid,
+    claim_until timestamp with time zone,
+    continuation jsonb,
+    last_started_at timestamp with time zone,
+    last_completed_at timestamp with time zone,
+    last_success_at timestamp with time zone,
+    last_result jsonb,
+    failure_count integer DEFAULT 0 NOT NULL,
+    last_error jsonb,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT bucket_lifecycle_continuation_object_check CHECK (((continuation IS NULL) OR (jsonb_typeof(continuation) = 'object'::text))),
+    CONSTRAINT bucket_lifecycle_failure_count_check CHECK ((failure_count >= 0)),
+    CONSTRAINT bucket_lifecycle_last_result_object_check CHECK (((last_result IS NULL) OR (jsonb_typeof(last_result) = 'object'::text))),
+    CONSTRAINT bucket_lifecycle_recovery_due_check CHECK (((next_run_at IS NOT NULL) OR (NOT jsonb_path_exists(COALESCE(continuation, '{}'::jsonb), '$."batch"."inFlight"'::jsonpath))))
+);
+
+
+ALTER TABLE storage.bucket_lifecycle_states OWNER TO supabase_storage_admin;
+
+--
+-- Name: buckets; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.buckets (
+    id text NOT NULL,
+    name text NOT NULL,
+    owner uuid,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    public boolean DEFAULT false,
+    avif_autodetection boolean DEFAULT false,
+    file_size_limit bigint,
+    allowed_mime_types text[],
+    owner_id text,
+    type storage.buckettype DEFAULT 'STANDARD'::storage.buckettype NOT NULL,
+    versioning_status text DEFAULT 'DISABLED'::text NOT NULL,
+    lifecycle_configuration jsonb,
+    lifecycle_configuration_generation uuid,
+    CONSTRAINT buckets_lifecycle_configuration_pair_check CHECK (((lifecycle_configuration IS NULL) = (lifecycle_configuration_generation IS NULL))),
+    CONSTRAINT buckets_lifecycle_configuration_shape_check CHECK (((lifecycle_configuration IS NULL) OR ((jsonb_typeof(lifecycle_configuration) = 'object'::text) AND (lifecycle_configuration ? 'rules'::text) AND
+CASE
+    WHEN (jsonb_typeof((lifecycle_configuration -> 'rules'::text)) = 'array'::text) THEN ((jsonb_array_length((lifecycle_configuration -> 'rules'::text)) >= 1) AND (jsonb_array_length((lifecycle_configuration -> 'rules'::text)) <= 1000))
+    ELSE false
+END))),
+    CONSTRAINT buckets_lifecycle_configuration_standard_only_check CHECK (((type = 'STANDARD'::storage.buckettype) OR ((lifecycle_configuration IS NULL) AND (lifecycle_configuration_generation IS NULL)))),
+    CONSTRAINT buckets_versioning_standard_only_check CHECK (((type = 'STANDARD'::storage.buckettype) OR (versioning_status = 'DISABLED'::text))),
+    CONSTRAINT buckets_versioning_status_check CHECK ((versioning_status = ANY (ARRAY['DISABLED'::text, 'ENABLED'::text, 'SUSPENDED'::text])))
+);
+
+
+ALTER TABLE storage.buckets OWNER TO supabase_storage_admin;
+
+--
+-- Name: COLUMN buckets.owner; Type: COMMENT; Schema: storage; Owner: supabase_storage_admin
+--
+
+COMMENT ON COLUMN storage.buckets.owner IS 'Field is deprecated, use owner_id instead';
+
+
+--
+-- Name: buckets_analytics; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.buckets_analytics (
+    name text NOT NULL,
+    type storage.buckettype DEFAULT 'ANALYTICS'::storage.buckettype NOT NULL,
+    format text DEFAULT 'ICEBERG'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    deleted_at timestamp with time zone
+);
+
+
+ALTER TABLE storage.buckets_analytics OWNER TO supabase_storage_admin;
+
+--
+-- Name: buckets_vectors; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.buckets_vectors (
+    id text NOT NULL,
+    type storage.buckettype DEFAULT 'VECTOR'::storage.buckettype NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE storage.buckets_vectors OWNER TO supabase_storage_admin;
+
+--
+-- Name: lifecycle_abandoned_artifacts; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.lifecycle_abandoned_artifacts (
+    bucket_id text NOT NULL,
+    key text NOT NULL,
+    name text NOT NULL,
+    version text,
+    attempted_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE storage.lifecycle_abandoned_artifacts OWNER TO supabase_storage_admin;
+
+--
+-- Name: migrations; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.migrations (
+    id integer NOT NULL,
+    name character varying(100) NOT NULL,
+    hash character varying(40) NOT NULL,
+    executed_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+ALTER TABLE storage.migrations OWNER TO supabase_storage_admin;
+
+--
+-- Name: objects; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.objects (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    bucket_id text,
+    name text,
+    owner uuid,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    last_accessed_at timestamp with time zone DEFAULT now(),
+    metadata jsonb,
+    path_tokens text[] GENERATED ALWAYS AS (string_to_array(name, '/'::text)) STORED,
+    version text,
+    owner_id text,
+    user_metadata jsonb,
+    archived_at timestamp with time zone,
+    is_delete_marker boolean DEFAULT false NOT NULL,
+    is_versioned boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE storage.objects OWNER TO supabase_storage_admin;
+
+--
+-- Name: COLUMN objects.owner; Type: COMMENT; Schema: storage; Owner: supabase_storage_admin
+--
+
+COMMENT ON COLUMN storage.objects.owner IS 'Field is deprecated, use owner_id instead';
+
+
+--
+-- Name: s3_multipart_uploads; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.s3_multipart_uploads (
+    id text NOT NULL,
+    in_progress_size bigint DEFAULT 0 NOT NULL,
+    upload_signature text NOT NULL,
+    bucket_id text NOT NULL,
+    key text NOT NULL COLLATE pg_catalog."C",
+    version text NOT NULL,
+    owner_id text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    user_metadata jsonb,
+    metadata jsonb
+);
+
+
+ALTER TABLE storage.s3_multipart_uploads OWNER TO supabase_storage_admin;
+
+--
+-- Name: s3_multipart_uploads_parts; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.s3_multipart_uploads_parts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    upload_id text NOT NULL,
+    size bigint DEFAULT 0 NOT NULL,
+    part_number integer NOT NULL,
+    bucket_id text NOT NULL,
+    key text NOT NULL COLLATE pg_catalog."C",
+    etag text NOT NULL,
+    owner_id text,
+    version text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE storage.s3_multipart_uploads_parts OWNER TO supabase_storage_admin;
+
+--
+-- Name: vector_indexes; Type: TABLE; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TABLE storage.vector_indexes (
+    id text DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL COLLATE pg_catalog."C",
+    bucket_id text NOT NULL,
+    data_type text NOT NULL,
+    dimension integer NOT NULL,
+    distance_metric text NOT NULL,
+    metadata_configuration jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE storage.vector_indexes OWNER TO supabase_storage_admin;
+
+--
+-- Name: battle_hits id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.battle_hits ALTER COLUMN id SET DEFAULT nextval('public.battle_hits_id_seq'::regclass);
 
 
 --
--- Name: code_remarks id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: class_plan_hist id; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.class_plan_hist ALTER COLUMN id SET DEFAULT nextval('public.class_plan_hist_id_seq'::regclass);
+
+
+--
+-- Name: code_remarks id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.code_remarks ALTER COLUMN id SET DEFAULT nextval('public.code_remarks_id_seq'::regclass);
 
 
 --
--- Name: compile_results id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: compile_results id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.compile_results ALTER COLUMN id SET DEFAULT nextval('public.compile_results_id_seq'::regclass);
 
 
 --
--- Name: friend_events id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: friend_events id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friend_events ALTER COLUMN id SET DEFAULT nextval('public.friend_events_id_seq'::regclass);
 
 
 --
--- Name: inv_log id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: inv_log id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_log ALTER COLUMN id SET DEFAULT nextval('public.inv_log_id_seq'::regclass);
 
 
 --
--- Name: part_drops id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: part_drops id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.part_drops ALTER COLUMN id SET DEFAULT nextval('public.part_drops_id_seq'::regclass);
 
 
 --
--- Name: progress_archive id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: progress_archive id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.progress_archive ALTER COLUMN id SET DEFAULT nextval('public.progress_archive_id_seq'::regclass);
 
 
 --
--- Name: app_secrets app_secrets_pkey; Type: CONSTRAINT; Schema: private; Owner: -
---
-
-ALTER TABLE ONLY private.app_secrets
-    ADD CONSTRAINT app_secrets_pkey PRIMARY KEY (key);
-
-
---
--- Name: backup_state backup_state_pkey; Type: CONSTRAINT; Schema: private; Owner: -
---
-
-ALTER TABLE ONLY private.backup_state
-    ADD CONSTRAINT backup_state_pkey PRIMARY KEY (id);
-
-
---
--- Name: google google_pkey; Type: CONSTRAINT; Schema: private; Owner: -
---
-
-ALTER TABLE ONLY private.google
-    ADD CONSTRAINT google_pkey PRIMARY KEY (id);
-
-
---
--- Name: ical_tokens ical_tokens_pkey; Type: CONSTRAINT; Schema: private; Owner: -
---
-
-ALTER TABLE ONLY private.ical_tokens
-    ADD CONSTRAINT ical_tokens_pkey PRIMARY KEY (token);
-
-
---
--- Name: ical_tokens ical_tokens_student_id_key; Type: CONSTRAINT; Schema: private; Owner: -
---
-
-ALTER TABLE ONLY private.ical_tokens
-    ADD CONSTRAINT ical_tokens_student_id_key UNIQUE (student_id);
-
-
---
--- Name: teacher_activity teacher_activity_pkey; Type: CONSTRAINT; Schema: private; Owner: -
---
-
-ALTER TABLE ONLY private.teacher_activity
-    ADD CONSTRAINT teacher_activity_pkey PRIMARY KEY (id);
-
-
---
--- Name: app_settings app_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: app_settings app_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.app_settings
@@ -10070,7 +14250,7 @@ ALTER TABLE ONLY public.app_settings
 
 
 --
--- Name: battle_hits battle_hits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: battle_hits battle_hits_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.battle_hits
@@ -10078,7 +14258,7 @@ ALTER TABLE ONLY public.battle_hits
 
 
 --
--- Name: battle_players battle_players_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: battle_players battle_players_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.battle_players
@@ -10086,7 +14266,7 @@ ALTER TABLE ONLY public.battle_players
 
 
 --
--- Name: chal_review chal_review_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: chal_review chal_review_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.chal_review
@@ -10094,7 +14274,7 @@ ALTER TABLE ONLY public.chal_review
 
 
 --
--- Name: chal_review chal_review_student_id_kind_wk_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: chal_review chal_review_student_id_kind_wk_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.chal_review
@@ -10102,7 +14282,7 @@ ALTER TABLE ONLY public.chal_review
 
 
 --
--- Name: chal_runs chal_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: chal_runs chal_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.chal_runs
@@ -10110,7 +14290,7 @@ ALTER TABLE ONLY public.chal_runs
 
 
 --
--- Name: class_notes class_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: class_notes class_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.class_notes
@@ -10118,7 +14298,23 @@ ALTER TABLE ONLY public.class_notes
 
 
 --
--- Name: classes classes_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: class_plan_hist class_plan_hist_class_id_d_kind_t_start_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.class_plan_hist
+    ADD CONSTRAINT class_plan_hist_class_id_d_kind_t_start_key UNIQUE (class_id, d, kind, t_start);
+
+
+--
+-- Name: class_plan_hist class_plan_hist_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.class_plan_hist
+    ADD CONSTRAINT class_plan_hist_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: classes classes_code_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.classes
@@ -10126,7 +14322,7 @@ ALTER TABLE ONLY public.classes
 
 
 --
--- Name: classes classes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: classes classes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.classes
@@ -10134,7 +14330,7 @@ ALTER TABLE ONLY public.classes
 
 
 --
--- Name: code_file_versions code_file_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: code_file_versions code_file_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.code_file_versions
@@ -10142,7 +14338,7 @@ ALTER TABLE ONLY public.code_file_versions
 
 
 --
--- Name: code_files code_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: code_files code_files_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.code_files
@@ -10150,7 +14346,7 @@ ALTER TABLE ONLY public.code_files
 
 
 --
--- Name: code_remarks code_remarks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: code_remarks code_remarks_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.code_remarks
@@ -10158,7 +14354,7 @@ ALTER TABLE ONLY public.code_remarks
 
 
 --
--- Name: compile_results compile_results_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: compile_results compile_results_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.compile_results
@@ -10166,7 +14362,39 @@ ALTER TABLE ONLY public.compile_results
 
 
 --
--- Name: daily_review daily_review_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: course_links course_links_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.course_links
+    ADD CONSTRAINT course_links_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: course_release course_release_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.course_release
+    ADD CONSTRAINT course_release_pkey PRIMARY KEY (class_id, week, what);
+
+
+--
+-- Name: course_settings course_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.course_settings
+    ADD CONSTRAINT course_settings_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: course_weeks course_weeks_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.course_weeks
+    ADD CONSTRAINT course_weeks_pkey PRIMARY KEY (level, week);
+
+
+--
+-- Name: daily_review daily_review_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.daily_review
@@ -10174,7 +14402,7 @@ ALTER TABLE ONLY public.daily_review
 
 
 --
--- Name: daily_sets daily_sets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: daily_sets daily_sets_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.daily_sets
@@ -10182,7 +14410,7 @@ ALTER TABLE ONLY public.daily_sets
 
 
 --
--- Name: demo_members demo_members_auth_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: demo_members demo_members_auth_user_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.demo_members
@@ -10190,7 +14418,7 @@ ALTER TABLE ONLY public.demo_members
 
 
 --
--- Name: demo_members demo_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: demo_members demo_members_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.demo_members
@@ -10198,7 +14426,7 @@ ALTER TABLE ONLY public.demo_members
 
 
 --
--- Name: det_bank det_bank_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: det_bank det_bank_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.det_bank
@@ -10206,7 +14434,7 @@ ALTER TABLE ONLY public.det_bank
 
 
 --
--- Name: friend_events friend_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: friend_events friend_events_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friend_events
@@ -10214,7 +14442,7 @@ ALTER TABLE ONLY public.friend_events
 
 
 --
--- Name: friendships friendships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: friendships friendships_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friendships
@@ -10222,7 +14450,7 @@ ALTER TABLE ONLY public.friendships
 
 
 --
--- Name: game_stars game_stars_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: game_stars game_stars_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.game_stars
@@ -10230,7 +14458,7 @@ ALTER TABLE ONLY public.game_stars
 
 
 --
--- Name: games games_file_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: games games_file_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.games
@@ -10238,7 +14466,7 @@ ALTER TABLE ONLY public.games
 
 
 --
--- Name: games games_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: games games_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.games
@@ -10246,7 +14474,7 @@ ALTER TABLE ONLY public.games
 
 
 --
--- Name: help_queue help_queue_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: help_queue help_queue_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.help_queue
@@ -10254,7 +14482,7 @@ ALTER TABLE ONLY public.help_queue
 
 
 --
--- Name: inv_alloc inv_alloc_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_alloc inv_alloc_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_alloc
@@ -10262,7 +14490,7 @@ ALTER TABLE ONLY public.inv_alloc
 
 
 --
--- Name: inv_bom inv_bom_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_bom inv_bom_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_bom
@@ -10270,7 +14498,7 @@ ALTER TABLE ONLY public.inv_bom
 
 
 --
--- Name: inv_deliv inv_deliv_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_deliv inv_deliv_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_deliv
@@ -10278,7 +14506,7 @@ ALTER TABLE ONLY public.inv_deliv
 
 
 --
--- Name: inv_items inv_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_items inv_items_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_items
@@ -10286,7 +14514,7 @@ ALTER TABLE ONLY public.inv_items
 
 
 --
--- Name: inv_log inv_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_log inv_log_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_log
@@ -10294,7 +14522,7 @@ ALTER TABLE ONLY public.inv_log
 
 
 --
--- Name: inv_occ inv_occ_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_occ inv_occ_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_occ
@@ -10302,7 +14530,7 @@ ALTER TABLE ONLY public.inv_occ
 
 
 --
--- Name: inv_proj_items inv_proj_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_proj_items inv_proj_items_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_proj_items
@@ -10310,7 +14538,7 @@ ALTER TABLE ONLY public.inv_proj_items
 
 
 --
--- Name: inv_proj inv_proj_level_name_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_proj inv_proj_level_name_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_proj
@@ -10318,7 +14546,7 @@ ALTER TABLE ONLY public.inv_proj
 
 
 --
--- Name: inv_proj inv_proj_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_proj inv_proj_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_proj
@@ -10326,7 +14554,7 @@ ALTER TABLE ONLY public.inv_proj
 
 
 --
--- Name: monthly_reports monthly_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: monthly_reports monthly_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.monthly_reports
@@ -10334,7 +14562,7 @@ ALTER TABLE ONLY public.monthly_reports
 
 
 --
--- Name: monthly_reports monthly_reports_student_id_month_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: monthly_reports monthly_reports_student_id_month_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.monthly_reports
@@ -10342,7 +14570,7 @@ ALTER TABLE ONLY public.monthly_reports
 
 
 --
--- Name: monthly_reports monthly_reports_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: monthly_reports monthly_reports_token_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.monthly_reports
@@ -10350,7 +14578,7 @@ ALTER TABLE ONLY public.monthly_reports
 
 
 --
--- Name: part_drops part_drops_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: part_drops part_drops_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.part_drops
@@ -10358,7 +14586,7 @@ ALTER TABLE ONLY public.part_drops
 
 
 --
--- Name: part_sets part_sets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: part_sets part_sets_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.part_sets
@@ -10366,7 +14594,7 @@ ALTER TABLE ONLY public.part_sets
 
 
 --
--- Name: pet_items pet_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pet_items pet_items_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pet_items
@@ -10374,7 +14602,7 @@ ALTER TABLE ONLY public.pet_items
 
 
 --
--- Name: pet_pending pet_pending_demo_member_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pet_pending pet_pending_demo_member_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pet_pending
@@ -10382,7 +14610,7 @@ ALTER TABLE ONLY public.pet_pending
 
 
 --
--- Name: pet_pending pet_pending_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pet_pending pet_pending_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pet_pending
@@ -10390,7 +14618,7 @@ ALTER TABLE ONLY public.pet_pending
 
 
 --
--- Name: pet_pending pet_pending_student_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pet_pending pet_pending_student_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pet_pending
@@ -10398,7 +14626,7 @@ ALTER TABLE ONLY public.pet_pending
 
 
 --
--- Name: pet_sale pet_sale_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pet_sale pet_sale_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pet_sale
@@ -10406,7 +14634,7 @@ ALTER TABLE ONLY public.pet_sale
 
 
 --
--- Name: pets pets_demo_member_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pets pets_demo_member_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pets
@@ -10414,7 +14642,7 @@ ALTER TABLE ONLY public.pets
 
 
 --
--- Name: pets pets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pets pets_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pets
@@ -10422,7 +14650,7 @@ ALTER TABLE ONLY public.pets
 
 
 --
--- Name: pets pets_student_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: pets pets_student_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pets
@@ -10430,7 +14658,31 @@ ALTER TABLE ONLY public.pets
 
 
 --
--- Name: presence presence_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: practice_bank practice_bank_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.practice_bank
+    ADD CONSTRAINT practice_bank_pkey PRIMARY KEY (level, week);
+
+
+--
+-- Name: practice_open practice_open_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.practice_open
+    ADD CONSTRAINT practice_open_pkey PRIMARY KEY (class_id, week);
+
+
+--
+-- Name: practice_runs practice_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.practice_runs
+    ADD CONSTRAINT practice_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: presence presence_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.presence
@@ -10438,7 +14690,7 @@ ALTER TABLE ONLY public.presence
 
 
 --
--- Name: progress_archive progress_archive_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: progress_archive progress_archive_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.progress_archive
@@ -10446,7 +14698,7 @@ ALTER TABLE ONLY public.progress_archive
 
 
 --
--- Name: progress progress_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: progress progress_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.progress
@@ -10454,7 +14706,7 @@ ALTER TABLE ONLY public.progress
 
 
 --
--- Name: push_subs push_subs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: push_subs push_subs_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.push_subs
@@ -10462,7 +14714,7 @@ ALTER TABLE ONLY public.push_subs
 
 
 --
--- Name: quiz_bank_default quiz_bank_default_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_bank_default quiz_bank_default_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_bank_default
@@ -10470,7 +14722,7 @@ ALTER TABLE ONLY public.quiz_bank_default
 
 
 --
--- Name: quiz_bank_edit quiz_bank_edit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_bank_edit quiz_bank_edit_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_bank_edit
@@ -10478,7 +14730,7 @@ ALTER TABLE ONLY public.quiz_bank_edit
 
 
 --
--- Name: quiz_battles quiz_battles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_battles quiz_battles_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_battles
@@ -10486,7 +14738,7 @@ ALTER TABLE ONLY public.quiz_battles
 
 
 --
--- Name: quiz_enemy_edit quiz_enemy_edit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_enemy_edit quiz_enemy_edit_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_enemy_edit
@@ -10494,7 +14746,7 @@ ALTER TABLE ONLY public.quiz_enemy_edit
 
 
 --
--- Name: quiz_paid quiz_paid_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_paid quiz_paid_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_paid
@@ -10502,7 +14754,7 @@ ALTER TABLE ONLY public.quiz_paid
 
 
 --
--- Name: quiz_progress quiz_progress_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_progress quiz_progress_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_progress
@@ -10510,7 +14762,7 @@ ALTER TABLE ONLY public.quiz_progress
 
 
 --
--- Name: quiz_results quiz_results_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_results quiz_results_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_results
@@ -10518,7 +14770,7 @@ ALTER TABLE ONLY public.quiz_results
 
 
 --
--- Name: quiz_results quiz_results_session_id_student_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_results quiz_results_session_id_student_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_results
@@ -10526,7 +14778,7 @@ ALTER TABLE ONLY public.quiz_results
 
 
 --
--- Name: quiz_sessions quiz_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_sessions quiz_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_sessions
@@ -10534,7 +14786,7 @@ ALTER TABLE ONLY public.quiz_sessions
 
 
 --
--- Name: reward_log reward_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: reward_log reward_log_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.reward_log
@@ -10542,7 +14794,7 @@ ALTER TABLE ONLY public.reward_log
 
 
 --
--- Name: student_badges student_badges_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: student_badges student_badges_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.student_badges
@@ -10550,7 +14802,7 @@ ALTER TABLE ONLY public.student_badges
 
 
 --
--- Name: student_levels student_levels_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: student_levels student_levels_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.student_levels
@@ -10558,7 +14810,7 @@ ALTER TABLE ONLY public.student_levels
 
 
 --
--- Name: student_parts student_parts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: student_parts student_parts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.student_parts
@@ -10566,7 +14818,7 @@ ALTER TABLE ONLY public.student_parts
 
 
 --
--- Name: students students_auth_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: students students_auth_user_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.students
@@ -10574,7 +14826,7 @@ ALTER TABLE ONLY public.students
 
 
 --
--- Name: students students_pin_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: students students_pin_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.students
@@ -10582,7 +14834,7 @@ ALTER TABLE ONLY public.students
 
 
 --
--- Name: students students_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: students students_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.students
@@ -10590,7 +14842,7 @@ ALTER TABLE ONLY public.students
 
 
 --
--- Name: submissions submissions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: submissions submissions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.submissions
@@ -10598,7 +14850,15 @@ ALTER TABLE ONLY public.submissions
 
 
 --
--- Name: takehome takehome_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: take_auth take_auth_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.take_auth
+    ADD CONSTRAINT take_auth_pkey PRIMARY KEY (class_id, level, week);
+
+
+--
+-- Name: takehome takehome_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.takehome
@@ -10606,15 +14866,7 @@ ALTER TABLE ONLY public.takehome
 
 
 --
--- Name: takehome takehome_student_id_year_semester_week_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.takehome
-    ADD CONSTRAINT takehome_student_id_year_semester_week_key UNIQUE (student_id, year, semester, week);
-
-
---
--- Name: teacher_files teacher_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: teacher_files teacher_files_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.teacher_files
@@ -10622,7 +14874,7 @@ ALTER TABLE ONLY public.teacher_files
 
 
 --
--- Name: teacher_files teacher_files_stored_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: teacher_files teacher_files_stored_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.teacher_files
@@ -10630,7 +14882,7 @@ ALTER TABLE ONLY public.teacher_files
 
 
 --
--- Name: teachers teachers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: teachers teachers_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.teachers
@@ -10638,7 +14890,7 @@ ALTER TABLE ONLY public.teachers
 
 
 --
--- Name: wire_bank wire_bank_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: wire_bank wire_bank_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.wire_bank
@@ -10646,554 +14898,942 @@ ALTER TABLE ONLY public.wire_bank
 
 
 --
--- Name: ical_tokens_one_teacher; Type: INDEX; Schema: private; Owner: -
+-- Name: bucket_lifecycle_states bucket_lifecycle_states_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
 --
 
-CREATE UNIQUE INDEX ical_tokens_one_teacher ON private.ical_tokens USING btree (is_teacher) WHERE is_teacher;
-
-
---
--- Name: login_failures_key_at; Type: INDEX; Schema: private; Owner: -
---
-
-CREATE INDEX login_failures_key_at ON private.login_failures USING btree (name_key, at);
+ALTER TABLE ONLY storage.bucket_lifecycle_states
+    ADD CONSTRAINT bucket_lifecycle_states_pkey PRIMARY KEY (bucket_id);
 
 
 --
--- Name: battle_hits_b; Type: INDEX; Schema: public; Owner: -
+-- Name: buckets_analytics buckets_analytics_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.buckets_analytics
+    ADD CONSTRAINT buckets_analytics_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: buckets buckets_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.buckets
+    ADD CONSTRAINT buckets_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: buckets_vectors buckets_vectors_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.buckets_vectors
+    ADD CONSTRAINT buckets_vectors_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: lifecycle_abandoned_artifacts lifecycle_abandoned_artifacts_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.lifecycle_abandoned_artifacts
+    ADD CONSTRAINT lifecycle_abandoned_artifacts_pkey PRIMARY KEY (bucket_id, key);
+
+
+--
+-- Name: migrations migrations_name_key; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.migrations
+    ADD CONSTRAINT migrations_name_key UNIQUE (name);
+
+
+--
+-- Name: migrations migrations_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.migrations
+    ADD CONSTRAINT migrations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: objects objects_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.objects
+    ADD CONSTRAINT objects_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: s3_multipart_uploads_parts s3_multipart_uploads_parts_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.s3_multipart_uploads_parts
+    ADD CONSTRAINT s3_multipart_uploads_parts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: s3_multipart_uploads s3_multipart_uploads_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.s3_multipart_uploads
+    ADD CONSTRAINT s3_multipart_uploads_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: vector_indexes vector_indexes_pkey; Type: CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE ONLY storage.vector_indexes
+    ADD CONSTRAINT vector_indexes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: battle_hits_b; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX battle_hits_b ON public.battle_hits USING btree (battle_id, id);
 
 
 --
--- Name: chal_runs_demo; Type: INDEX; Schema: public; Owner: -
+-- Name: chal_runs_demo; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX chal_runs_demo ON public.chal_runs USING btree (demo_member_id, kind, level, week) WHERE (demo_member_id IS NOT NULL);
 
 
 --
--- Name: chal_runs_stu; Type: INDEX; Schema: public; Owner: -
+-- Name: chal_runs_stu; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX chal_runs_stu ON public.chal_runs USING btree (student_id, kind, level, week) WHERE (student_id IS NOT NULL);
 
 
 --
--- Name: code_file_versions_file; Type: INDEX; Schema: public; Owner: -
+-- Name: class_plan_hist_cd; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX class_plan_hist_cd ON public.class_plan_hist USING btree (class_id, d);
+
+
+--
+-- Name: code_file_versions_file; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX code_file_versions_file ON public.code_file_versions USING btree (file_id, created_at DESC);
 
 
 --
--- Name: code_files_student; Type: INDEX; Schema: public; Owner: -
+-- Name: code_files_student; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX code_files_student ON public.code_files USING btree (student_id, updated_at DESC);
 
 
 --
--- Name: code_remarks_stu_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: code_remarks_stu_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX code_remarks_stu_idx ON public.code_remarks USING btree (student_id, created_at DESC);
 
 
 --
--- Name: code_remarks_sub_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: code_remarks_sub_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX code_remarks_sub_idx ON public.code_remarks USING btree (submission_id, created_at DESC);
 
 
 --
--- Name: compile_results_sub_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: compile_results_sub_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX compile_results_sub_idx ON public.compile_results USING btree (submission_id, created_at DESC);
 
 
 --
--- Name: demo_members_class_name; Type: INDEX; Schema: public; Owner: -
+-- Name: course_links_lw; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX course_links_lw ON public.course_links USING btree (level, week);
+
+
+--
+-- Name: demo_members_class_name; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX demo_members_class_name ON public.demo_members USING btree (class_id, lower(name));
 
 
 --
--- Name: friend_events_fid_day; Type: INDEX; Schema: public; Owner: -
+-- Name: friend_events_fid_day; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX friend_events_fid_day ON public.friend_events USING btree (fid, day);
 
 
 --
--- Name: friend_events_from_day; Type: INDEX; Schema: public; Owner: -
+-- Name: friend_events_from_day; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX friend_events_from_day ON public.friend_events USING btree (from_id, day);
 
 
 --
--- Name: friend_events_to; Type: INDEX; Schema: public; Owner: -
+-- Name: friend_events_to; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX friend_events_to ON public.friend_events USING btree (to_id, at DESC);
 
 
 --
--- Name: friendships_b; Type: INDEX; Schema: public; Owner: -
+-- Name: friendships_b; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX friendships_b ON public.friendships USING btree (b);
 
 
 --
--- Name: friendships_pair; Type: INDEX; Schema: public; Owner: -
+-- Name: friendships_pair; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX friendships_pair ON public.friendships USING btree (LEAST(a, b), GREATEST(a, b));
 
 
 --
--- Name: game_stars_demo; Type: INDEX; Schema: public; Owner: -
+-- Name: game_stars_demo; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX game_stars_demo ON public.game_stars USING btree (demo_member_id, game_id) WHERE (demo_member_id IS NOT NULL);
 
 
 --
--- Name: game_stars_stu; Type: INDEX; Schema: public; Owner: -
+-- Name: game_stars_stu; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX game_stars_stu ON public.game_stars USING btree (student_id, game_id) WHERE (student_id IS NOT NULL);
 
 
 --
--- Name: help_waiting; Type: INDEX; Schema: public; Owner: -
+-- Name: help_waiting; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX help_waiting ON public.help_queue USING btree (class_id, week, date, created_at) WHERE (status = 'waiting'::text);
 
 
 --
--- Name: inv_alloc_once; Type: INDEX; Schema: public; Owner: -
+-- Name: inv_alloc_once; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX inv_alloc_once ON public.inv_alloc USING btree (student_id, item_id) WHERE (returned_at IS NULL);
 
 
 --
--- Name: inv_deliv_gift_once; Type: INDEX; Schema: public; Owner: -
+-- Name: inv_deliv_gift_once; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX inv_deliv_gift_once ON public.inv_deliv USING btree (student_id, proj_id) WHERE ((status = 'done'::text) AND (kind = 'gift'::text));
 
 
 --
--- Name: inv_deliv_req; Type: INDEX; Schema: public; Owner: -
+-- Name: inv_deliv_req; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX inv_deliv_req ON public.inv_deliv USING btree (req);
 
 
 --
--- Name: inv_deliv_th_once; Type: INDEX; Schema: public; Owner: -
+-- Name: inv_deliv_th_once; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX inv_deliv_th_once ON public.inv_deliv USING btree (takehome_id) WHERE ((status = 'done'::text) AND (takehome_id IS NOT NULL));
 
 
 --
--- Name: inv_log_at; Type: INDEX; Schema: public; Owner: -
+-- Name: inv_log_at; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX inv_log_at ON public.inv_log USING btree (at DESC);
 
 
 --
--- Name: inv_log_deliv; Type: INDEX; Schema: public; Owner: -
+-- Name: inv_log_deliv; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX inv_log_deliv ON public.inv_log USING btree (delivery_id);
 
 
 --
--- Name: inv_log_th; Type: INDEX; Schema: public; Owner: -
+-- Name: inv_log_th; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX inv_log_th ON public.inv_log USING btree (takehome_id);
 
 
 --
--- Name: monthly_reports_month; Type: INDEX; Schema: public; Owner: -
+-- Name: monthly_reports_month; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX monthly_reports_month ON public.monthly_reports USING btree (month);
 
 
 --
--- Name: monthly_reports_photos; Type: INDEX; Schema: public; Owner: -
+-- Name: monthly_reports_photos; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX monthly_reports_photos ON public.monthly_reports USING gin (photos);
 
 
 --
--- Name: part_drops_day; Type: INDEX; Schema: public; Owner: -
+-- Name: part_drops_day; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX part_drops_day ON public.part_drops USING btree (student_id, day);
 
 
 --
--- Name: part_drops_stu; Type: INDEX; Schema: public; Owner: -
+-- Name: part_drops_stu; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX part_drops_stu ON public.part_drops USING btree (student_id, seen);
 
 
 --
--- Name: progress_archive_stu; Type: INDEX; Schema: public; Owner: -
+-- Name: practice_runs_cw; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX practice_runs_cw ON public.practice_runs USING btree (class_id, week);
+
+
+--
+-- Name: practice_runs_first; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX practice_runs_first ON public.practice_runs USING btree (student_id, level, week, no) WHERE first;
+
+
+--
+-- Name: practice_runs_sw; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX practice_runs_sw ON public.practice_runs USING btree (student_id, level, week, no);
+
+
+--
+-- Name: progress_archive_stu; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX progress_archive_stu ON public.progress_archive USING btree (student_id);
 
 
 --
--- Name: quiz_battle_active; Type: INDEX; Schema: public; Owner: -
+-- Name: quiz_battle_active; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX quiz_battle_active ON public.quiz_battles USING btree (session_id) WHERE (NOT cleared);
 
 
 --
--- Name: quiz_open_one; Type: INDEX; Schema: public; Owner: -
+-- Name: quiz_open_one; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX quiz_open_one ON public.quiz_sessions USING btree (class_id) WHERE ((closed_at IS NULL) AND (NOT makeup));
 
 
 --
--- Name: quiz_sessions_cw; Type: INDEX; Schema: public; Owner: -
+-- Name: quiz_sessions_cw; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX quiz_sessions_cw ON public.quiz_sessions USING btree (class_id, week);
 
 
 --
--- Name: reward_log_t; Type: INDEX; Schema: public; Owner: -
+-- Name: reward_log_t; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX reward_log_t ON public.reward_log USING btree (t);
 
 
 --
--- Name: student_levels_stu; Type: INDEX; Schema: public; Owner: -
+-- Name: student_levels_stu; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX student_levels_stu ON public.student_levels USING btree (student_id, created_at);
 
 
 --
--- Name: students_fcode_key; Type: INDEX; Schema: public; Owner: -
+-- Name: students_fcode_key; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX students_fcode_key ON public.students USING btree (fcode);
 
 
 --
--- Name: students_level_name; Type: INDEX; Schema: public; Owner: -
+-- Name: students_level_name; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX students_level_name ON public.students USING btree (level, lower(name));
 
 
 --
--- Name: submissions_demo_one; Type: INDEX; Schema: public; Owner: -
+-- Name: submissions_demo_one; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX submissions_demo_one ON public.submissions USING btree (class_id, week, date, task, lower(name)) WHERE (student_id IS NULL);
 
 
 --
--- Name: submissions_group; Type: INDEX; Schema: public; Owner: -
+-- Name: submissions_group; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX submissions_group ON public.submissions USING btree (group_id) WHERE (group_id IS NOT NULL);
 
 
 --
--- Name: submissions_one_per_task; Type: INDEX; Schema: public; Owner: -
+-- Name: submissions_one_per_task; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE UNIQUE INDEX submissions_one_per_task ON public.submissions USING btree (student_id, class_id, week, date, task) WHERE (student_id IS NOT NULL);
 
 
 --
--- Name: submissions_student_week; Type: INDEX; Schema: public; Owner: -
+-- Name: submissions_student_week; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX submissions_student_week ON public.submissions USING btree (student_id, week);
 
 
 --
--- Name: takehome_round; Type: INDEX; Schema: public; Owner: -
+-- Name: takehome_once_lv; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX takehome_once_lv ON public.takehome USING btree (student_id, year, semester, level, week);
+
+
+--
+-- Name: takehome_round; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX takehome_round ON public.takehome USING btree (student_id, year, round);
 
 
 --
--- Name: submissions block_fin_day; Type: TRIGGER; Schema: public; Owner: -
+-- Name: bname; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE UNIQUE INDEX bname ON storage.buckets USING btree (name);
+
+
+--
+-- Name: bucket_lifecycle_states_due_idx; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX bucket_lifecycle_states_due_idx ON storage.bucket_lifecycle_states USING btree (next_run_at, bucket_id) WHERE (next_run_at IS NOT NULL);
+
+
+--
+-- Name: buckets_analytics_unique_name_idx; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE UNIQUE INDEX buckets_analytics_unique_name_idx ON storage.buckets_analytics USING btree (name) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: idx_multipart_uploads_list; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX idx_multipart_uploads_list ON storage.s3_multipart_uploads USING btree (bucket_id, key, created_at);
+
+
+--
+-- Name: idx_multipart_uploads_parts_upload_part; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX idx_multipart_uploads_parts_upload_part ON storage.s3_multipart_uploads_parts USING btree (upload_id, part_number);
+
+
+--
+-- Name: idx_objects_bucket_id_name; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX idx_objects_bucket_id_name ON storage.objects USING btree (bucket_id, name COLLATE "C");
+
+
+--
+-- Name: idx_objects_bucket_id_name_lower; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX idx_objects_bucket_id_name_lower ON storage.objects USING btree (bucket_id, lower(name) COLLATE "C");
+
+
+--
+-- Name: idx_objects_current_version; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE UNIQUE INDEX idx_objects_current_version ON storage.objects USING btree (bucket_id, name COLLATE "C") WHERE (archived_at IS NULL);
+
+
+--
+-- Name: idx_objects_delete_markers; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX idx_objects_delete_markers ON storage.objects USING btree (bucket_id, name COLLATE "C") WHERE is_delete_marker;
+
+
+--
+-- Name: idx_objects_null_version; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE UNIQUE INDEX idx_objects_null_version ON storage.objects USING btree (bucket_id, name COLLATE "C") WHERE (NOT is_versioned);
+
+
+--
+-- Name: lifecycle_abandoned_artifacts_attempted_at_idx; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX lifecycle_abandoned_artifacts_attempted_at_idx ON storage.lifecycle_abandoned_artifacts USING btree (attempted_at);
+
+
+--
+-- Name: name_prefix_search; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX name_prefix_search ON storage.objects USING btree (name text_pattern_ops);
+
+
+--
+-- Name: objects_archived_due_idx; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE INDEX objects_archived_due_idx ON storage.objects USING btree (bucket_id, archived_at, name COLLATE "C") INCLUDE (id, version, is_delete_marker) WHERE (archived_at IS NOT NULL);
+
+
+--
+-- Name: objects_archived_order_uq; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE UNIQUE INDEX objects_archived_order_uq ON storage.objects USING btree (bucket_id, name COLLATE "C", archived_at) WHERE (archived_at IS NOT NULL);
+
+
+--
+-- Name: objects_bucket_id_name_version_key; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE UNIQUE INDEX objects_bucket_id_name_version_key ON storage.objects USING btree (bucket_id, name COLLATE "C", version) NULLS NOT DISTINCT;
+
+
+--
+-- Name: vector_indexes_name_bucket_id_idx; Type: INDEX; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE UNIQUE INDEX vector_indexes_name_bucket_id_idx ON storage.vector_indexes USING btree (name, bucket_id);
+
+
+--
+-- Name: submissions block_fin_day; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER block_fin_day BEFORE INSERT ON public.submissions FOR EACH ROW EXECUTE FUNCTION public.submissions_block_fin_day();
 
 
 --
--- Name: compile_results compile_results_trim; Type: TRIGGER; Schema: public; Owner: -
+-- Name: compile_results compile_results_trim; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER compile_results_trim AFTER INSERT ON public.compile_results FOR EACH ROW EXECUTE FUNCTION public.compile_results_trim();
 
 
 --
--- Name: classes demo_default_games; Type: TRIGGER; Schema: public; Owner: -
+-- Name: classes demo_default_games; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER demo_default_games BEFORE INSERT ON public.classes FOR EACH ROW EXECUTE FUNCTION public.demo_default_games();
 
 
 --
--- Name: submissions demo_pet_reward; Type: TRIGGER; Schema: public; Owner: -
+-- Name: submissions demo_pet_reward; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER demo_pet_reward AFTER UPDATE OF checked ON public.submissions FOR EACH ROW EXECUTE FUNCTION public.demo_sub_pet_reward();
 
 
 --
--- Name: classes mark_absent; Type: TRIGGER; Schema: public; Owner: -
+-- Name: classes guard_past; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER guard_past BEFORE UPDATE OF cancel, review, extra, skip, first_day ON public.classes FOR EACH ROW EXECUTE FUNCTION public.classes_guard_past();
+
+
+--
+-- Name: classes mark_absent; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER mark_absent AFTER UPDATE OF open, week, date ON public.classes FOR EACH ROW EXECUTE FUNCTION public.classes_mark_absent();
 
 
 --
--- Name: submissions mark_present; Type: TRIGGER; Schema: public; Owner: -
+-- Name: submissions mark_present; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER mark_present AFTER INSERT ON public.submissions FOR EACH ROW EXECUTE FUNCTION public.submission_mark_present();
 
 
 --
--- Name: quiz_battles parts_drop_battle; Type: TRIGGER; Schema: public; Owner: -
+-- Name: quiz_battles parts_drop_battle; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER parts_drop_battle AFTER UPDATE ON public.quiz_battles FOR EACH ROW EXECUTE FUNCTION public.parts_trg_battle();
 
 
 --
--- Name: chal_runs parts_drop_chal; Type: TRIGGER; Schema: public; Owner: -
+-- Name: chal_runs parts_drop_chal; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER parts_drop_chal AFTER UPDATE ON public.chal_runs FOR EACH ROW EXECUTE FUNCTION public.parts_trg_chal();
 
 
 --
--- Name: daily_sets parts_drop_daily; Type: TRIGGER; Schema: public; Owner: -
+-- Name: daily_sets parts_drop_daily; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER parts_drop_daily AFTER UPDATE ON public.daily_sets FOR EACH ROW EXECUTE FUNCTION public.parts_trg_daily();
 
 
 --
--- Name: pets parts_drop_game; Type: TRIGGER; Schema: public; Owner: -
+-- Name: pets parts_drop_game; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER parts_drop_game AFTER UPDATE OF boss_day ON public.pets FOR EACH ROW EXECUTE FUNCTION public.parts_trg_game();
 
 
 --
--- Name: progress parts_drop_progress; Type: TRIGGER; Schema: public; Owner: -
+-- Name: progress parts_drop_progress; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER parts_drop_progress AFTER INSERT OR UPDATE OF complete ON public.progress FOR EACH ROW EXECUTE FUNCTION public.parts_trg_progress();
 
 
 --
--- Name: progress pet_reward; Type: TRIGGER; Schema: public; Owner: -
+-- Name: progress pet_reward; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER pet_reward AFTER INSERT OR UPDATE OF complete ON public.progress FOR EACH ROW EXECUTE FUNCTION public.progress_pet_reward();
 
 
 --
--- Name: takehome pet_reward; Type: TRIGGER; Schema: public; Owner: -
+-- Name: takehome pet_reward; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER pet_reward AFTER INSERT OR UPDATE OF choice ON public.takehome FOR EACH ROW EXECUTE FUNCTION public.takehome_pet_reward();
 
 
 --
--- Name: classes quiz_follow; Type: TRIGGER; Schema: public; Owner: -
+-- Name: classes quiz_follow; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER quiz_follow AFTER UPDATE OF week, open, archived ON public.classes FOR EACH ROW EXECUTE FUNCTION public.classes_quiz_follow();
 
 
 --
--- Name: chal_runs soc_bond_chal; Type: TRIGGER; Schema: public; Owner: -
+-- Name: chal_runs soc_bond_chal; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER soc_bond_chal AFTER UPDATE ON public.chal_runs FOR EACH ROW EXECUTE FUNCTION public.soc_trg_chal();
 
 
 --
--- Name: daily_sets soc_bond_daily; Type: TRIGGER; Schema: public; Owner: -
+-- Name: daily_sets soc_bond_daily; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER soc_bond_daily AFTER UPDATE ON public.daily_sets FOR EACH ROW EXECUTE FUNCTION public.soc_trg_daily();
 
 
 --
--- Name: submissions soc_bond_sub; Type: TRIGGER; Schema: public; Owner: -
+-- Name: submissions soc_bond_sub; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER soc_bond_sub AFTER INSERT ON public.submissions FOR EACH ROW EXECUTE FUNCTION public.soc_trg_sub();
 
 
 --
--- Name: app_settings touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: app_settings touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.app_settings FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: class_notes touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: class_notes touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.class_notes FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: classes touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: classes touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.classes FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: game_stars touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: game_stars touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.game_stars FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: games touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: games touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.games FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: pet_pending touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: pet_pending touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.pet_pending FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: pets touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: pets touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.pets FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: progress touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: progress touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.progress FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: quiz_bank_edit touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: quiz_bank_edit touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.quiz_bank_edit FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: quiz_battles touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: quiz_battles touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.quiz_battles FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: quiz_results touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: quiz_results touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.quiz_results FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: quiz_sessions touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: quiz_sessions touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.quiz_sessions FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: reward_log touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: reward_log touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.reward_log FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: students touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: students touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.students FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: submissions touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: submissions touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.submissions FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: takehome touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: takehome touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.takehome FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: teacher_files touch; Type: TRIGGER; Schema: public; Owner: -
+-- Name: teacher_files touch; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER touch BEFORE UPDATE ON public.teacher_files FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
 --
--- Name: ical_tokens ical_tokens_student_id_fkey; Type: FK CONSTRAINT; Schema: private; Owner: -
+-- Name: app_settings zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-ALTER TABLE ONLY private.ical_tokens
-    ADD CONSTRAINT ical_tokens_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id) ON DELETE CASCADE;
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.app_settings FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
 
 
 --
--- Name: battle_hits battle_hits_battle_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: classes zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.classes FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: code_remarks zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.code_remarks FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: games zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.games FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: help_queue zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.help_queue FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: pet_pending zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.pet_pending FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: progress zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.progress FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: quiz_sessions zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.quiz_sessions FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: students zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.students FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: take_auth zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.take_auth FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: takehome zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.takehome FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: teacher_files zz_rt_sync; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_rt_sync AFTER INSERT OR DELETE OR UPDATE ON public.teacher_files FOR EACH ROW EXECUTE FUNCTION public._rt_trg();
+
+
+--
+-- Name: buckets enforce_bucket_name_length_trigger; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER enforce_bucket_name_length_trigger BEFORE INSERT OR UPDATE OF name ON storage.buckets FOR EACH ROW EXECUTE FUNCTION storage.enforce_bucket_name_length();
+
+
+--
+-- Name: buckets enforce_versioning_status_transition; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER enforce_versioning_status_transition BEFORE UPDATE OF versioning_status ON storage.buckets FOR EACH ROW EXECUTE FUNCTION storage.enforce_versioning_status_transition();
+
+
+--
+-- Name: buckets protect_active_lifecycle_states; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER protect_active_lifecycle_states BEFORE DELETE ON storage.buckets FOR EACH ROW EXECUTE FUNCTION storage.protect_active_lifecycle_states();
+
+
+--
+-- Name: buckets protect_bucket_control_insert; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER protect_bucket_control_insert BEFORE INSERT ON storage.buckets FOR EACH ROW EXECUTE FUNCTION storage.protect_bucket_control_columns('service_role');
+
+
+--
+-- Name: buckets protect_bucket_control_update; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER protect_bucket_control_update BEFORE UPDATE OF lifecycle_configuration, lifecycle_configuration_generation ON storage.buckets FOR EACH ROW EXECUTE FUNCTION storage.protect_bucket_control_columns();
+
+
+--
+-- Name: buckets protect_bucket_control_update_role; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER protect_bucket_control_update_role AFTER UPDATE OF lifecycle_configuration, lifecycle_configuration_generation ON storage.buckets FOR EACH ROW EXECUTE FUNCTION storage.enforce_bucket_lifecycle_service_role('service_role');
+
+
+--
+-- Name: buckets protect_buckets_delete; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER protect_buckets_delete BEFORE DELETE ON storage.buckets FOR EACH STATEMENT EXECUTE FUNCTION storage.protect_delete();
+
+
+--
+-- Name: objects protect_objects_delete; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER protect_objects_delete BEFORE DELETE ON storage.objects FOR EACH STATEMENT EXECUTE FUNCTION storage.protect_delete();
+
+
+--
+-- Name: objects update_objects_updated_at; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER update_objects_updated_at BEFORE UPDATE ON storage.objects FOR EACH ROW EXECUTE FUNCTION storage.update_updated_at_column();
+
+
+--
+-- Name: buckets wake_lifecycle_on_policy_write; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER wake_lifecycle_on_policy_write AFTER INSERT OR UPDATE OF lifecycle_configuration_generation ON storage.buckets FOR EACH ROW EXECUTE FUNCTION storage.wake_lifecycle_state();
+
+
+--
+-- Name: buckets wake_lifecycle_on_versioning_enable; Type: TRIGGER; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE TRIGGER wake_lifecycle_on_versioning_enable AFTER UPDATE OF versioning_status ON storage.buckets FOR EACH ROW WHEN ((new.lifecycle_configuration IS NOT NULL)) EXECUTE FUNCTION storage.wake_lifecycle_state();
+
+
+--
+-- Name: battle_hits battle_hits_battle_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.battle_hits
@@ -11201,7 +15841,7 @@ ALTER TABLE ONLY public.battle_hits
 
 
 --
--- Name: battle_players battle_players_battle_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: battle_players battle_players_battle_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.battle_players
@@ -11209,7 +15849,7 @@ ALTER TABLE ONLY public.battle_players
 
 
 --
--- Name: battle_players battle_players_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: battle_players battle_players_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.battle_players
@@ -11217,7 +15857,7 @@ ALTER TABLE ONLY public.battle_players
 
 
 --
--- Name: chal_review chal_review_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: chal_review chal_review_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.chal_review
@@ -11225,7 +15865,7 @@ ALTER TABLE ONLY public.chal_review
 
 
 --
--- Name: chal_runs chal_runs_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: chal_runs chal_runs_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.chal_runs
@@ -11233,7 +15873,7 @@ ALTER TABLE ONLY public.chal_runs
 
 
 --
--- Name: chal_runs chal_runs_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: chal_runs chal_runs_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.chal_runs
@@ -11241,7 +15881,7 @@ ALTER TABLE ONLY public.chal_runs
 
 
 --
--- Name: class_notes class_notes_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: class_notes class_notes_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.class_notes
@@ -11249,7 +15889,15 @@ ALTER TABLE ONLY public.class_notes
 
 
 --
--- Name: code_file_versions code_file_versions_file_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: class_plan_hist class_plan_hist_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.class_plan_hist
+    ADD CONSTRAINT class_plan_hist_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id) ON DELETE CASCADE;
+
+
+--
+-- Name: code_file_versions code_file_versions_file_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.code_file_versions
@@ -11257,7 +15905,7 @@ ALTER TABLE ONLY public.code_file_versions
 
 
 --
--- Name: code_files code_files_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: code_files code_files_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.code_files
@@ -11265,7 +15913,7 @@ ALTER TABLE ONLY public.code_files
 
 
 --
--- Name: code_remarks code_remarks_submission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: code_remarks code_remarks_submission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.code_remarks
@@ -11273,7 +15921,7 @@ ALTER TABLE ONLY public.code_remarks
 
 
 --
--- Name: compile_results compile_results_submission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: compile_results compile_results_submission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.compile_results
@@ -11281,7 +15929,15 @@ ALTER TABLE ONLY public.compile_results
 
 
 --
--- Name: daily_review daily_review_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: course_release course_release_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.course_release
+    ADD CONSTRAINT course_release_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id) ON DELETE CASCADE;
+
+
+--
+-- Name: daily_review daily_review_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.daily_review
@@ -11289,7 +15945,7 @@ ALTER TABLE ONLY public.daily_review
 
 
 --
--- Name: daily_sets daily_sets_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: daily_sets daily_sets_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.daily_sets
@@ -11297,7 +15953,7 @@ ALTER TABLE ONLY public.daily_sets
 
 
 --
--- Name: demo_members demo_members_auth_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: demo_members demo_members_auth_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.demo_members
@@ -11305,7 +15961,7 @@ ALTER TABLE ONLY public.demo_members
 
 
 --
--- Name: demo_members demo_members_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: demo_members demo_members_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.demo_members
@@ -11313,7 +15969,7 @@ ALTER TABLE ONLY public.demo_members
 
 
 --
--- Name: friend_events friend_events_fid_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: friend_events friend_events_fid_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friend_events
@@ -11321,7 +15977,7 @@ ALTER TABLE ONLY public.friend_events
 
 
 --
--- Name: friend_events friend_events_from_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: friend_events friend_events_from_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friend_events
@@ -11329,7 +15985,7 @@ ALTER TABLE ONLY public.friend_events
 
 
 --
--- Name: friend_events friend_events_to_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: friend_events friend_events_to_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friend_events
@@ -11337,7 +15993,7 @@ ALTER TABLE ONLY public.friend_events
 
 
 --
--- Name: friendships friendships_a_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: friendships friendships_a_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friendships
@@ -11345,7 +16001,7 @@ ALTER TABLE ONLY public.friendships
 
 
 --
--- Name: friendships friendships_b_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: friendships friendships_b_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.friendships
@@ -11353,7 +16009,7 @@ ALTER TABLE ONLY public.friendships
 
 
 --
--- Name: game_stars game_stars_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: game_stars game_stars_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.game_stars
@@ -11361,7 +16017,7 @@ ALTER TABLE ONLY public.game_stars
 
 
 --
--- Name: game_stars game_stars_game_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: game_stars game_stars_game_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.game_stars
@@ -11369,7 +16025,7 @@ ALTER TABLE ONLY public.game_stars
 
 
 --
--- Name: game_stars game_stars_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: game_stars game_stars_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.game_stars
@@ -11377,7 +16033,7 @@ ALTER TABLE ONLY public.game_stars
 
 
 --
--- Name: help_queue help_queue_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: help_queue help_queue_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.help_queue
@@ -11385,7 +16041,7 @@ ALTER TABLE ONLY public.help_queue
 
 
 --
--- Name: help_queue help_queue_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: help_queue help_queue_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.help_queue
@@ -11393,7 +16049,7 @@ ALTER TABLE ONLY public.help_queue
 
 
 --
--- Name: help_queue help_queue_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: help_queue help_queue_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.help_queue
@@ -11401,7 +16057,7 @@ ALTER TABLE ONLY public.help_queue
 
 
 --
--- Name: inv_alloc inv_alloc_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_alloc inv_alloc_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_alloc
@@ -11409,7 +16065,7 @@ ALTER TABLE ONLY public.inv_alloc
 
 
 --
--- Name: inv_bom inv_bom_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_bom inv_bom_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_bom
@@ -11417,7 +16073,7 @@ ALTER TABLE ONLY public.inv_bom
 
 
 --
--- Name: inv_deliv inv_deliv_proj_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_deliv inv_deliv_proj_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_deliv
@@ -11425,7 +16081,7 @@ ALTER TABLE ONLY public.inv_deliv
 
 
 --
--- Name: inv_log inv_log_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_log inv_log_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_log
@@ -11433,7 +16089,7 @@ ALTER TABLE ONLY public.inv_log
 
 
 --
--- Name: inv_occ inv_occ_proj_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_occ inv_occ_proj_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_occ
@@ -11441,7 +16097,7 @@ ALTER TABLE ONLY public.inv_occ
 
 
 --
--- Name: inv_proj_items inv_proj_items_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_proj_items inv_proj_items_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_proj_items
@@ -11449,7 +16105,7 @@ ALTER TABLE ONLY public.inv_proj_items
 
 
 --
--- Name: inv_proj_items inv_proj_items_proj_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: inv_proj_items inv_proj_items_proj_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.inv_proj_items
@@ -11457,7 +16113,7 @@ ALTER TABLE ONLY public.inv_proj_items
 
 
 --
--- Name: monthly_reports monthly_reports_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: monthly_reports monthly_reports_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.monthly_reports
@@ -11465,7 +16121,7 @@ ALTER TABLE ONLY public.monthly_reports
 
 
 --
--- Name: monthly_reports monthly_reports_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: monthly_reports monthly_reports_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.monthly_reports
@@ -11473,7 +16129,7 @@ ALTER TABLE ONLY public.monthly_reports
 
 
 --
--- Name: part_drops part_drops_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: part_drops part_drops_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.part_drops
@@ -11481,7 +16137,7 @@ ALTER TABLE ONLY public.part_drops
 
 
 --
--- Name: part_sets part_sets_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: part_sets part_sets_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.part_sets
@@ -11489,7 +16145,7 @@ ALTER TABLE ONLY public.part_sets
 
 
 --
--- Name: pet_pending pet_pending_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: pet_pending pet_pending_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pet_pending
@@ -11497,7 +16153,7 @@ ALTER TABLE ONLY public.pet_pending
 
 
 --
--- Name: pet_pending pet_pending_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: pet_pending pet_pending_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pet_pending
@@ -11505,7 +16161,7 @@ ALTER TABLE ONLY public.pet_pending
 
 
 --
--- Name: pets pets_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: pets pets_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pets
@@ -11513,7 +16169,7 @@ ALTER TABLE ONLY public.pets
 
 
 --
--- Name: pets pets_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: pets pets_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.pets
@@ -11521,7 +16177,23 @@ ALTER TABLE ONLY public.pets
 
 
 --
--- Name: progress_archive progress_archive_stint_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: practice_open practice_open_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.practice_open
+    ADD CONSTRAINT practice_open_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id) ON DELETE CASCADE;
+
+
+--
+-- Name: practice_runs practice_runs_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.practice_runs
+    ADD CONSTRAINT practice_runs_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id) ON DELETE CASCADE;
+
+
+--
+-- Name: progress_archive progress_archive_stint_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.progress_archive
@@ -11529,7 +16201,7 @@ ALTER TABLE ONLY public.progress_archive
 
 
 --
--- Name: progress_archive progress_archive_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: progress_archive progress_archive_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.progress_archive
@@ -11537,7 +16209,7 @@ ALTER TABLE ONLY public.progress_archive
 
 
 --
--- Name: progress progress_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: progress progress_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.progress
@@ -11545,7 +16217,7 @@ ALTER TABLE ONLY public.progress
 
 
 --
--- Name: progress progress_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: progress progress_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.progress
@@ -11553,7 +16225,7 @@ ALTER TABLE ONLY public.progress
 
 
 --
--- Name: quiz_battles quiz_battles_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_battles quiz_battles_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_battles
@@ -11561,7 +16233,7 @@ ALTER TABLE ONLY public.quiz_battles
 
 
 --
--- Name: quiz_paid quiz_paid_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_paid quiz_paid_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_paid
@@ -11569,7 +16241,7 @@ ALTER TABLE ONLY public.quiz_paid
 
 
 --
--- Name: quiz_progress quiz_progress_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_progress quiz_progress_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_progress
@@ -11577,7 +16249,7 @@ ALTER TABLE ONLY public.quiz_progress
 
 
 --
--- Name: quiz_progress quiz_progress_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_progress quiz_progress_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_progress
@@ -11585,7 +16257,7 @@ ALTER TABLE ONLY public.quiz_progress
 
 
 --
--- Name: quiz_results quiz_results_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_results quiz_results_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_results
@@ -11593,7 +16265,7 @@ ALTER TABLE ONLY public.quiz_results
 
 
 --
--- Name: quiz_results quiz_results_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_results quiz_results_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_results
@@ -11601,7 +16273,7 @@ ALTER TABLE ONLY public.quiz_results
 
 
 --
--- Name: quiz_sessions quiz_sessions_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_sessions quiz_sessions_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_sessions
@@ -11609,7 +16281,7 @@ ALTER TABLE ONLY public.quiz_sessions
 
 
 --
--- Name: quiz_sessions quiz_sessions_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: quiz_sessions quiz_sessions_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.quiz_sessions
@@ -11617,7 +16289,7 @@ ALTER TABLE ONLY public.quiz_sessions
 
 
 --
--- Name: reward_log reward_log_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: reward_log reward_log_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.reward_log
@@ -11625,7 +16297,7 @@ ALTER TABLE ONLY public.reward_log
 
 
 --
--- Name: reward_log reward_log_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: reward_log reward_log_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.reward_log
@@ -11633,7 +16305,7 @@ ALTER TABLE ONLY public.reward_log
 
 
 --
--- Name: student_badges student_badges_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: student_badges student_badges_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.student_badges
@@ -11641,7 +16313,7 @@ ALTER TABLE ONLY public.student_badges
 
 
 --
--- Name: student_levels student_levels_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: student_levels student_levels_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.student_levels
@@ -11649,7 +16321,7 @@ ALTER TABLE ONLY public.student_levels
 
 
 --
--- Name: student_parts student_parts_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: student_parts student_parts_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.student_parts
@@ -11657,7 +16329,7 @@ ALTER TABLE ONLY public.student_parts
 
 
 --
--- Name: students students_auth_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: students students_auth_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.students
@@ -11665,7 +16337,7 @@ ALTER TABLE ONLY public.students
 
 
 --
--- Name: students students_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: students students_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.students
@@ -11673,7 +16345,7 @@ ALTER TABLE ONLY public.students
 
 
 --
--- Name: submissions submissions_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: submissions submissions_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.submissions
@@ -11681,7 +16353,7 @@ ALTER TABLE ONLY public.submissions
 
 
 --
--- Name: submissions submissions_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: submissions submissions_demo_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.submissions
@@ -11689,7 +16361,7 @@ ALTER TABLE ONLY public.submissions
 
 
 --
--- Name: submissions submissions_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: submissions submissions_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.submissions
@@ -11697,7 +16369,15 @@ ALTER TABLE ONLY public.submissions
 
 
 --
--- Name: takehome takehome_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: take_auth take_auth_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.take_auth
+    ADD CONSTRAINT take_auth_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id) ON DELETE CASCADE;
+
+
+--
+-- Name: takehome takehome_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.takehome
@@ -11705,7 +16385,7 @@ ALTER TABLE ONLY public.takehome
 
 
 --
--- Name: takehome takehome_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: takehome takehome_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.takehome
@@ -11713,7 +16393,7 @@ ALTER TABLE ONLY public.takehome
 
 
 --
--- Name: teacher_files teacher_files_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: teacher_files teacher_files_class_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.teacher_files
@@ -11721,7 +16401,7 @@ ALTER TABLE ONLY public.teacher_files
 
 
 --
--- Name: teachers teachers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: teachers teachers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.teachers
@@ -11729,777 +16409,1036 @@ ALTER TABLE ONLY public.teachers
 
 
 --
--- Name: app_secrets; Type: ROW SECURITY; Schema: private; Owner: -
+-- Name: bucket_lifecycle_states bucket_lifecycle_states_bucket_id_fkey; Type: FK CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
 --
 
-ALTER TABLE private.app_secrets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ONLY storage.bucket_lifecycle_states
+    ADD CONSTRAINT bucket_lifecycle_states_bucket_id_fkey FOREIGN KEY (bucket_id) REFERENCES storage.buckets(id) ON DELETE CASCADE;
+
 
 --
--- Name: backup_state; Type: ROW SECURITY; Schema: private; Owner: -
+-- Name: objects objects_bucketId_fkey; Type: FK CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
 --
 
-ALTER TABLE private.backup_state ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ONLY storage.objects
+    ADD CONSTRAINT "objects_bucketId_fkey" FOREIGN KEY (bucket_id) REFERENCES storage.buckets(id);
+
 
 --
--- Name: google; Type: ROW SECURITY; Schema: private; Owner: -
+-- Name: s3_multipart_uploads s3_multipart_uploads_bucket_id_fkey; Type: FK CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
 --
 
-ALTER TABLE private.google ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ONLY storage.s3_multipart_uploads
+    ADD CONSTRAINT s3_multipart_uploads_bucket_id_fkey FOREIGN KEY (bucket_id) REFERENCES storage.buckets(id);
+
 
 --
--- Name: ical_tokens; Type: ROW SECURITY; Schema: private; Owner: -
+-- Name: s3_multipart_uploads_parts s3_multipart_uploads_parts_bucket_id_fkey; Type: FK CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
 --
 
-ALTER TABLE private.ical_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ONLY storage.s3_multipart_uploads_parts
+    ADD CONSTRAINT s3_multipart_uploads_parts_bucket_id_fkey FOREIGN KEY (bucket_id) REFERENCES storage.buckets(id);
+
 
 --
--- Name: login_failures; Type: ROW SECURITY; Schema: private; Owner: -
+-- Name: s3_multipart_uploads_parts s3_multipart_uploads_parts_upload_id_fkey; Type: FK CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
 --
 
-ALTER TABLE private.login_failures ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ONLY storage.s3_multipart_uploads_parts
+    ADD CONSTRAINT s3_multipart_uploads_parts_upload_id_fkey FOREIGN KEY (upload_id) REFERENCES storage.s3_multipart_uploads(id) ON DELETE CASCADE;
+
 
 --
--- Name: teacher_activity; Type: ROW SECURITY; Schema: private; Owner: -
+-- Name: vector_indexes vector_indexes_bucket_id_fkey; Type: FK CONSTRAINT; Schema: storage; Owner: supabase_storage_admin
 --
 
-ALTER TABLE private.teacher_activity ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ONLY storage.vector_indexes
+    ADD CONSTRAINT vector_indexes_bucket_id_fkey FOREIGN KEY (bucket_id) REFERENCES storage.buckets_vectors(id);
+
 
 --
--- Name: games all_read; Type: POLICY; Schema: public; Owner: -
+-- Name: games all_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY all_read ON public.games FOR SELECT TO authenticated USING (true);
 
 
 --
--- Name: pet_items all_read; Type: POLICY; Schema: public; Owner: -
+-- Name: pet_items all_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY all_read ON public.pet_items FOR SELECT TO authenticated USING (true);
 
 
 --
--- Name: pet_sale all_read; Type: POLICY; Schema: public; Owner: -
+-- Name: pet_sale all_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY all_read ON public.pet_sale FOR SELECT TO authenticated USING (true);
 
 
 --
--- Name: app_settings; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: app_settings; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: battle_hits; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: battle_hits; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.battle_hits ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: battle_players; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: battle_players; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.battle_players ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: chal_review; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: chal_review; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.chal_review ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: chal_runs; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: chal_runs; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.chal_runs ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: class_notes; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: class_notes; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.class_notes ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: classes; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: class_plan_hist; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.class_plan_hist ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: classes; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.classes ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: code_file_versions; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: code_file_versions; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.code_file_versions ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: code_files; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: code_files; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.code_files ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: code_remarks; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: code_remarks; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.code_remarks ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: code_remarks code_remarks_teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: code_remarks code_remarks_teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY code_remarks_teacher_all ON public.code_remarks TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: compile_results; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: compile_results; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.compile_results ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: compile_results compile_results_teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: compile_results compile_results_teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY compile_results_teacher_all ON public.compile_results TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: daily_review; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: course_links; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.course_links ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: course_release; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.course_release ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: course_settings; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.course_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: course_weeks; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.course_weeks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: daily_review; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.daily_review ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: daily_sets; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: daily_sets; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.daily_sets ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: demo_members; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: demo_members; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.demo_members ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: det_bank; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: det_bank; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.det_bank ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: friend_events; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: friend_events; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.friend_events ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: friendships; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: friendships; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.friendships ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: game_stars; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: game_stars; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.game_stars ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: games; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: games; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.games ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: help_queue; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: help_queue; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.help_queue ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_alloc; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_alloc; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_alloc ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_bom; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_bom; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_bom ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_deliv; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_deliv; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_deliv ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_items; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_items; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_items ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_log; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_log; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_log ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_occ; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_occ; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_occ ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_proj; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_proj; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_proj ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inv_proj_items; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: inv_proj_items; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.inv_proj_items ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: monthly_reports; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: monthly_reports; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.monthly_reports ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: part_drops; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: part_drops; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.part_drops ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: part_sets; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: part_sets; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.part_sets ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: pet_items; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: pet_items; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.pet_items ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: pet_pending; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: pet_pending; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.pet_pending ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: pet_sale; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: pet_sale; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.pet_sale ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: pets; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: pets; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.pets ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: presence; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: practice_bank; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.practice_bank ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: practice_open; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.practice_open ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: practice_runs; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.practice_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: presence; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.presence ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: progress; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: progress; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.progress ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: progress_archive; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: progress_archive; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.progress_archive ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: push_subs; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: push_subs; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.push_subs ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_bank_default; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_bank_default; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_bank_default ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_bank_edit; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_bank_edit; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_bank_edit ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_battles; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_battles; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_battles ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_enemy_edit; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_enemy_edit; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_enemy_edit ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_paid; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_paid; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_paid ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_progress; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_progress; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_progress ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_results; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_results; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_results ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: quiz_sessions; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: quiz_sessions; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.quiz_sessions ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: monthly_reports reports: teacher all; Type: POLICY; Schema: public; Owner: -
+-- Name: course_settings read_all; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY read_all ON public.course_settings FOR SELECT TO authenticated USING (true);
+
+
+--
+-- Name: course_weeks read_all; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY read_all ON public.course_weeks FOR SELECT TO authenticated USING (true);
+
+
+--
+-- Name: monthly_reports reports: teacher all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY "reports: teacher all" ON public.monthly_reports TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: reward_log; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: reward_log; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.reward_log ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: student_badges; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: student_badges; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.student_badges ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: student_levels; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: student_levels; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.student_levels ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: student_parts; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: student_parts; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.student_parts ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: students; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: students; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: submissions; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: submissions; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.submissions ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: takehome; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: take_auth; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.take_auth ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: takehome; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.takehome ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: app_settings teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: app_settings teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.app_settings TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: battle_hits teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: battle_hits teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.battle_hits TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: battle_players teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: battle_players teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.battle_players TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: class_notes teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: class_notes teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.class_notes TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: classes teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: classes teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.classes TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: demo_members teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: demo_members teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.demo_members TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: game_stars teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: game_stars teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.game_stars TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: games teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: games teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.games TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: help_queue teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: help_queue teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.help_queue TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: inv_bom teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_bom teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.inv_bom TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: inv_items teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_items teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.inv_items TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: pet_items teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: pet_items teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.pet_items TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: pet_pending teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: pet_pending teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.pet_pending TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: pets teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: pets teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.pets TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: progress teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: progress teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.progress TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: push_subs teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: push_subs teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.push_subs TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_bank_default teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_bank_default teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_bank_default TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_bank_edit teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_bank_edit teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_bank_edit TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_battles teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_battles teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_battles TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_enemy_edit teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_enemy_edit teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_enemy_edit TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_paid teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_paid teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_paid TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_progress teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_progress teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_progress TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_results teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_results teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_results TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: quiz_sessions teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: quiz_sessions teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.quiz_sessions TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: reward_log teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: reward_log teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.reward_log TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: students teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: students teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.students TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: submissions teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: submissions teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.submissions TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: takehome teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: take_auth teacher_all; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY teacher_all ON public.take_auth TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
+
+
+--
+-- Name: takehome teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.takehome TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: teacher_files teacher_all; Type: POLICY; Schema: public; Owner: -
+-- Name: teacher_files teacher_all; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_all ON public.teacher_files TO authenticated USING (public.is_teacher()) WITH CHECK (public.is_teacher());
 
 
 --
--- Name: teacher_files; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: teacher_files; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.teacher_files ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: chal_runs teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: chal_runs teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.chal_runs FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: code_file_versions teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: class_plan_hist teacher_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY teacher_read ON public.class_plan_hist FOR SELECT TO authenticated USING (public.is_teacher());
+
+
+--
+-- Name: code_file_versions teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.code_file_versions FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: code_files teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: code_files teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.code_files FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: daily_review teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: course_links teacher_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY teacher_read ON public.course_links FOR SELECT TO authenticated USING (public.is_teacher());
+
+
+--
+-- Name: course_release teacher_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY teacher_read ON public.course_release FOR SELECT TO authenticated USING (public.is_teacher());
+
+
+--
+-- Name: daily_review teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.daily_review FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: daily_sets teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: daily_sets teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.daily_sets FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: det_bank teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: det_bank teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.det_bank FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: friend_events teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: friend_events teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.friend_events FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: friendships teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: friendships teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.friendships FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: inv_alloc teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_alloc teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.inv_alloc FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: inv_deliv teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_deliv teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.inv_deliv FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: inv_log teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_log teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.inv_log FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: inv_occ teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_occ teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.inv_occ FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: inv_proj teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_proj teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.inv_proj FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: inv_proj_items teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: inv_proj_items teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.inv_proj_items FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: part_drops teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: part_drops teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.part_drops FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: part_sets teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: part_sets teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.part_sets FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: progress_archive teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: practice_bank teacher_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY teacher_read ON public.practice_bank FOR SELECT TO authenticated USING (public.is_teacher());
+
+
+--
+-- Name: practice_open teacher_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY teacher_read ON public.practice_open FOR SELECT TO authenticated USING (public.is_teacher());
+
+
+--
+-- Name: practice_runs teacher_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY teacher_read ON public.practice_runs FOR SELECT TO authenticated USING (public.is_teacher());
+
+
+--
+-- Name: progress_archive teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.progress_archive FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: student_badges teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: student_badges teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.student_badges FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: student_levels teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: student_levels teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.student_levels FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: student_parts teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: student_parts teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.student_parts FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: wire_bank teacher_read; Type: POLICY; Schema: public; Owner: -
+-- Name: wire_bank teacher_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY teacher_read ON public.wire_bank FOR SELECT TO authenticated USING (public.is_teacher());
 
 
 --
--- Name: teachers; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: teachers; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.teachers ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: wire_bank; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: wire_bank; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
 ALTER TABLE public.wire_bank ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: SCHEMA public; Type: ACL; Schema: -; Owner: -
+-- Name: objects assets: player read; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "assets: player read" ON storage.objects FOR SELECT TO authenticated USING (((bucket_id = 'private-assets'::text) AND public.can_read_asset(name)));
+
+
+--
+-- Name: objects assets: teacher all; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "assets: teacher all" ON storage.objects TO authenticated USING (((bucket_id = 'private-assets'::text) AND public.is_teacher())) WITH CHECK (((bucket_id = 'private-assets'::text) AND public.is_teacher()));
+
+
+--
+-- Name: bucket_lifecycle_states; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.bucket_lifecycle_states ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: buckets; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: buckets_analytics; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.buckets_analytics ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: buckets_vectors; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.buckets_vectors ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: lifecycle_abandoned_artifacts; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.lifecycle_abandoned_artifacts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: migrations; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.migrations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: objects; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: objects report photos: in a live report; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "report photos: in a live report" ON storage.objects FOR SELECT TO authenticated, anon USING (((bucket_id = 'report-photos'::text) AND public.report_photo_ok(name)));
+
+
+--
+-- Name: objects report photos: teacher all; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "report photos: teacher all" ON storage.objects TO authenticated USING (((bucket_id = 'report-photos'::text) AND public.is_teacher())) WITH CHECK (((bucket_id = 'report-photos'::text) AND public.is_teacher()));
+
+
+--
+-- Name: s3_multipart_uploads; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.s3_multipart_uploads ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: s3_multipart_uploads_parts; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.s3_multipart_uploads_parts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: objects student files: own delete; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "student files: own delete" ON storage.objects FOR DELETE TO authenticated USING (((bucket_id = 'student-files'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text)));
+
+
+--
+-- Name: objects student files: own upload; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "student files: own upload" ON storage.objects FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'student-files'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text)));
+
+
+--
+-- Name: objects student files: read; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "student files: read" ON storage.objects FOR SELECT TO authenticated USING (((bucket_id = 'student-files'::text) AND public.can_read_student_file(name)));
+
+
+--
+-- Name: objects student files: teacher read; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "student files: teacher read" ON storage.objects FOR SELECT TO authenticated USING (((bucket_id = 'student-files'::text) AND public.is_teacher()));
+
+
+--
+-- Name: objects teacher files: student read; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "teacher files: student read" ON storage.objects FOR SELECT TO authenticated USING (((bucket_id = 'teacher-files'::text) AND public.can_read_file(name)));
+
+
+--
+-- Name: objects teacher files: teacher all; Type: POLICY; Schema: storage; Owner: supabase_storage_admin
+--
+
+CREATE POLICY "teacher files: teacher all" ON storage.objects TO authenticated USING (((bucket_id = 'teacher-files'::text) AND public.is_teacher())) WITH CHECK (((bucket_id = 'teacher-files'::text) AND public.is_teacher()));
+
+
+--
+-- Name: vector_indexes; Type: ROW SECURITY; Schema: storage; Owner: supabase_storage_admin
+--
+
+ALTER TABLE storage.vector_indexes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: SCHEMA public; Type: ACL; Schema: -; Owner: pg_database_owner
 --
 
 GRANT USAGE ON SCHEMA public TO postgres;
@@ -12509,21 +17448,43 @@ GRANT USAGE ON SCHEMA public TO service_role;
 
 
 --
--- Name: FUNCTION _class_plan(p_id uuid, p_to date); Type: ACL; Schema: public; Owner: -
+-- Name: SCHEMA storage; Type: ACL; Schema: -; Owner: supabase_admin
+--
+
+GRANT USAGE ON SCHEMA storage TO postgres WITH GRANT OPTION;
+GRANT USAGE ON SCHEMA storage TO anon;
+GRANT USAGE ON SCHEMA storage TO authenticated;
+GRANT USAGE ON SCHEMA storage TO service_role;
+GRANT ALL ON SCHEMA storage TO supabase_storage_admin WITH GRANT OPTION;
+GRANT ALL ON SCHEMA storage TO dashboard_user;
+
+
+--
+-- Name: FUNCTION _class_off(p_class uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._class_off(p_class uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._class_off(p_class uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION _class_plan(p_id uuid, p_to date); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._class_plan(p_id uuid, p_to date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._class_plan(p_id uuid, p_to date) TO service_role;
 
 
 --
--- Name: FUNCTION _class_plan_base(p_id uuid, p_to date); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _class_plan_base(p_id uuid, p_to date); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._class_plan_base(p_id uuid, p_to date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._class_plan_base(p_id uuid, p_to date) TO service_role;
 
 
 --
--- Name: FUNCTION _inv_deliv_line(p_row jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _inv_deliv_line(p_row jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._inv_deliv_line(p_row jsonb) FROM PUBLIC;
@@ -12531,7 +17492,7 @@ GRANT ALL ON FUNCTION public._inv_deliv_line(p_row jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION _inv_events(p_days integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _inv_events(p_days integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._inv_events(p_days integer) FROM PUBLIC;
@@ -12539,7 +17500,15 @@ GRANT ALL ON FUNCTION public._inv_events(p_days integer) TO service_role;
 
 
 --
--- Name: FUNCTION _inv_occ_release_plan(p_lines jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _inv_hold_span(p_level text, p_wa text, p_wb text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._inv_hold_span(p_level text, p_wa text, p_wb text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._inv_hold_span(p_level text, p_wa text, p_wb text) TO service_role;
+
+
+--
+-- Name: FUNCTION _inv_occ_release_plan(p_lines jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._inv_occ_release_plan(p_lines jsonb) FROM PUBLIC;
@@ -12547,7 +17516,7 @@ GRANT ALL ON FUNCTION public._inv_occ_release_plan(p_lines jsonb) TO service_rol
 
 
 --
--- Name: FUNCTION _inv_occ_take(p_id uuid, p_item text, p_qty integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _inv_occ_take(p_id uuid, p_item text, p_qty integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._inv_occ_take(p_id uuid, p_item text, p_qty integer) FROM PUBLIC;
@@ -12555,7 +17524,7 @@ GRANT ALL ON FUNCTION public._inv_occ_take(p_id uuid, p_item text, p_qty integer
 
 
 --
--- Name: FUNCTION _inv_pool(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _inv_pool(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._inv_pool() FROM PUBLIC;
@@ -12563,56 +17532,117 @@ GRANT ALL ON FUNCTION public._inv_pool() TO service_role;
 
 
 --
--- Name: FUNCTION _rev_cur(p_kind text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _lv_off(p_level text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._lv_off(p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._lv_off(p_level text) TO service_role;
+
+
+--
+-- Name: FUNCTION _plan_freeze(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._plan_freeze() FROM PUBLIC;
+GRANT ALL ON FUNCTION public._plan_freeze() TO service_role;
+
+
+--
+-- Name: FUNCTION _rev_cur(p_kind text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._rev_cur(p_kind text) FROM PUBLIC;
 
 
 --
--- Name: TABLE chal_review; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE chal_review; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.chal_review TO service_role;
 
 
 --
--- Name: FUNCTION _rev_det_view(me jsonb, rr public.chal_review); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _rev_det_view(me jsonb, rr public.chal_review); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._rev_det_view(me jsonb, rr public.chal_review) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION _rev_pay(me jsonb, rr public.chal_review, p_full boolean, p_title text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _rev_pay(me jsonb, rr public.chal_review, p_full boolean, p_title text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._rev_pay(me jsonb, rr public.chal_review, p_full boolean, p_title text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION _rev_pick(me jsonb, p_kind text, p_wk date); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _rev_pick(me jsonb, p_kind text, p_wk date); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._rev_pick(me jsonb, p_kind text, p_wk date) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION _rev_state(me jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _rev_state(me jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._rev_state(me jsonb) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION _rev_wire_view(rr public.chal_review); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _rev_wire_view(rr public.chal_review); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._rev_wire_view(rr public.chal_review) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION _take_pickable(p_level text, p_max integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _rt_ping(p_topic text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._rt_ping(p_topic text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION _rt_trg(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._rt_trg() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION _special_day(p_class uuid, p_day date); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._special_day(p_class uuid, p_day date) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION _take_can(p_student uuid, p_day date, p_level text, p_week text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._take_can(p_student uuid, p_day date, p_level text, p_week text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._take_can(p_student uuid, p_day date, p_level text, p_week text) TO service_role;
+
+
+--
+-- Name: FUNCTION _take_is_gift(p_level text, p_weeks text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._take_is_gift(p_level text, p_weeks text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._take_is_gift(p_level text, p_weeks text[]) TO service_role;
+
+
+--
+-- Name: FUNCTION _take_options(p_student uuid, p_day date); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._take_options(p_student uuid, p_day date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._take_options(p_student uuid, p_day date) TO service_role;
+
+
+--
+-- Name: FUNCTION _take_pickable(p_level text, p_max integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._take_pickable(p_level text, p_max integer) FROM PUBLIC;
@@ -12620,23 +17650,23 @@ GRANT ALL ON FUNCTION public._take_pickable(p_level text, p_max integer) TO serv
 
 
 --
--- Name: FUNCTION _take_round_extra(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _take_round_extra(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public._take_round_extra(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public._take_round_extra(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean) TO service_role;
-
-
---
--- Name: FUNCTION _take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_by text, p_force boolean); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public._take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_by text, p_force boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public._take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_by text, p_force boolean) TO service_role;
+REVOKE ALL ON FUNCTION public._take_round_extra(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._take_round_extra(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_remove uuid, p_by text, p_force boolean) TO service_role;
 
 
 --
--- Name: FUNCTION _take_rounds(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _take_round_set(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_by text, p_force boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._take_round_set(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_by text, p_force boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._take_round_set(p_student uuid, p_round integer, p_level text, p_week text, p_project text, p_by text, p_force boolean) TO service_role;
+
+
+--
+-- Name: FUNCTION _take_rounds(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public._take_rounds(p_student uuid) FROM PUBLIC;
@@ -12644,7 +17674,15 @@ GRANT ALL ON FUNCTION public._take_rounds(p_student uuid) TO service_role;
 
 
 --
--- Name: FUNCTION apply_checks_internal(p_student uuid, p_week text, p_class uuid, p_date date, p_unchecked_task text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION _take_works(p_level text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public._take_works(p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._take_works(p_level text) TO service_role;
+
+
+--
+-- Name: FUNCTION apply_checks_internal(p_student uuid, p_week text, p_class uuid, p_date date, p_unchecked_task text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.apply_checks_internal(p_student uuid, p_week text, p_class uuid, p_date date, p_unchecked_task text) FROM PUBLIC;
@@ -12652,7 +17690,7 @@ GRANT ALL ON FUNCTION public.apply_checks_internal(p_student uuid, p_week text, 
 
 
 --
--- Name: FUNCTION ask_help(p_task text, p_problem text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION ask_help(p_task text, p_problem text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.ask_help(p_task text, p_problem text) FROM PUBLIC;
@@ -12661,7 +17699,7 @@ GRANT ALL ON FUNCTION public.ask_help(p_task text, p_problem text) TO authentica
 
 
 --
--- Name: FUNCTION att_best_run(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION att_best_run(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.att_best_run(p_student uuid) FROM PUBLIC;
@@ -12669,21 +17707,22 @@ GRANT ALL ON FUNCTION public.att_best_run(p_student uuid) TO service_role;
 
 
 --
--- Name: FUNCTION auto_class_tick(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION auto_class_tick(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.auto_class_tick() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.auto_class_tick() TO service_role;
 
 
 --
--- Name: FUNCTION auto_class_tick_now(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION auto_class_tick_now(); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.auto_class_tick_now() TO authenticated;
 
 
 --
--- Name: FUNCTION backup_status(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION backup_status(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.backup_status() FROM PUBLIC;
@@ -12692,7 +17731,7 @@ GRANT ALL ON FUNCTION public.backup_status() TO service_role;
 
 
 --
--- Name: FUNCTION badge_check_internal(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION badge_check_internal(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.badge_check_internal(p_student uuid) FROM PUBLIC;
@@ -12700,7 +17739,7 @@ GRANT ALL ON FUNCTION public.badge_check_internal(p_student uuid) TO service_rol
 
 
 --
--- Name: FUNCTION badge_defs(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION badge_defs(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.badge_defs() FROM PUBLIC;
@@ -12709,7 +17748,7 @@ GRANT ALL ON FUNCTION public.badge_defs() TO authenticated;
 
 
 --
--- Name: FUNCTION badge_pick(p_ids text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION badge_pick(p_ids text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.badge_pick(p_ids text[]) FROM PUBLIC;
@@ -12718,7 +17757,7 @@ GRANT ALL ON FUNCTION public.badge_pick(p_ids text[]) TO authenticated;
 
 
 --
--- Name: TABLE quiz_battles; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_battles; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.quiz_battles TO authenticated;
@@ -12726,7 +17765,7 @@ GRANT ALL ON TABLE public.quiz_battles TO service_role;
 
 
 --
--- Name: FUNCTION battle_active(p_sess uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_active(p_sess uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_active(p_sess uuid) FROM PUBLIC;
@@ -12734,7 +17773,7 @@ GRANT ALL ON FUNCTION public.battle_active(p_sess uuid) TO service_role;
 
 
 --
--- Name: FUNCTION battle_answer(p_sid uuid, p_pos integer, p_answer text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_answer(p_sid uuid, p_pos integer, p_answer text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_answer(p_sid uuid, p_pos integer, p_answer text) FROM PUBLIC;
@@ -12743,7 +17782,7 @@ GRANT ALL ON FUNCTION public.battle_answer(p_sid uuid, p_pos integer, p_answer t
 
 
 --
--- Name: FUNCTION battle_check_done_internal(p_battle uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_check_done_internal(p_battle uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_check_done_internal(p_battle uuid) FROM PUBLIC;
@@ -12751,7 +17790,7 @@ GRANT ALL ON FUNCTION public.battle_check_done_internal(p_battle uuid) TO servic
 
 
 --
--- Name: FUNCTION battle_finish_player_internal(p_battle uuid, p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_finish_player_internal(p_battle uuid, p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_finish_player_internal(p_battle uuid, p_student uuid) FROM PUBLIC;
@@ -12759,7 +17798,7 @@ GRANT ALL ON FUNCTION public.battle_finish_player_internal(p_battle uuid, p_stud
 
 
 --
--- Name: FUNCTION battle_limit(q jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_limit(q jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_limit(q jsonb) FROM PUBLIC;
@@ -12768,14 +17807,14 @@ GRANT ALL ON FUNCTION public.battle_limit(q jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION battle_new_internal(p_sess uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_new_internal(p_sess uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_new_internal(p_sess uuid) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION battle_over_internal(p_battle uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_over_internal(p_battle uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_over_internal(p_battle uuid) FROM PUBLIC;
@@ -12783,7 +17822,7 @@ GRANT ALL ON FUNCTION public.battle_over_internal(p_battle uuid) TO service_role
 
 
 --
--- Name: FUNCTION battle_pct(b public.quiz_battles); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_pct(b public.quiz_battles); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_pct(b public.quiz_battles) FROM PUBLIC;
@@ -12791,7 +17830,7 @@ GRANT ALL ON FUNCTION public.battle_pct(b public.quiz_battles) TO service_role;
 
 
 --
--- Name: FUNCTION battle_speed(elapsed numeric, lim integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_speed(elapsed numeric, lim integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_speed(elapsed numeric, lim integer) FROM PUBLIC;
@@ -12800,7 +17839,7 @@ GRANT ALL ON FUNCTION public.battle_speed(elapsed numeric, lim integer) TO servi
 
 
 --
--- Name: FUNCTION battle_tick_internal(p_battle uuid, p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION battle_tick_internal(p_battle uuid, p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.battle_tick_internal(p_battle uuid, p_student uuid) FROM PUBLIC;
@@ -12808,7 +17847,7 @@ GRANT ALL ON FUNCTION public.battle_tick_internal(p_battle uuid, p_student uuid)
 
 
 --
--- Name: FUNCTION bond_add_internal(p_pet uuid, p_kind text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION bond_add_internal(p_pet uuid, p_kind text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.bond_add_internal(p_pet uuid, p_kind text) FROM PUBLIC;
@@ -12816,7 +17855,7 @@ GRANT ALL ON FUNCTION public.bond_add_internal(p_pet uuid, p_kind text) TO servi
 
 
 --
--- Name: FUNCTION bond_add_who_internal(p_student uuid, p_demo uuid, p_kind text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION bond_add_who_internal(p_student uuid, p_demo uuid, p_kind text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.bond_add_who_internal(p_student uuid, p_demo uuid, p_kind text) FROM PUBLIC;
@@ -12824,7 +17863,7 @@ GRANT ALL ON FUNCTION public.bond_add_who_internal(p_student uuid, p_demo uuid, 
 
 
 --
--- Name: FUNCTION bond_lv(b integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION bond_lv(b integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.bond_lv(b integer) FROM PUBLIC;
@@ -12833,7 +17872,7 @@ GRANT ALL ON FUNCTION public.bond_lv(b integer) TO authenticated;
 
 
 --
--- Name: FUNCTION bond_name(lv integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION bond_name(lv integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.bond_name(lv integer) FROM PUBLIC;
@@ -12842,7 +17881,7 @@ GRANT ALL ON FUNCTION public.bond_name(lv integer) TO authenticated;
 
 
 --
--- Name: FUNCTION bond_need(lv integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION bond_need(lv integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.bond_need(lv integer) FROM PUBLIC;
@@ -12851,7 +17890,7 @@ GRANT ALL ON FUNCTION public.bond_need(lv integer) TO authenticated;
 
 
 --
--- Name: FUNCTION bond_tick_internal(p_pet uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION bond_tick_internal(p_pet uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.bond_tick_internal(p_pet uuid) FROM PUBLIC;
@@ -12859,7 +17898,7 @@ GRANT ALL ON FUNCTION public.bond_tick_internal(p_pet uuid) TO service_role;
 
 
 --
--- Name: FUNCTION can_read_asset(path text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION can_read_asset(path text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.can_read_asset(path text) FROM PUBLIC;
@@ -12868,7 +17907,7 @@ GRANT ALL ON FUNCTION public.can_read_asset(path text) TO service_role;
 
 
 --
--- Name: FUNCTION can_read_file(path text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION can_read_file(path text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.can_read_file(path text) FROM PUBLIC;
@@ -12877,7 +17916,7 @@ GRANT ALL ON FUNCTION public.can_read_file(path text) TO service_role;
 
 
 --
--- Name: FUNCTION cancel_help(p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION cancel_help(p_id uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.cancel_help(p_id uuid) FROM PUBLIC;
@@ -12886,7 +17925,7 @@ GRANT ALL ON FUNCTION public.cancel_help(p_id uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION chal_bank_import(p_kind text, p_bank jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_bank_import(p_kind text, p_bank jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_bank_import(p_kind text, p_bank jsonb) FROM PUBLIC;
@@ -12894,7 +17933,7 @@ GRANT ALL ON FUNCTION public.chal_bank_import(p_kind text, p_bank jsonb) TO auth
 
 
 --
--- Name: FUNCTION chal_class_view(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_class_view(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_class_view(p_class uuid) FROM PUBLIC;
@@ -12902,7 +17941,7 @@ GRANT ALL ON FUNCTION public.chal_class_view(p_class uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION chal_list(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_list(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_list() FROM PUBLIC;
@@ -12910,14 +17949,14 @@ GRANT ALL ON FUNCTION public.chal_list() TO authenticated;
 
 
 --
--- Name: FUNCTION chal_me(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_me(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_me() FROM PUBLIC;
 
 
 --
--- Name: TABLE chal_runs; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE chal_runs; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.chal_runs TO authenticated;
@@ -12925,35 +17964,35 @@ GRANT ALL ON TABLE public.chal_runs TO service_role;
 
 
 --
--- Name: FUNCTION chal_pay(me jsonb, r public.chal_runs, p_full boolean, p_title text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_pay(me jsonb, r public.chal_runs, p_full boolean, p_title text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_pay(me jsonb, r public.chal_runs, p_full boolean, p_title text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION chal_run_get(me jsonb, p_kind text, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_run_get(me jsonb, p_kind text, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_run_get(me jsonb, p_kind text, p_week text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION chal_run_new(me jsonb, p_kind text, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_run_new(me jsonb, p_kind text, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_run_new(me jsonb, p_kind text, p_week text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION chal_week_ok(me jsonb, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION chal_week_ok(me jsonb, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.chal_week_ok(me jsonb, p_week text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION change_my_pin(p_old text, p_new text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION change_my_pin(p_old text, p_new text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.change_my_pin(p_old text, p_new text) FROM PUBLIC;
@@ -12962,7 +18001,7 @@ GRANT ALL ON FUNCTION public.change_my_pin(p_old text, p_new text) TO service_ro
 
 
 --
--- Name: FUNCTION check_submission(p_id uuid, p_checked boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION check_submission(p_id uuid, p_checked boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.check_submission(p_id uuid, p_checked boolean) FROM PUBLIC;
@@ -12971,14 +18010,21 @@ GRANT ALL ON FUNCTION public.check_submission(p_id uuid, p_checked boolean) TO s
 
 
 --
--- Name: FUNCTION class_plan(p_id uuid, p_to date); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION class_plan(p_id uuid, p_to date); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.class_plan(p_id uuid, p_to date) TO authenticated;
 
 
 --
--- Name: FUNCTION classes_mark_absent(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION classes_guard_past(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.classes_guard_past() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION classes_mark_absent(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.classes_mark_absent() FROM PUBLIC;
@@ -12986,7 +18032,7 @@ GRANT ALL ON FUNCTION public.classes_mark_absent() TO service_role;
 
 
 --
--- Name: FUNCTION classes_quiz_follow(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION classes_quiz_follow(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.classes_quiz_follow() FROM PUBLIC;
@@ -12994,21 +18040,21 @@ GRANT ALL ON FUNCTION public.classes_quiz_follow() TO service_role;
 
 
 --
--- Name: FUNCTION code_lib_internal(p_sid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION code_lib_internal(p_sid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.code_lib_internal(p_sid uuid) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION compile_results_trim(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION compile_results_trim(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.compile_results_trim() FROM PUBLIC;
 
 
 --
--- Name: FUNCTION complete_rank(t text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION complete_rank(t text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.complete_rank(t text) FROM PUBLIC;
@@ -13017,7 +18063,7 @@ GRANT ALL ON FUNCTION public.complete_rank(t text) TO service_role;
 
 
 --
--- Name: FUNCTION complete_text(r integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION complete_text(r integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.complete_text(r integer) FROM PUBLIC;
@@ -13026,7 +18072,7 @@ GRANT ALL ON FUNCTION public.complete_text(r integer) TO service_role;
 
 
 --
--- Name: FUNCTION confirm_progress(p_student uuid, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION confirm_progress(p_student uuid, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.confirm_progress(p_student uuid, p_week text) FROM PUBLIC;
@@ -13035,7 +18081,70 @@ GRANT ALL ON FUNCTION public.confirm_progress(p_student uuid, p_week text) TO se
 
 
 --
--- Name: FUNCTION daily_best_run(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION course_get(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.course_get() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.course_get() TO authenticated;
+
+
+--
+-- Name: FUNCTION course_import(p_rows jsonb, p_settings jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.course_import(p_rows jsonb, p_settings jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.course_import(p_rows jsonb, p_settings jsonb) TO authenticated;
+
+
+--
+-- Name: FUNCTION course_links_replace(p_files jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.course_links_replace(p_files jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.course_links_replace(p_files jsonb) TO authenticated;
+
+
+--
+-- Name: FUNCTION course_off_set(p_level text, p_weeks text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.course_off_set(p_level text, p_weeks text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.course_off_set(p_level text, p_weeks text[]) TO authenticated;
+
+
+--
+-- Name: FUNCTION course_release_set(p_class uuid, p_week text, p_on boolean, p_what text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.course_release_set(p_class uuid, p_week text, p_on boolean, p_what text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.course_release_set(p_class uuid, p_week text, p_on boolean, p_what text) TO authenticated;
+
+
+--
+-- Name: FUNCTION course_task_rank(t text); Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON FUNCTION public.course_task_rank(t text) TO authenticated;
+
+
+--
+-- Name: FUNCTION course_week_set(p_level text, p_week text, p_topic text, p_ch1 text, p_ch2 text, p_work text, p_kind text, p_note text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.course_week_set(p_level text, p_week text, p_topic text, p_ch1 text, p_ch2 text, p_work text, p_kind text, p_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.course_week_set(p_level text, p_week text, p_topic text, p_ch1 text, p_ch2 text, p_work text, p_kind text, p_note text) TO authenticated;
+
+
+--
+-- Name: FUNCTION course_week_taught(p_level text, p_week text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.course_week_taught(p_level text, p_week text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.course_week_taught(p_level text, p_week text) TO authenticated;
+
+
+--
+-- Name: FUNCTION daily_best_run(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.daily_best_run(p_student uuid) FROM PUBLIC;
@@ -13043,7 +18152,7 @@ GRANT ALL ON FUNCTION public.daily_best_run(p_student uuid) TO service_role;
 
 
 --
--- Name: FUNCTION daily_get(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION daily_get(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.daily_get() FROM PUBLIC;
@@ -13051,14 +18160,14 @@ GRANT ALL ON FUNCTION public.daily_get() TO authenticated;
 
 
 --
--- Name: FUNCTION daily_q(p_qid text, p_src text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION daily_q(p_qid text, p_src text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.daily_q(p_qid text, p_src text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION daily_status(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION daily_status(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.daily_status() FROM PUBLIC;
@@ -13066,14 +18175,14 @@ GRANT ALL ON FUNCTION public.daily_status() TO authenticated;
 
 
 --
--- Name: FUNCTION daily_streak(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION daily_streak(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.daily_streak(p_student uuid) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION daily_submit(p_answers text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION daily_submit(p_answers text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.daily_submit(p_answers text[]) FROM PUBLIC;
@@ -13081,14 +18190,14 @@ GRANT ALL ON FUNCTION public.daily_submit(p_answers text[]) TO authenticated;
 
 
 --
--- Name: FUNCTION daily_view(p_student uuid, p_day date); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION daily_view(p_student uuid, p_day date); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.daily_view(p_student uuid, p_day date) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION demo_classmates(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_classmates(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_classmates() FROM PUBLIC;
@@ -13097,7 +18206,7 @@ GRANT ALL ON FUNCTION public.demo_classmates() TO service_role;
 
 
 --
--- Name: FUNCTION demo_clear(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_clear(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_clear(p_class uuid) FROM PUBLIC;
@@ -13106,7 +18215,7 @@ GRANT ALL ON FUNCTION public.demo_clear(p_class uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION demo_default_games(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_default_games(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_default_games() FROM PUBLIC;
@@ -13114,7 +18223,7 @@ GRANT ALL ON FUNCTION public.demo_default_games() TO service_role;
 
 
 --
--- Name: FUNCTION demo_my_submissions(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_my_submissions(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_my_submissions() FROM PUBLIC;
@@ -13123,7 +18232,7 @@ GRANT ALL ON FUNCTION public.demo_my_submissions() TO service_role;
 
 
 --
--- Name: FUNCTION demo_pet_transfer(p_member uuid, p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_pet_transfer(p_member uuid, p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_pet_transfer(p_member uuid, p_student uuid) FROM PUBLIC;
@@ -13132,7 +18241,7 @@ GRANT ALL ON FUNCTION public.demo_pet_transfer(p_member uuid, p_student uuid) TO
 
 
 --
--- Name: FUNCTION demo_sub_pet_reward(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_sub_pet_reward(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_sub_pet_reward() FROM PUBLIC;
@@ -13140,7 +18249,7 @@ GRANT ALL ON FUNCTION public.demo_sub_pet_reward() TO service_role;
 
 
 --
--- Name: FUNCTION demo_submit(p_task text, p_board text, p_problem text, p_code text, p_log text, p_partners text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_submit(p_task text, p_board text, p_problem text, p_code text, p_log text, p_partners text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_submit(p_task text, p_board text, p_problem text, p_code text, p_log text, p_partners text[]) FROM PUBLIC;
@@ -13149,7 +18258,7 @@ GRANT ALL ON FUNCTION public.demo_submit(p_task text, p_board text, p_problem te
 
 
 --
--- Name: FUNCTION demo_task_names(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION demo_task_names(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.demo_task_names(p_class uuid) FROM PUBLIC;
@@ -13158,7 +18267,7 @@ GRANT ALL ON FUNCTION public.demo_task_names(p_class uuid) TO service_role;
 
 
 --
--- Name: FUNCTION det_fix(p_week text, p_answer text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION det_fix(p_week text, p_answer text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.det_fix(p_week text, p_answer text) FROM PUBLIC;
@@ -13166,7 +18275,7 @@ GRANT ALL ON FUNCTION public.det_fix(p_week text, p_answer text) TO authenticate
 
 
 --
--- Name: FUNCTION det_get(p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION det_get(p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.det_get(p_week text) FROM PUBLIC;
@@ -13174,7 +18283,7 @@ GRANT ALL ON FUNCTION public.det_get(p_week text) TO authenticated;
 
 
 --
--- Name: FUNCTION det_hint(p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION det_hint(p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.det_hint(p_week text) FROM PUBLIC;
@@ -13182,7 +18291,7 @@ GRANT ALL ON FUNCTION public.det_hint(p_week text) TO authenticated;
 
 
 --
--- Name: FUNCTION det_line(p_week text, p_line integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION det_line(p_week text, p_line integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.det_line(p_week text, p_line integer) FROM PUBLIC;
@@ -13190,14 +18299,14 @@ GRANT ALL ON FUNCTION public.det_line(p_week text, p_line integer) TO authentica
 
 
 --
--- Name: FUNCTION det_view(me jsonb, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION det_view(me jsonb, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.det_view(me jsonb, p_week text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION fr_cls_name(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION fr_cls_name(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.fr_cls_name(p_class uuid) FROM PUBLIC;
@@ -13205,7 +18314,7 @@ GRANT ALL ON FUNCTION public.fr_cls_name(p_class uuid) TO service_role;
 
 
 --
--- Name: FUNCTION fr_event_internal(p_fid uuid, p_from uuid, p_to uuid, p_kind text, p_item text, p_n integer, p_pts integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION fr_event_internal(p_fid uuid, p_from uuid, p_to uuid, p_kind text, p_item text, p_n integer, p_pts integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.fr_event_internal(p_fid uuid, p_from uuid, p_to uuid, p_kind text, p_item text, p_n integer, p_pts integer) FROM PUBLIC;
@@ -13213,7 +18322,7 @@ GRANT ALL ON FUNCTION public.fr_event_internal(p_fid uuid, p_from uuid, p_to uui
 
 
 --
--- Name: FUNCTION fr_lv(p integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION fr_lv(p integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.fr_lv(p integer) FROM PUBLIC;
@@ -13222,7 +18331,7 @@ GRANT ALL ON FUNCTION public.fr_lv(p integer) TO authenticated;
 
 
 --
--- Name: TABLE friendships; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE friendships; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.friendships TO anon;
@@ -13231,7 +18340,7 @@ GRANT ALL ON TABLE public.friendships TO service_role;
 
 
 --
--- Name: FUNCTION fr_mine_internal(p_fid uuid, p_me uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION fr_mine_internal(p_fid uuid, p_me uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.fr_mine_internal(p_fid uuid, p_me uuid) FROM PUBLIC;
@@ -13239,7 +18348,7 @@ GRANT ALL ON FUNCTION public.fr_mine_internal(p_fid uuid, p_me uuid) TO service_
 
 
 --
--- Name: FUNCTION fr_need(lv integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION fr_need(lv integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.fr_need(lv integer) FROM PUBLIC;
@@ -13248,7 +18357,7 @@ GRANT ALL ON FUNCTION public.fr_need(lv integer) TO authenticated;
 
 
 --
--- Name: FUNCTION fr_titles(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION fr_titles(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.fr_titles() FROM PUBLIC;
@@ -13257,7 +18366,7 @@ GRANT ALL ON FUNCTION public.fr_titles() TO authenticated;
 
 
 --
--- Name: FUNCTION friend_answer(p_fid uuid, p_ok boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_answer(p_fid uuid, p_ok boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_answer(p_fid uuid, p_ok boolean) FROM PUBLIC;
@@ -13266,7 +18375,7 @@ GRANT ALL ON FUNCTION public.friend_answer(p_fid uuid, p_ok boolean) TO authenti
 
 
 --
--- Name: FUNCTION friend_feed(p_fid uuid, p_item text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_feed(p_fid uuid, p_item text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_feed(p_fid uuid, p_item text) FROM PUBLIC;
@@ -13275,7 +18384,7 @@ GRANT ALL ON FUNCTION public.friend_feed(p_fid uuid, p_item text) TO authenticat
 
 
 --
--- Name: FUNCTION friend_gift(p_fid uuid, p_item text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_gift(p_fid uuid, p_item text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_gift(p_fid uuid, p_item text) FROM PUBLIC;
@@ -13284,7 +18393,7 @@ GRANT ALL ON FUNCTION public.friend_gift(p_fid uuid, p_item text) TO authenticat
 
 
 --
--- Name: FUNCTION friend_gift_part(p_fid uuid, p_part text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_gift_part(p_fid uuid, p_part text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_gift_part(p_fid uuid, p_part text) FROM PUBLIC;
@@ -13293,7 +18402,7 @@ GRANT ALL ON FUNCTION public.friend_gift_part(p_fid uuid, p_part text) TO authen
 
 
 --
--- Name: FUNCTION friend_parts(p_fid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_parts(p_fid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_parts(p_fid uuid) FROM PUBLIC;
@@ -13302,7 +18411,7 @@ GRANT ALL ON FUNCTION public.friend_parts(p_fid uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION friend_remove(p_fid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_remove(p_fid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_remove(p_fid uuid) FROM PUBLIC;
@@ -13311,7 +18420,7 @@ GRANT ALL ON FUNCTION public.friend_remove(p_fid uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION friend_request(p_code text, p_sid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_request(p_code text, p_sid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_request(p_code text, p_sid uuid) FROM PUBLIC;
@@ -13320,7 +18429,7 @@ GRANT ALL ON FUNCTION public.friend_request(p_code text, p_sid uuid) TO authenti
 
 
 --
--- Name: FUNCTION friend_say(p_fid uuid, p_kind text, p_n integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_say(p_fid uuid, p_kind text, p_n integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_say(p_fid uuid, p_kind text, p_n integer) FROM PUBLIC;
@@ -13329,7 +18438,7 @@ GRANT ALL ON FUNCTION public.friend_say(p_fid uuid, p_kind text, p_n integer) TO
 
 
 --
--- Name: FUNCTION friend_title_answer(p_fid uuid, p_ok boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_title_answer(p_fid uuid, p_ok boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_title_answer(p_fid uuid, p_ok boolean) FROM PUBLIC;
@@ -13338,7 +18447,7 @@ GRANT ALL ON FUNCTION public.friend_title_answer(p_fid uuid, p_ok boolean) TO au
 
 
 --
--- Name: FUNCTION friend_title_ask(p_fid uuid, p_key text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_title_ask(p_fid uuid, p_key text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_title_ask(p_fid uuid, p_key text) FROM PUBLIC;
@@ -13347,7 +18456,7 @@ GRANT ALL ON FUNCTION public.friend_title_ask(p_fid uuid, p_key text) TO authent
 
 
 --
--- Name: FUNCTION friend_title_drop(p_fid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_title_drop(p_fid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_title_drop(p_fid uuid) FROM PUBLIC;
@@ -13356,7 +18465,7 @@ GRANT ALL ON FUNCTION public.friend_title_drop(p_fid uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION friend_visit(p_fid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friend_visit(p_fid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friend_visit(p_fid uuid) FROM PUBLIC;
@@ -13365,7 +18474,7 @@ GRANT ALL ON FUNCTION public.friend_visit(p_fid uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION friends_admin(p_level text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friends_admin(p_level text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friends_admin(p_level text) FROM PUBLIC;
@@ -13374,7 +18483,7 @@ GRANT ALL ON FUNCTION public.friends_admin(p_level text) TO authenticated;
 
 
 --
--- Name: FUNCTION friends_admin_remove(p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friends_admin_remove(p_id uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friends_admin_remove(p_id uuid) FROM PUBLIC;
@@ -13383,7 +18492,7 @@ GRANT ALL ON FUNCTION public.friends_admin_remove(p_id uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION friends_level_set(p_level text, p_on boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friends_level_set(p_level text, p_on boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friends_level_set(p_level text, p_on boolean) FROM PUBLIC;
@@ -13392,7 +18501,7 @@ GRANT ALL ON FUNCTION public.friends_level_set(p_level text, p_on boolean) TO au
 
 
 --
--- Name: FUNCTION friends_off(p_level text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION friends_off(p_level text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.friends_off(p_level text) FROM PUBLIC;
@@ -13401,7 +18510,7 @@ GRANT ALL ON FUNCTION public.friends_off(p_level text) TO authenticated;
 
 
 --
--- Name: FUNCTION game_delete(p_id text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION game_delete(p_id text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.game_delete(p_id text) FROM PUBLIC;
@@ -13410,7 +18519,7 @@ GRANT ALL ON FUNCTION public.game_delete(p_id text) TO service_role;
 
 
 --
--- Name: FUNCTION game_enabled_for(p_class uuid, p_game text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION game_enabled_for(p_class uuid, p_game text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.game_enabled_for(p_class uuid, p_game text) FROM PUBLIC;
@@ -13419,7 +18528,7 @@ GRANT ALL ON FUNCTION public.game_enabled_for(p_class uuid, p_game text) TO serv
 
 
 --
--- Name: FUNCTION game_register(p_file text, p_title text, p_syntax text, p_levels text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION game_register(p_file text, p_title text, p_syntax text, p_levels text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.game_register(p_file text, p_title text, p_syntax text, p_levels text[]) FROM PUBLIC;
@@ -13428,7 +18537,7 @@ GRANT ALL ON FUNCTION public.game_register(p_file text, p_title text, p_syntax t
 
 
 --
--- Name: FUNCTION game_star(p_game text, p_stars integer, p_total integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION game_star(p_game text, p_stars integer, p_total integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.game_star(p_game text, p_stars integer, p_total integer) FROM PUBLIC;
@@ -13437,7 +18546,7 @@ GRANT ALL ON FUNCTION public.game_star(p_game text, p_stars integer, p_total int
 
 
 --
--- Name: FUNCTION games_set(p_class uuid, p_games text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION games_set(p_class uuid, p_games text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.games_set(p_class uuid, p_games text[]) FROM PUBLIC;
@@ -13446,7 +18555,7 @@ GRANT ALL ON FUNCTION public.games_set(p_class uuid, p_games text[]) TO service_
 
 
 --
--- Name: FUNCTION gen_class_code(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION gen_class_code(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.gen_class_code() FROM PUBLIC;
@@ -13455,7 +18564,7 @@ GRANT ALL ON FUNCTION public.gen_class_code() TO service_role;
 
 
 --
--- Name: FUNCTION gen_fcode(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION gen_fcode(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.gen_fcode() FROM PUBLIC;
@@ -13464,7 +18573,7 @@ GRANT ALL ON FUNCTION public.gen_fcode() TO authenticated;
 
 
 --
--- Name: FUNCTION gen_pin(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION gen_pin(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.gen_pin() FROM PUBLIC;
@@ -13473,7 +18582,7 @@ GRANT ALL ON FUNCTION public.gen_pin() TO service_role;
 
 
 --
--- Name: FUNCTION help_done(p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION help_done(p_id uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.help_done(p_id uuid) FROM PUBLIC;
@@ -13482,7 +18591,7 @@ GRANT ALL ON FUNCTION public.help_done(p_id uuid) TO service_role;
 
 
 --
--- Name: FUNCTION help_position(p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION help_position(p_id uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.help_position(p_id uuid) FROM PUBLIC;
@@ -13491,7 +18600,7 @@ GRANT ALL ON FUNCTION public.help_position(p_id uuid) TO service_role;
 
 
 --
--- Name: FUNCTION history_internal(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION history_internal(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.history_internal(p_student uuid) FROM PUBLIC;
@@ -13499,14 +18608,14 @@ GRANT ALL ON FUNCTION public.history_internal(p_student uuid) TO service_role;
 
 
 --
--- Name: FUNCTION ical_new_token(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION ical_new_token(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.ical_new_token() FROM PUBLIC;
 
 
 --
--- Name: FUNCTION ical_reset(p_student uuid, p_all_students boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION ical_reset(p_student uuid, p_all_students boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.ical_reset(p_student uuid, p_all_students boolean) FROM PUBLIC;
@@ -13515,7 +18624,7 @@ GRANT ALL ON FUNCTION public.ical_reset(p_student uuid, p_all_students boolean) 
 
 
 --
--- Name: FUNCTION inv_alerts(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_alerts(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_alerts() FROM PUBLIC;
@@ -13524,7 +18633,7 @@ GRANT ALL ON FUNCTION public.inv_alerts() TO authenticated;
 
 
 --
--- Name: FUNCTION inv_alloc_class(p_class uuid, p_items jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_alloc_class(p_class uuid, p_items jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_alloc_class(p_class uuid, p_items jsonb) FROM PUBLIC;
@@ -13533,7 +18642,7 @@ GRANT ALL ON FUNCTION public.inv_alloc_class(p_class uuid, p_items jsonb) TO ser
 
 
 --
--- Name: FUNCTION inv_alloc_return(p_ids uuid[], p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_alloc_return(p_ids uuid[], p_note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_alloc_return(p_ids uuid[], p_note text) FROM PUBLIC;
@@ -13542,7 +18651,7 @@ GRANT ALL ON FUNCTION public.inv_alloc_return(p_ids uuid[], p_note text) TO serv
 
 
 --
--- Name: FUNCTION inv_bom_set(p_level text, p_week text, p_items jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_bom_set(p_level text, p_week text, p_items jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_bom_set(p_level text, p_week text, p_items jsonb) FROM PUBLIC;
@@ -13551,7 +18660,7 @@ GRANT ALL ON FUNCTION public.inv_bom_set(p_level text, p_week text, p_items json
 
 
 --
--- Name: FUNCTION inv_broken(p_id text, p_qty integer, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_broken(p_id text, p_qty integer, p_note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_broken(p_id text, p_qty integer, p_note text) FROM PUBLIC;
@@ -13560,7 +18669,7 @@ GRANT ALL ON FUNCTION public.inv_broken(p_id text, p_qty integer, p_note text) T
 
 
 --
--- Name: FUNCTION inv_buy(p_id text, p_qty integer, p_unit numeric, p_total numeric, p_keep boolean, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_buy(p_id text, p_qty integer, p_unit numeric, p_total numeric, p_keep boolean, p_note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_buy(p_id text, p_qty integer, p_unit numeric, p_total numeric, p_keep boolean, p_note text) FROM PUBLIC;
@@ -13569,7 +18678,7 @@ GRANT ALL ON FUNCTION public.inv_buy(p_id text, p_qty integer, p_unit numeric, p
 
 
 --
--- Name: FUNCTION inv_count(p_id text, p_qty integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_count(p_id text, p_qty integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_count(p_id text, p_qty integer) FROM PUBLIC;
@@ -13578,7 +18687,7 @@ GRANT ALL ON FUNCTION public.inv_count(p_id text, p_qty integer) TO authenticate
 
 
 --
--- Name: FUNCTION inv_count_bulk(p_rows jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_count_bulk(p_rows jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_count_bulk(p_rows jsonb) FROM PUBLIC;
@@ -13587,7 +18696,7 @@ GRANT ALL ON FUNCTION public.inv_count_bulk(p_rows jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION inv_daily_ok(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_daily_ok(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_daily_ok() FROM PUBLIC;
@@ -13596,7 +18705,7 @@ GRANT ALL ON FUNCTION public.inv_daily_ok() TO service_role;
 
 
 --
--- Name: FUNCTION inv_data(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_data(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_data() FROM PUBLIC;
@@ -13605,7 +18714,7 @@ GRANT ALL ON FUNCTION public.inv_data() TO authenticated;
 
 
 --
--- Name: FUNCTION inv_delete(p_id text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_delete(p_id text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_delete(p_id text) FROM PUBLIC;
@@ -13614,7 +18723,7 @@ GRANT ALL ON FUNCTION public.inv_delete(p_id text) TO authenticated;
 
 
 --
--- Name: FUNCTION inv_deliv_state(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_deliv_state(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_deliv_state(p_class uuid) FROM PUBLIC;
@@ -13623,7 +18732,7 @@ GRANT ALL ON FUNCTION public.inv_deliv_state(p_class uuid) TO service_role;
 
 
 --
--- Name: FUNCTION inv_deliver(p_req uuid, p_rows jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_deliver(p_req uuid, p_rows jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_deliver(p_req uuid, p_rows jsonb) FROM PUBLIC;
@@ -13632,7 +18741,7 @@ GRANT ALL ON FUNCTION public.inv_deliver(p_req uuid, p_rows jsonb) TO authentica
 
 
 --
--- Name: FUNCTION inv_deliver_preview(p_rows jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_deliver_preview(p_rows jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_deliver_preview(p_rows jsonb) FROM PUBLIC;
@@ -13641,7 +18750,7 @@ GRANT ALL ON FUNCTION public.inv_deliver_preview(p_rows jsonb) TO authenticated;
 
 
 --
--- Name: FUNCTION inv_deliver_undo(p_id uuid, p_kind text, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_deliver_undo(p_id uuid, p_kind text, p_note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_deliver_undo(p_id uuid, p_kind text, p_note text) FROM PUBLIC;
@@ -13650,7 +18759,7 @@ GRANT ALL ON FUNCTION public.inv_deliver_undo(p_id uuid, p_kind text, p_note tex
 
 
 --
--- Name: FUNCTION inv_import(p_rows jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_import(p_rows jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_import(p_rows jsonb) FROM PUBLIC;
@@ -13659,7 +18768,7 @@ GRANT ALL ON FUNCTION public.inv_import(p_rows jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION inv_log_delete(p_id bigint); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_log_delete(p_id bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_log_delete(p_id bigint) FROM PUBLIC;
@@ -13668,7 +18777,7 @@ GRANT ALL ON FUNCTION public.inv_log_delete(p_id bigint) TO service_role;
 
 
 --
--- Name: FUNCTION inv_need(p_days integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_need(p_days integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_need(p_days integer) FROM PUBLIC;
@@ -13677,7 +18786,7 @@ GRANT ALL ON FUNCTION public.inv_need(p_days integer) TO service_role;
 
 
 --
--- Name: FUNCTION inv_occ_add(p_class uuid, p_proj text, p_label text, p_items jsonb, p_until date, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_occ_add(p_class uuid, p_proj text, p_label text, p_items jsonb, p_until date, p_note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_occ_add(p_class uuid, p_proj text, p_label text, p_items jsonb, p_until date, p_note text) FROM PUBLIC;
@@ -13686,7 +18795,7 @@ GRANT ALL ON FUNCTION public.inv_occ_add(p_class uuid, p_proj text, p_label text
 
 
 --
--- Name: FUNCTION inv_occ_release(p_id uuid, p_items jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_occ_release(p_id uuid, p_items jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_occ_release(p_id uuid, p_items jsonb) FROM PUBLIC;
@@ -13695,7 +18804,7 @@ GRANT ALL ON FUNCTION public.inv_occ_release(p_id uuid, p_items jsonb) TO servic
 
 
 --
--- Name: FUNCTION inv_proj_save(p_id text, p_items jsonb, p_status text, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_proj_save(p_id text, p_items jsonb, p_status text, p_note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_proj_save(p_id text, p_items jsonb, p_status text, p_note text) FROM PUBLIC;
@@ -13704,7 +18813,7 @@ GRANT ALL ON FUNCTION public.inv_proj_save(p_id text, p_items jsonb, p_status te
 
 
 --
--- Name: FUNCTION inv_proj_sync(p_list jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_proj_sync(p_list jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_proj_sync(p_list jsonb) FROM PUBLIC;
@@ -13713,7 +18822,7 @@ GRANT ALL ON FUNCTION public.inv_proj_sync(p_list jsonb) TO authenticated;
 
 
 --
--- Name: FUNCTION inv_purchase(p_days integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_purchase(p_days integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_purchase(p_days integer) FROM PUBLIC;
@@ -13722,7 +18831,7 @@ GRANT ALL ON FUNCTION public.inv_purchase(p_days integer) TO service_role;
 
 
 --
--- Name: FUNCTION inv_restore(p_id text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_restore(p_id text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_restore(p_id text) FROM PUBLIC;
@@ -13731,7 +18840,7 @@ GRANT ALL ON FUNCTION public.inv_restore(p_id text) TO service_role;
 
 
 --
--- Name: FUNCTION inv_save(p_id text, p_name text, p_cat text, p_loc text, p_min integer, p_price numeric, p_url text, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_save(p_id text, p_name text, p_cat text, p_loc text, p_min integer, p_price numeric, p_url text, p_note text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_save(p_id text, p_name text, p_cat text, p_loc text, p_min integer, p_price numeric, p_url text, p_note text) FROM PUBLIC;
@@ -13740,7 +18849,7 @@ GRANT ALL ON FUNCTION public.inv_save(p_id text, p_name text, p_cat text, p_loc 
 
 
 --
--- Name: FUNCTION inv_save2(p jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_save2(p jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_save2(p jsonb) FROM PUBLIC;
@@ -13749,7 +18858,7 @@ GRANT ALL ON FUNCTION public.inv_save2(p jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION inv_spare(p_id text, p_pct integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_spare(p_id text, p_pct integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_spare(p_id text, p_pct integer) FROM PUBLIC;
@@ -13758,7 +18867,7 @@ GRANT ALL ON FUNCTION public.inv_spare(p_id text, p_pct integer) TO service_role
 
 
 --
--- Name: FUNCTION inv_status(p_id text, p_status text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_status(p_id text, p_status text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_status(p_id text, p_status text) FROM PUBLIC;
@@ -13767,7 +18876,7 @@ GRANT ALL ON FUNCTION public.inv_status(p_id text, p_status text) TO service_rol
 
 
 --
--- Name: FUNCTION inv_trg_takehome(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION inv_trg_takehome(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.inv_trg_takehome() FROM PUBLIC;
@@ -13775,7 +18884,7 @@ GRANT ALL ON FUNCTION public.inv_trg_takehome() TO service_role;
 
 
 --
--- Name: FUNCTION is_teacher(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION is_teacher(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.is_teacher() FROM PUBLIC;
@@ -13784,7 +18893,7 @@ GRANT ALL ON FUNCTION public.is_teacher() TO service_role;
 
 
 --
--- Name: FUNCTION mark_absent_internal(p_class uuid, p_week text, p_date date); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION mark_absent_internal(p_class uuid, p_week text, p_date date); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.mark_absent_internal(p_class uuid, p_week text, p_date date) FROM PUBLIC;
@@ -13792,7 +18901,7 @@ GRANT ALL ON FUNCTION public.mark_absent_internal(p_class uuid, p_week text, p_d
 
 
 --
--- Name: FUNCTION me_player(OUT o_kind text, OUT o_student uuid, OUT o_demo uuid, OUT o_class uuid, OUT o_level text, OUT o_name text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION me_player(OUT o_kind text, OUT o_student uuid, OUT o_demo uuid, OUT o_class uuid, OUT o_level text, OUT o_name text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.me_player(OUT o_kind text, OUT o_student uuid, OUT o_demo uuid, OUT o_class uuid, OUT o_level text, OUT o_name text) FROM PUBLIC;
@@ -13800,7 +18909,7 @@ GRANT ALL ON FUNCTION public.me_player(OUT o_kind text, OUT o_student uuid, OUT 
 
 
 --
--- Name: FUNCTION my_badges(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_badges(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_badges() FROM PUBLIC;
@@ -13809,7 +18918,7 @@ GRANT ALL ON FUNCTION public.my_badges() TO authenticated;
 
 
 --
--- Name: FUNCTION my_classmates(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_classmates(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_classmates() FROM PUBLIC;
@@ -13818,7 +18927,15 @@ GRANT ALL ON FUNCTION public.my_classmates() TO service_role;
 
 
 --
--- Name: FUNCTION my_files(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_course_links(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.my_course_links() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_course_links() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_files(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_files() FROM PUBLIC;
@@ -13827,7 +18944,7 @@ GRANT ALL ON FUNCTION public.my_files() TO service_role;
 
 
 --
--- Name: FUNCTION my_games(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_games(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_games() FROM PUBLIC;
@@ -13836,7 +18953,7 @@ GRANT ALL ON FUNCTION public.my_games() TO service_role;
 
 
 --
--- Name: FUNCTION my_help(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_help(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_help() FROM PUBLIC;
@@ -13845,7 +18962,7 @@ GRANT ALL ON FUNCTION public.my_help() TO authenticated;
 
 
 --
--- Name: FUNCTION my_history(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_history(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_history() FROM PUBLIC;
@@ -13854,7 +18971,7 @@ GRANT ALL ON FUNCTION public.my_history() TO service_role;
 
 
 --
--- Name: FUNCTION my_ical_token(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_ical_token(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_ical_token() FROM PUBLIC;
@@ -13863,7 +18980,7 @@ GRANT ALL ON FUNCTION public.my_ical_token() TO service_role;
 
 
 --
--- Name: FUNCTION my_next_class(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_next_class(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_next_class() FROM PUBLIC;
@@ -13871,7 +18988,7 @@ GRANT ALL ON FUNCTION public.my_next_class() TO authenticated;
 
 
 --
--- Name: FUNCTION my_pet(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_pet(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_pet() FROM PUBLIC;
@@ -13880,7 +18997,7 @@ GRANT ALL ON FUNCTION public.my_pet() TO authenticated;
 
 
 --
--- Name: FUNCTION today_myt(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION today_myt(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.today_myt() FROM PUBLIC;
@@ -13889,7 +19006,7 @@ GRANT ALL ON FUNCTION public.today_myt() TO service_role;
 
 
 --
--- Name: TABLE pets; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE pets; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.pets TO authenticated;
@@ -13897,7 +19014,7 @@ GRANT ALL ON TABLE public.pets TO service_role;
 
 
 --
--- Name: FUNCTION my_pet_row(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_pet_row(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_pet_row() FROM PUBLIC;
@@ -13905,7 +19022,15 @@ GRANT ALL ON FUNCTION public.my_pet_row() TO service_role;
 
 
 --
--- Name: FUNCTION my_progress(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_practice(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.my_practice() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_practice() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_progress(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_progress() FROM PUBLIC;
@@ -13914,14 +19039,14 @@ GRANT ALL ON FUNCTION public.my_progress() TO service_role;
 
 
 --
--- Name: FUNCTION my_reports(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_reports(); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.my_reports() TO authenticated;
 
 
 --
--- Name: FUNCTION my_skip(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_skip(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_skip() FROM PUBLIC;
@@ -13929,16 +19054,24 @@ GRANT ALL ON FUNCTION public.my_skip() TO authenticated;
 
 
 --
--- Name: FUNCTION my_take_rounds(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_sync_stamp(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.my_sync_stamp() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_sync_stamp() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_take_rounds(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_take_rounds() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.my_take_rounds() TO authenticated;
 GRANT ALL ON FUNCTION public.my_take_rounds() TO service_role;
+GRANT ALL ON FUNCTION public.my_take_rounds() TO authenticated;
 
 
 --
--- Name: FUNCTION my_takehome(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_takehome(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_takehome() FROM PUBLIC;
@@ -13947,7 +19080,7 @@ GRANT ALL ON FUNCTION public.my_takehome() TO authenticated;
 
 
 --
--- Name: FUNCTION my_week_submissions(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION my_week_submissions(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.my_week_submissions() FROM PUBLIC;
@@ -13956,7 +19089,7 @@ GRANT ALL ON FUNCTION public.my_week_submissions() TO service_role;
 
 
 --
--- Name: FUNCTION now_myt_text(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION now_myt_text(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.now_myt_text() FROM PUBLIC;
@@ -13965,7 +19098,7 @@ GRANT ALL ON FUNCTION public.now_myt_text() TO service_role;
 
 
 --
--- Name: FUNCTION part_drop_internal(p_student uuid, p_hard boolean, p_src text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_drop_internal(p_student uuid, p_hard boolean, p_src text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_drop_internal(p_student uuid, p_hard boolean, p_src text) FROM PUBLIC;
@@ -13973,7 +19106,7 @@ GRANT ALL ON FUNCTION public.part_drop_internal(p_student uuid, p_hard boolean, 
 
 
 --
--- Name: FUNCTION part_eligible_internal(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_eligible_internal(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_eligible_internal(p_student uuid) FROM PUBLIC;
@@ -13981,7 +19114,7 @@ GRANT ALL ON FUNCTION public.part_eligible_internal(p_student uuid) TO service_r
 
 
 --
--- Name: FUNCTION part_make(p_part text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_make(p_part text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_make(p_part text) FROM PUBLIC;
@@ -13990,7 +19123,7 @@ GRANT ALL ON FUNCTION public.part_make(p_part text) TO authenticated;
 
 
 --
--- Name: FUNCTION part_need(r integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_need(r integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_need(r integer) FROM PUBLIC;
@@ -13999,7 +19132,7 @@ GRANT ALL ON FUNCTION public.part_need(r integer) TO authenticated;
 
 
 --
--- Name: FUNCTION part_recycle(p_part text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_recycle(p_part text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_recycle(p_part text) FROM PUBLIC;
@@ -14008,7 +19141,7 @@ GRANT ALL ON FUNCTION public.part_recycle(p_part text) TO authenticated;
 
 
 --
--- Name: FUNCTION part_reward(p_class uuid, p_students uuid[], p_n integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_reward(p_class uuid, p_students uuid[], p_n integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_reward(p_class uuid, p_students uuid[], p_n integer) FROM PUBLIC;
@@ -14017,7 +19150,7 @@ GRANT ALL ON FUNCTION public.part_reward(p_class uuid, p_students uuid[], p_n in
 
 
 --
--- Name: FUNCTION part_seen(p_ids bigint[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_seen(p_ids bigint[]); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_seen(p_ids bigint[]) FROM PUBLIC;
@@ -14026,7 +19159,7 @@ GRANT ALL ON FUNCTION public.part_seen(p_ids bigint[]) TO authenticated;
 
 
 --
--- Name: FUNCTION part_set_item(lv text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_set_item(lv text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_set_item(lv text) FROM PUBLIC;
@@ -14035,7 +19168,7 @@ GRANT ALL ON FUNCTION public.part_set_item(lv text) TO authenticated;
 
 
 --
--- Name: FUNCTION part_set_name(lv text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_set_name(lv text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_set_name(lv text) FROM PUBLIC;
@@ -14044,7 +19177,7 @@ GRANT ALL ON FUNCTION public.part_set_name(lv text) TO authenticated;
 
 
 --
--- Name: FUNCTION part_test(p_student uuid, p_action text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_test(p_student uuid, p_action text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_test(p_student uuid, p_action text) FROM PUBLIC;
@@ -14053,7 +19186,7 @@ GRANT ALL ON FUNCTION public.part_test(p_student uuid, p_action text) TO authent
 
 
 --
--- Name: FUNCTION part_unseen(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_unseen(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_unseen() FROM PUBLIC;
@@ -14062,7 +19195,7 @@ GRANT ALL ON FUNCTION public.part_unseen() TO authenticated;
 
 
 --
--- Name: FUNCTION part_view(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION part_view(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.part_view() FROM PUBLIC;
@@ -14071,7 +19204,7 @@ GRANT ALL ON FUNCTION public.part_view() TO authenticated;
 
 
 --
--- Name: FUNCTION parts_defs(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION parts_defs(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.parts_defs() FROM PUBLIC;
@@ -14080,7 +19213,7 @@ GRANT ALL ON FUNCTION public.parts_defs() TO authenticated;
 
 
 --
--- Name: FUNCTION parts_trg_battle(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION parts_trg_battle(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.parts_trg_battle() FROM PUBLIC;
@@ -14088,7 +19221,7 @@ GRANT ALL ON FUNCTION public.parts_trg_battle() TO service_role;
 
 
 --
--- Name: FUNCTION parts_trg_chal(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION parts_trg_chal(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.parts_trg_chal() FROM PUBLIC;
@@ -14096,7 +19229,7 @@ GRANT ALL ON FUNCTION public.parts_trg_chal() TO service_role;
 
 
 --
--- Name: FUNCTION parts_trg_daily(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION parts_trg_daily(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.parts_trg_daily() FROM PUBLIC;
@@ -14104,7 +19237,7 @@ GRANT ALL ON FUNCTION public.parts_trg_daily() TO service_role;
 
 
 --
--- Name: FUNCTION parts_trg_game(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION parts_trg_game(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.parts_trg_game() FROM PUBLIC;
@@ -14112,7 +19245,7 @@ GRANT ALL ON FUNCTION public.parts_trg_game() TO service_role;
 
 
 --
--- Name: FUNCTION parts_trg_progress(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION parts_trg_progress(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.parts_trg_progress() FROM PUBLIC;
@@ -14120,7 +19253,7 @@ GRANT ALL ON FUNCTION public.parts_trg_progress() TO service_role;
 
 
 --
--- Name: FUNCTION pending_log_internal(p_id uuid, p_msg text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pending_log_internal(p_id uuid, p_msg text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pending_log_internal(p_id uuid, p_msg text) FROM PUBLIC;
@@ -14128,7 +19261,7 @@ GRANT ALL ON FUNCTION public.pending_log_internal(p_id uuid, p_msg text) TO serv
 
 
 --
--- Name: FUNCTION pending_text(r integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pending_text(r integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pending_text(r integer) FROM PUBLIC;
@@ -14137,7 +19270,7 @@ GRANT ALL ON FUNCTION public.pending_text(r integer) TO service_role;
 
 
 --
--- Name: FUNCTION period_of(p_level text, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION period_of(p_level text, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.period_of(p_level text, p_week text) FROM PUBLIC;
@@ -14146,7 +19279,7 @@ GRANT ALL ON FUNCTION public.period_of(p_level text, p_week text) TO service_rol
 
 
 --
--- Name: FUNCTION pet_adopt(p_species text, p_name text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_adopt(p_species text, p_name text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_adopt(p_species text, p_name text) FROM PUBLIC;
@@ -14155,7 +19288,7 @@ GRANT ALL ON FUNCTION public.pet_adopt(p_species text, p_name text) TO service_r
 
 
 --
--- Name: FUNCTION pet_boss(p_game text, p_ok boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_boss(p_game text, p_ok boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_boss(p_game text, p_ok boolean) FROM PUBLIC;
@@ -14164,7 +19297,7 @@ GRANT ALL ON FUNCTION public.pet_boss(p_game text, p_ok boolean) TO service_role
 
 
 --
--- Name: FUNCTION pet_brief(p public.pets); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_brief(p public.pets); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_brief(p public.pets) FROM PUBLIC;
@@ -14173,7 +19306,7 @@ GRANT ALL ON FUNCTION public.pet_brief(p public.pets) TO authenticated;
 
 
 --
--- Name: FUNCTION pet_buy(p_item text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_buy(p_item text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_buy(p_item text) FROM PUBLIC;
@@ -14182,14 +19315,14 @@ GRANT ALL ON FUNCTION public.pet_buy(p_item text) TO authenticated;
 
 
 --
--- Name: FUNCTION pet_discharge_internal(p_student uuid, p_demo uuid, p_why text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_discharge_internal(p_student uuid, p_demo uuid, p_why text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_discharge_internal(p_student uuid, p_demo uuid, p_why text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION pet_give_internal(p_student uuid, p_demo uuid, p_msg text, p_bones integer, p_xp integer, p_hearts integer, p_item text, p_teacher boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_give_internal(p_student uuid, p_demo uuid, p_msg text, p_bones integer, p_xp integer, p_hearts integer, p_item text, p_teacher boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_give_internal(p_student uuid, p_demo uuid, p_msg text, p_bones integer, p_xp integer, p_hearts integer, p_item text, p_teacher boolean) FROM PUBLIC;
@@ -14197,7 +19330,7 @@ GRANT ALL ON FUNCTION public.pet_give_internal(p_student uuid, p_demo uuid, p_ms
 
 
 --
--- Name: FUNCTION pet_grow_internal(p_pet uuid, p_before integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_grow_internal(p_pet uuid, p_before integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_grow_internal(p_pet uuid, p_before integer) FROM PUBLIC;
@@ -14205,7 +19338,7 @@ GRANT ALL ON FUNCTION public.pet_grow_internal(p_pet uuid, p_before integer) TO 
 
 
 --
--- Name: FUNCTION pet_heal(p_pet uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_heal(p_pet uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_heal(p_pet uuid) FROM PUBLIC;
@@ -14214,14 +19347,14 @@ GRANT ALL ON FUNCTION public.pet_heal(p_pet uuid) TO service_role;
 
 
 --
--- Name: FUNCTION pet_hp_internal(p_student uuid, p_delta integer, p_msg text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_hp_internal(p_student uuid, p_delta integer, p_msg text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_hp_internal(p_student uuid, p_delta integer, p_msg text) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION pet_is_bot(p_species text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_is_bot(p_species text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_is_bot(p_species text) FROM PUBLIC;
@@ -14230,7 +19363,7 @@ GRANT ALL ON FUNCTION public.pet_is_bot(p_species text) TO service_role;
 
 
 --
--- Name: FUNCTION pet_item_price_set(p_id text, p_price integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_item_price_set(p_id text, p_price integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_item_price_set(p_id text, p_price integer) FROM PUBLIC;
@@ -14238,7 +19371,7 @@ GRANT ALL ON FUNCTION public.pet_item_price_set(p_id text, p_price integer) TO a
 
 
 --
--- Name: FUNCTION pet_json(p public.pets); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_json(p public.pets); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_json(p public.pets) FROM PUBLIC;
@@ -14247,7 +19380,7 @@ GRANT ALL ON FUNCTION public.pet_json(p public.pets) TO authenticated;
 
 
 --
--- Name: FUNCTION pet_log_internal(p_pet uuid, p_msg text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_log_internal(p_pet uuid, p_msg text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_log_internal(p_pet uuid, p_msg text) FROM PUBLIC;
@@ -14255,7 +19388,7 @@ GRANT ALL ON FUNCTION public.pet_log_internal(p_pet uuid, p_msg text) TO service
 
 
 --
--- Name: FUNCTION pet_merge_pending_internal(p_pet uuid, p_pending uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_merge_pending_internal(p_pet uuid, p_pending uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_merge_pending_internal(p_pet uuid, p_pending uuid) FROM PUBLIC;
@@ -14263,7 +19396,7 @@ GRANT ALL ON FUNCTION public.pet_merge_pending_internal(p_pet uuid, p_pending uu
 
 
 --
--- Name: TABLE pet_items; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE pet_items; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.pet_items TO authenticated;
@@ -14271,7 +19404,7 @@ GRANT ALL ON TABLE public.pet_items TO service_role;
 
 
 --
--- Name: FUNCTION pet_rename(p_name text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_rename(p_name text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_rename(p_name text) FROM PUBLIC;
@@ -14280,7 +19413,7 @@ GRANT ALL ON FUNCTION public.pet_rename(p_name text) TO service_role;
 
 
 --
--- Name: FUNCTION pet_reward(p_class uuid, p_students uuid[], p_bones integer, p_item text, p_reason text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_reward(p_class uuid, p_students uuid[], p_bones integer, p_item text, p_reason text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_reward(p_class uuid, p_students uuid[], p_bones integer, p_item text, p_reason text) FROM PUBLIC;
@@ -14289,7 +19422,7 @@ GRANT ALL ON FUNCTION public.pet_reward(p_class uuid, p_students uuid[], p_bones
 
 
 --
--- Name: FUNCTION pet_room(p_room jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_room(p_room jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_room(p_room jsonb) FROM PUBLIC;
@@ -14298,7 +19431,7 @@ GRANT ALL ON FUNCTION public.pet_room(p_room jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION pet_room_spot(p_room jsonb, p_slot text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_room_spot(p_room jsonb, p_slot text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_room_spot(p_room jsonb, p_slot text) FROM PUBLIC;
@@ -14307,7 +19440,7 @@ GRANT ALL ON FUNCTION public.pet_room_spot(p_room jsonb, p_slot text) TO service
 
 
 --
--- Name: FUNCTION pet_sale_set(p_pct integer, p_until date, p_food boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_sale_set(p_pct integer, p_until date, p_food boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_sale_set(p_pct integer, p_until date, p_food boolean) FROM PUBLIC;
@@ -14315,7 +19448,7 @@ GRANT ALL ON FUNCTION public.pet_sale_set(p_pct integer, p_until date, p_food bo
 
 
 --
--- Name: FUNCTION pet_season_set(p_key text, p_on boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_season_set(p_key text, p_on boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_season_set(p_key text, p_on boolean) FROM PUBLIC;
@@ -14324,7 +19457,7 @@ GRANT ALL ON FUNCTION public.pet_season_set(p_key text, p_on boolean) TO service
 
 
 --
--- Name: FUNCTION pet_seasons_all(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_seasons_all(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_seasons_all() FROM PUBLIC;
@@ -14333,7 +19466,7 @@ GRANT ALL ON FUNCTION public.pet_seasons_all() TO service_role;
 
 
 --
--- Name: FUNCTION pet_seasons_on(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_seasons_on(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_seasons_on() FROM PUBLIC;
@@ -14342,7 +19475,7 @@ GRANT ALL ON FUNCTION public.pet_seasons_on() TO service_role;
 
 
 --
--- Name: FUNCTION pet_stage(p_xp integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_stage(p_xp integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_stage(p_xp integer) FROM PUBLIC;
@@ -14351,7 +19484,7 @@ GRANT ALL ON FUNCTION public.pet_stage(p_xp integer) TO service_role;
 
 
 --
--- Name: FUNCTION pet_stage_name(p_species text, i integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_stage_name(p_species text, i integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_stage_name(p_species text, i integer) FROM PUBLIC;
@@ -14360,7 +19493,7 @@ GRANT ALL ON FUNCTION public.pet_stage_name(p_species text, i integer) TO servic
 
 
 --
--- Name: FUNCTION pet_take_item_internal(p_pet uuid, p_item text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_take_item_internal(p_pet uuid, p_item text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_take_item_internal(p_pet uuid, p_item text) FROM PUBLIC;
@@ -14368,7 +19501,7 @@ GRANT ALL ON FUNCTION public.pet_take_item_internal(p_pet uuid, p_item text) TO 
 
 
 --
--- Name: FUNCTION pet_test(p_student uuid, p_action text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_test(p_student uuid, p_action text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_test(p_student uuid, p_action text) FROM PUBLIC;
@@ -14376,14 +19509,14 @@ GRANT ALL ON FUNCTION public.pet_test(p_student uuid, p_action text) TO authenti
 
 
 --
--- Name: FUNCTION pet_tick_internal(p_pet uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_tick_internal(p_pet uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_tick_internal(p_pet uuid) FROM PUBLIC;
 
 
 --
--- Name: FUNCTION pet_wear(p_slot text, p_item text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION pet_wear(p_slot text, p_item text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.pet_wear(p_slot text, p_item text) FROM PUBLIC;
@@ -14392,7 +19525,7 @@ GRANT ALL ON FUNCTION public.pet_wear(p_slot text, p_item text) TO service_role;
 
 
 --
--- Name: FUNCTION ping(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION ping(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.ping() FROM PUBLIC;
@@ -14402,7 +19535,79 @@ GRANT ALL ON FUNCTION public.ping() TO service_role;
 
 
 --
--- Name: FUNCTION presence_class(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION plan_unfreeze(p_class uuid, p_from date); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_unfreeze(p_class uuid, p_from date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_unfreeze(p_class uuid, p_from date) TO authenticated;
+
+
+--
+-- Name: FUNCTION practice_bank_import(p_file jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_bank_import(p_file jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_bank_import(p_file jsonb) TO authenticated;
+
+
+--
+-- Name: FUNCTION practice_bank_list(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_bank_list() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_bank_list() TO authenticated;
+
+
+--
+-- Name: FUNCTION practice_class_view(p_class uuid, p_week text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_class_view(p_class uuid, p_week text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_class_view(p_class uuid, p_week text) TO authenticated;
+
+
+--
+-- Name: FUNCTION practice_norm(t text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_norm(t text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_norm(t text) TO authenticated;
+
+
+--
+-- Name: FUNCTION practice_open_set(p_class uuid, p_week text, p_on boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_open_set(p_class uuid, p_week text, p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_open_set(p_class uuid, p_week text, p_on boolean) TO authenticated;
+
+
+--
+-- Name: FUNCTION practice_submit(p_week text, p_no integer, p_answers text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_submit(p_week text, p_no integer, p_answers text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_submit(p_week text, p_no integer, p_answers text[]) TO authenticated;
+
+
+--
+-- Name: FUNCTION practice_weeks_for(p_class uuid, p_level text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_weeks_for(p_class uuid, p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_weeks_for(p_class uuid, p_level text) TO service_role;
+
+
+--
+-- Name: FUNCTION practice_wk(w text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.practice_wk(w text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_wk(w text) TO authenticated;
+
+
+--
+-- Name: FUNCTION presence_class(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.presence_class(p_class uuid) FROM PUBLIC;
@@ -14410,7 +19615,7 @@ GRANT ALL ON FUNCTION public.presence_class(p_class uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION presence_ping(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION presence_ping(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.presence_ping() FROM PUBLIC;
@@ -14418,7 +19623,7 @@ GRANT ALL ON FUNCTION public.presence_ping() TO authenticated;
 
 
 --
--- Name: FUNCTION progress_all_internal(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION progress_all_internal(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.progress_all_internal(p_student uuid) FROM PUBLIC;
@@ -14426,7 +19631,7 @@ GRANT ALL ON FUNCTION public.progress_all_internal(p_student uuid) TO service_ro
 
 
 --
--- Name: FUNCTION progress_pet_reward(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION progress_pet_reward(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.progress_pet_reward() FROM PUBLIC;
@@ -14434,7 +19639,7 @@ GRANT ALL ON FUNCTION public.progress_pet_reward() TO service_role;
 
 
 --
--- Name: FUNCTION quiz_bank_import(p_bank jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_bank_import(p_bank jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_bank_import(p_bank jsonb) FROM PUBLIC;
@@ -14443,7 +19648,7 @@ GRANT ALL ON FUNCTION public.quiz_bank_import(p_bank jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_bank_reset(p_level text, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_bank_reset(p_level text, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_bank_reset(p_level text, p_week text) FROM PUBLIC;
@@ -14452,7 +19657,7 @@ GRANT ALL ON FUNCTION public.quiz_bank_reset(p_level text, p_week text) TO servi
 
 
 --
--- Name: FUNCTION quiz_bank_save(p_level text, p_week text, p_qs jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_bank_save(p_level text, p_week text, p_qs jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_bank_save(p_level text, p_week text, p_qs jsonb) FROM PUBLIC;
@@ -14461,7 +19666,7 @@ GRANT ALL ON FUNCTION public.quiz_bank_save(p_level text, p_week text, p_qs json
 
 
 --
--- Name: FUNCTION quiz_battle(p_class uuid, p_action text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_battle(p_class uuid, p_action text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_battle(p_class uuid, p_action text) FROM PUBLIC;
@@ -14470,7 +19675,7 @@ GRANT ALL ON FUNCTION public.quiz_battle(p_class uuid, p_action text) TO service
 
 
 --
--- Name: FUNCTION quiz_build(p_level text, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_build(p_level text, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_build(p_level text, p_week text) FROM PUBLIC;
@@ -14478,7 +19683,7 @@ GRANT ALL ON FUNCTION public.quiz_build(p_level text, p_week text) TO service_ro
 
 
 --
--- Name: FUNCTION quiz_close(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_close(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_close(p_class uuid) FROM PUBLIC;
@@ -14487,7 +19692,7 @@ GRANT ALL ON FUNCTION public.quiz_close(p_class uuid) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_close_internal(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_close_internal(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_close_internal(p_class uuid) FROM PUBLIC;
@@ -14495,21 +19700,21 @@ GRANT ALL ON FUNCTION public.quiz_close_internal(p_class uuid) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_enemy_list(p_level text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_enemy_list(p_level text); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.quiz_enemy_list(p_level text) TO authenticated;
 
 
 --
--- Name: FUNCTION quiz_enemy_set(p_level text, p_week text, p_kind text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_enemy_set(p_level text, p_week text, p_kind text); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.quiz_enemy_set(p_level text, p_week text, p_kind text) TO authenticated;
 
 
 --
--- Name: FUNCTION quiz_is_right(q jsonb, a text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_is_right(q jsonb, a text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_is_right(q jsonb, a text) FROM PUBLIC;
@@ -14517,7 +19722,7 @@ GRANT ALL ON FUNCTION public.quiz_is_right(q jsonb, a text) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_live(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_live(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_live(p_class uuid) FROM PUBLIC;
@@ -14526,7 +19731,7 @@ GRANT ALL ON FUNCTION public.quiz_live(p_class uuid) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_me(p_mk text, p_again boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_me(p_mk text, p_again boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_me(p_mk text, p_again boolean) FROM PUBLIC;
@@ -14535,7 +19740,7 @@ GRANT ALL ON FUNCTION public.quiz_me(p_mk text, p_again boolean) TO service_role
 
 
 --
--- Name: TABLE students; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE students; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.students TO authenticated;
@@ -14543,7 +19748,7 @@ GRANT ALL ON TABLE public.students TO service_role;
 
 
 --
--- Name: FUNCTION quiz_me_student(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_me_student(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_me_student() FROM PUBLIC;
@@ -14551,7 +19756,7 @@ GRANT ALL ON FUNCTION public.quiz_me_student() TO service_role;
 
 
 --
--- Name: FUNCTION quiz_norm(t text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_norm(t text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_norm(t text) FROM PUBLIC;
@@ -14560,7 +19765,7 @@ GRANT ALL ON FUNCTION public.quiz_norm(t text) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_open(p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_open(p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_open(p_class uuid) FROM PUBLIC;
@@ -14569,7 +19774,7 @@ GRANT ALL ON FUNCTION public.quiz_open(p_class uuid) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_open_internal(p_class uuid, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_open_internal(p_class uuid, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_open_internal(p_class uuid, p_week text) FROM PUBLIC;
@@ -14577,7 +19782,7 @@ GRANT ALL ON FUNCTION public.quiz_open_internal(p_class uuid, p_week text) TO se
 
 
 --
--- Name: FUNCTION quiz_past(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_past(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_past() FROM PUBLIC;
@@ -14586,7 +19791,15 @@ GRANT ALL ON FUNCTION public.quiz_past() TO service_role;
 
 
 --
--- Name: FUNCTION quiz_progress_set(p_sid uuid, p_n integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_prev_week(p_level text, p_week text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.quiz_prev_week(p_level text, p_week text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.quiz_prev_week(p_level text, p_week text) TO service_role;
+
+
+--
+-- Name: FUNCTION quiz_progress_set(p_sid uuid, p_n integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_progress_set(p_sid uuid, p_n integer) FROM PUBLIC;
@@ -14595,7 +19808,7 @@ GRANT ALL ON FUNCTION public.quiz_progress_set(p_sid uuid, p_n integer) TO servi
 
 
 --
--- Name: FUNCTION quiz_public(q jsonb, seed text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_public(q jsonb, seed text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_public(q jsonb, seed text) FROM PUBLIC;
@@ -14603,7 +19816,7 @@ GRANT ALL ON FUNCTION public.quiz_public(q jsonb, seed text) TO service_role;
 
 
 --
--- Name: TABLE quiz_results; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_results; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.quiz_results TO authenticated;
@@ -14611,7 +19824,7 @@ GRANT ALL ON TABLE public.quiz_results TO service_role;
 
 
 --
--- Name: FUNCTION quiz_record_internal(p_sess uuid, p_student uuid, p_answers text[], p_battle boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_record_internal(p_sess uuid, p_student uuid, p_answers text[], p_battle boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_record_internal(p_sess uuid, p_student uuid, p_answers text[], p_battle boolean) FROM PUBLIC;
@@ -14619,7 +19832,7 @@ GRANT ALL ON FUNCTION public.quiz_record_internal(p_sess uuid, p_student uuid, p
 
 
 --
--- Name: FUNCTION quiz_review(q jsonb, a text, seed text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_review(q jsonb, a text, seed text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_review(q jsonb, a text, seed text) FROM PUBLIC;
@@ -14627,7 +19840,7 @@ GRANT ALL ON FUNCTION public.quiz_review(q jsonb, a text, seed text) TO service_
 
 
 --
--- Name: FUNCTION quiz_right_text(q jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_right_text(q jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_right_text(q jsonb) FROM PUBLIC;
@@ -14635,7 +19848,7 @@ GRANT ALL ON FUNCTION public.quiz_right_text(q jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION quiz_session_view(p_class uuid, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_session_view(p_class uuid, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_session_view(p_class uuid, p_week text) FROM PUBLIC;
@@ -14644,7 +19857,7 @@ GRANT ALL ON FUNCTION public.quiz_session_view(p_class uuid, p_week text) TO ser
 
 
 --
--- Name: FUNCTION quiz_status(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_status(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_status() FROM PUBLIC;
@@ -14653,7 +19866,7 @@ GRANT ALL ON FUNCTION public.quiz_status() TO service_role;
 
 
 --
--- Name: FUNCTION quiz_submit(p_sid uuid, p_answers text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_submit(p_sid uuid, p_answers text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_submit(p_sid uuid, p_answers text[]) FROM PUBLIC;
@@ -14662,7 +19875,7 @@ GRANT ALL ON FUNCTION public.quiz_submit(p_sid uuid, p_answers text[]) TO servic
 
 
 --
--- Name: FUNCTION quiz_week_qs(p_level text, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION quiz_week_qs(p_level text, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.quiz_week_qs(p_level text, p_week text) FROM PUBLIC;
@@ -14670,7 +19883,7 @@ GRANT ALL ON FUNCTION public.quiz_week_qs(p_level text, p_week text) TO service_
 
 
 --
--- Name: FUNCTION recompute_all_fees(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION recompute_all_fees(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.recompute_all_fees() FROM PUBLIC;
@@ -14679,7 +19892,7 @@ GRANT ALL ON FUNCTION public.recompute_all_fees() TO service_role;
 
 
 --
--- Name: FUNCTION recompute_fees(p_student uuid, p_year text, p_semester text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION recompute_fees(p_student uuid, p_year text, p_semester text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.recompute_fees(p_student uuid, p_year text, p_semester text) FROM PUBLIC;
@@ -14687,7 +19900,7 @@ GRANT ALL ON FUNCTION public.recompute_fees(p_student uuid, p_year text, p_semes
 
 
 --
--- Name: FUNCTION refresh_pending(p_student uuid, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION refresh_pending(p_student uuid, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.refresh_pending(p_student uuid, p_week text) FROM PUBLIC;
@@ -14696,7 +19909,7 @@ GRANT ALL ON FUNCTION public.refresh_pending(p_student uuid, p_week text) TO ser
 
 
 --
--- Name: FUNCTION refresh_pending_internal(p_student uuid, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION refresh_pending_internal(p_student uuid, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.refresh_pending_internal(p_student uuid, p_week text) FROM PUBLIC;
@@ -14704,7 +19917,7 @@ GRANT ALL ON FUNCTION public.refresh_pending_internal(p_student uuid, p_week tex
 
 
 --
--- Name: FUNCTION regen_pin(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION regen_pin(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.regen_pin(p_student uuid) FROM PUBLIC;
@@ -14713,21 +19926,21 @@ GRANT ALL ON FUNCTION public.regen_pin(p_student uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION report_link(p_id uuid, p_action text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION report_link(p_id uuid, p_action text); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.report_link(p_id uuid, p_action text) TO authenticated;
 
 
 --
--- Name: FUNCTION report_mark(p_ids uuid[], p_status text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION report_mark(p_ids uuid[], p_status text); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.report_mark(p_ids uuid[], p_status text) TO authenticated;
 
 
 --
--- Name: FUNCTION report_photo_ok(p_name text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION report_photo_ok(p_name text); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.report_photo_ok(p_name text) TO anon;
@@ -14735,14 +19948,14 @@ GRANT ALL ON FUNCTION public.report_photo_ok(p_name text) TO authenticated;
 
 
 --
--- Name: FUNCTION report_photo_used(p_path text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION report_photo_used(p_path text); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.report_photo_used(p_path text) TO authenticated;
 
 
 --
--- Name: FUNCTION report_public(p_token text, p_view boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION report_public(p_token text, p_view boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.report_public(p_token text, p_view boolean) TO anon;
@@ -14750,21 +19963,21 @@ GRANT ALL ON FUNCTION public.report_public(p_token text, p_view boolean) TO auth
 
 
 --
--- Name: FUNCTION report_save(p_student uuid, p_month date, p_status text, p_data jsonb, p_words text, p_lang text, p_photos text[], p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION report_save(p_student uuid, p_month date, p_status text, p_data jsonb, p_words text, p_lang text, p_photos text[], p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.report_save(p_student uuid, p_month date, p_status text, p_data jsonb, p_words text, p_lang text, p_photos text[], p_class uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION report_skip(p_student uuid, p_month date, p_class uuid, p_on boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION report_skip(p_student uuid, p_month date, p_class uuid, p_on boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.report_skip(p_student uuid, p_month date, p_class uuid, p_on boolean) TO authenticated;
 
 
 --
--- Name: FUNCTION rev_det_fix(p_answer text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rev_det_fix(p_answer text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.rev_det_fix(p_answer text) FROM PUBLIC;
@@ -14772,7 +19985,7 @@ GRANT ALL ON FUNCTION public.rev_det_fix(p_answer text) TO authenticated;
 
 
 --
--- Name: FUNCTION rev_det_get(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rev_det_get(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.rev_det_get() FROM PUBLIC;
@@ -14780,7 +19993,7 @@ GRANT ALL ON FUNCTION public.rev_det_get() TO authenticated;
 
 
 --
--- Name: FUNCTION rev_det_hint(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rev_det_hint(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.rev_det_hint() FROM PUBLIC;
@@ -14788,7 +20001,7 @@ GRANT ALL ON FUNCTION public.rev_det_hint() TO authenticated;
 
 
 --
--- Name: FUNCTION rev_det_line(p_line integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rev_det_line(p_line integer); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.rev_det_line(p_line integer) FROM PUBLIC;
@@ -14796,7 +20009,7 @@ GRANT ALL ON FUNCTION public.rev_det_line(p_line integer) TO authenticated;
 
 
 --
--- Name: FUNCTION rev_list(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rev_list(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.rev_list() FROM PUBLIC;
@@ -14804,7 +20017,7 @@ GRANT ALL ON FUNCTION public.rev_list() TO authenticated;
 
 
 --
--- Name: FUNCTION rev_wire_check(p_wires jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rev_wire_check(p_wires jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.rev_wire_check(p_wires jsonb) FROM PUBLIC;
@@ -14812,7 +20025,7 @@ GRANT ALL ON FUNCTION public.rev_wire_check(p_wires jsonb) TO authenticated;
 
 
 --
--- Name: FUNCTION rev_wire_get(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rev_wire_get(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.rev_wire_get() FROM PUBLIC;
@@ -14820,7 +20033,7 @@ GRANT ALL ON FUNCTION public.rev_wire_get() TO authenticated;
 
 
 --
--- Name: FUNCTION set_course_works(p jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION set_course_works(p jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.set_course_works(p jsonb) FROM PUBLIC;
@@ -14829,7 +20042,7 @@ GRANT ALL ON FUNCTION public.set_course_works(p jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION set_takehome_internal(p_class uuid, p_student uuid, p_week text, p_date date, p_choice text, p_by text, p_project text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION set_takehome_internal(p_class uuid, p_student uuid, p_week text, p_date date, p_choice text, p_by text, p_project text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.set_takehome_internal(p_class uuid, p_student uuid, p_week text, p_date date, p_choice text, p_by text, p_project text) FROM PUBLIC;
@@ -14837,7 +20050,15 @@ GRANT ALL ON FUNCTION public.set_takehome_internal(p_class uuid, p_student uuid,
 
 
 --
--- Name: FUNCTION soc_me(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION set_takehome_lv(p_class uuid, p_student uuid, p_level text, p_week text, p_date date, p_choice text, p_by text, p_project text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_takehome_lv(p_class uuid, p_student uuid, p_level text, p_week text, p_date date, p_choice text, p_by text, p_project text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_takehome_lv(p_class uuid, p_student uuid, p_level text, p_week text, p_date date, p_choice text, p_by text, p_project text) TO service_role;
+
+
+--
+-- Name: FUNCTION soc_me(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.soc_me() FROM PUBLIC;
@@ -14845,7 +20066,7 @@ GRANT ALL ON FUNCTION public.soc_me() TO service_role;
 
 
 --
--- Name: FUNCTION soc_test(p_student uuid, p_fid uuid, p_action text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION soc_test(p_student uuid, p_fid uuid, p_action text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.soc_test(p_student uuid, p_fid uuid, p_action text) FROM PUBLIC;
@@ -14854,7 +20075,7 @@ GRANT ALL ON FUNCTION public.soc_test(p_student uuid, p_fid uuid, p_action text)
 
 
 --
--- Name: FUNCTION soc_trg_chal(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION soc_trg_chal(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.soc_trg_chal() FROM PUBLIC;
@@ -14862,7 +20083,7 @@ GRANT ALL ON FUNCTION public.soc_trg_chal() TO service_role;
 
 
 --
--- Name: FUNCTION soc_trg_daily(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION soc_trg_daily(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.soc_trg_daily() FROM PUBLIC;
@@ -14870,7 +20091,7 @@ GRANT ALL ON FUNCTION public.soc_trg_daily() TO service_role;
 
 
 --
--- Name: FUNCTION soc_trg_sub(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION soc_trg_sub(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.soc_trg_sub() FROM PUBLIC;
@@ -14878,7 +20099,7 @@ GRANT ALL ON FUNCTION public.soc_trg_sub() TO service_role;
 
 
 --
--- Name: FUNCTION social_home(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION social_home(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.social_home() FROM PUBLIC;
@@ -14887,7 +20108,7 @@ GRANT ALL ON FUNCTION public.social_home() TO authenticated;
 
 
 --
--- Name: FUNCTION social_seen(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION social_seen(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.social_seen() FROM PUBLIC;
@@ -14896,7 +20117,7 @@ GRANT ALL ON FUNCTION public.social_seen() TO authenticated;
 
 
 --
--- Name: FUNCTION start_class(p_id uuid, p_week text, p_date date, p_time text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION start_class(p_id uuid, p_week text, p_date date, p_time text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.start_class(p_id uuid, p_week text, p_date date, p_time text) FROM PUBLIC;
@@ -14905,7 +20126,7 @@ GRANT ALL ON FUNCTION public.start_class(p_id uuid, p_week text, p_date date, p_
 
 
 --
--- Name: FUNCTION start_finishing(p_id uuid, p_date date, p_time text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION start_finishing(p_id uuid, p_date date, p_time text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.start_finishing(p_id uuid, p_date date, p_time text) FROM PUBLIC;
@@ -14913,14 +20134,14 @@ GRANT ALL ON FUNCTION public.start_finishing(p_id uuid, p_date date, p_time text
 
 
 --
--- Name: FUNCTION start_review(p_id uuid, p_date date, p_time text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION start_review(p_id uuid, p_date date, p_time text); Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON FUNCTION public.start_review(p_id uuid, p_date date, p_time text) TO authenticated;
 
 
 --
--- Name: FUNCTION stop_class(p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION stop_class(p_id uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.stop_class(p_id uuid) FROM PUBLIC;
@@ -14929,7 +20150,7 @@ GRANT ALL ON FUNCTION public.stop_class(p_id uuid) TO authenticated;
 
 
 --
--- Name: FUNCTION storage_usage(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION storage_usage(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.storage_usage() FROM PUBLIC;
@@ -14938,7 +20159,7 @@ GRANT ALL ON FUNCTION public.storage_usage() TO service_role;
 
 
 --
--- Name: FUNCTION student_history(p_student uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION student_history(p_student uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.student_history(p_student uuid) FROM PUBLIC;
@@ -14947,7 +20168,7 @@ GRANT ALL ON FUNCTION public.student_history(p_student uuid) TO service_role;
 
 
 --
--- Name: FUNCTION student_leave(p_students uuid[], p_left boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION student_leave(p_students uuid[], p_left boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.student_leave(p_students uuid[], p_left boolean) FROM PUBLIC;
@@ -14956,7 +20177,7 @@ GRANT ALL ON FUNCTION public.student_leave(p_students uuid[], p_left boolean) TO
 
 
 --
--- Name: FUNCTION student_promote(p_students uuid[], p_level text, p_class uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION student_promote(p_students uuid[], p_level text, p_class uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.student_promote(p_students uuid[], p_level text, p_class uuid) FROM PUBLIC;
@@ -14965,7 +20186,7 @@ GRANT ALL ON FUNCTION public.student_promote(p_students uuid[], p_level text, p_
 
 
 --
--- Name: FUNCTION students_move(p_moves jsonb, p_target uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION students_move(p_moves jsonb, p_target uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.students_move(p_moves jsonb, p_target uuid) FROM PUBLIC;
@@ -14973,7 +20194,7 @@ GRANT ALL ON FUNCTION public.students_move(p_moves jsonb, p_target uuid) TO auth
 
 
 --
--- Name: FUNCTION submission_mark_present(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION submission_mark_present(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.submission_mark_present() FROM PUBLIC;
@@ -14981,7 +20202,7 @@ GRANT ALL ON FUNCTION public.submission_mark_present() TO service_role;
 
 
 --
--- Name: FUNCTION svc_backup_done(p_stamp text, p_folder text, p_error text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_backup_done(p_stamp text, p_folder text, p_error text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_backup_done(p_stamp text, p_folder text, p_error text) FROM PUBLIC;
@@ -14989,7 +20210,7 @@ GRANT ALL ON FUNCTION public.svc_backup_done(p_stamp text, p_folder text, p_erro
 
 
 --
--- Name: FUNCTION svc_backup_export(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_backup_export(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_backup_export() FROM PUBLIC;
@@ -14997,7 +20218,7 @@ GRANT ALL ON FUNCTION public.svc_backup_export() TO service_role;
 
 
 --
--- Name: FUNCTION svc_backup_export_with(p_code boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_backup_export_with(p_code boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_backup_export_with(p_code boolean) FROM PUBLIC;
@@ -15005,7 +20226,7 @@ GRANT ALL ON FUNCTION public.svc_backup_export_with(p_code boolean) TO service_r
 
 
 --
--- Name: FUNCTION svc_backup_force(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_backup_force(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_backup_force() FROM PUBLIC;
@@ -15013,7 +20234,7 @@ GRANT ALL ON FUNCTION public.svc_backup_force() TO service_role;
 
 
 --
--- Name: FUNCTION svc_backup_info(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_backup_info(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_backup_info() FROM PUBLIC;
@@ -15021,7 +20242,7 @@ GRANT ALL ON FUNCTION public.svc_backup_info() TO service_role;
 
 
 --
--- Name: FUNCTION svc_cron_ok(p_secret text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_cron_ok(p_secret text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_cron_ok(p_secret text) FROM PUBLIC;
@@ -15029,7 +20250,7 @@ GRANT ALL ON FUNCTION public.svc_cron_ok(p_secret text) TO service_role;
 
 
 --
--- Name: FUNCTION svc_data_stamp(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_data_stamp(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_data_stamp() FROM PUBLIC;
@@ -15037,7 +20258,7 @@ GRANT ALL ON FUNCTION public.svc_data_stamp() TO service_role;
 
 
 --
--- Name: FUNCTION svc_demo_join(p_code text, p_name text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_demo_join(p_code text, p_name text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_demo_join(p_code text, p_name text) FROM PUBLIC;
@@ -15045,7 +20266,7 @@ GRANT ALL ON FUNCTION public.svc_demo_join(p_code text, p_name text) TO service_
 
 
 --
--- Name: FUNCTION svc_fail_count(p_key text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_fail_count(p_key text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_fail_count(p_key text) FROM PUBLIC;
@@ -15053,7 +20274,7 @@ GRANT ALL ON FUNCTION public.svc_fail_count(p_key text) TO service_role;
 
 
 --
--- Name: FUNCTION svc_find_student(p_key text, p_pin text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_find_student(p_key text, p_pin text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_find_student(p_key text, p_pin text) FROM PUBLIC;
@@ -15061,7 +20282,7 @@ GRANT ALL ON FUNCTION public.svc_find_student(p_key text, p_pin text) TO service
 
 
 --
--- Name: FUNCTION svc_folder_reset(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_folder_reset(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_folder_reset() FROM PUBLIC;
@@ -15069,7 +20290,7 @@ GRANT ALL ON FUNCTION public.svc_folder_reset() TO service_role;
 
 
 --
--- Name: FUNCTION svc_google_save(p_refresh text, p_email text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_google_save(p_refresh text, p_email text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_google_save(p_refresh text, p_email text) FROM PUBLIC;
@@ -15077,7 +20298,7 @@ GRANT ALL ON FUNCTION public.svc_google_save(p_refresh text, p_email text) TO se
 
 
 --
--- Name: FUNCTION svc_ical_feed(p_token text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_ical_feed(p_token text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_ical_feed(p_token text) FROM PUBLIC;
@@ -15085,7 +20306,7 @@ GRANT ALL ON FUNCTION public.svc_ical_feed(p_token text) TO service_role;
 
 
 --
--- Name: FUNCTION svc_login_clear(p_key text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_login_clear(p_key text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_login_clear(p_key text) FROM PUBLIC;
@@ -15093,7 +20314,7 @@ GRANT ALL ON FUNCTION public.svc_login_clear(p_key text) TO service_role;
 
 
 --
--- Name: FUNCTION svc_login_fail(p_key text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_login_fail(p_key text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_login_fail(p_key text) FROM PUBLIC;
@@ -15101,7 +20322,7 @@ GRANT ALL ON FUNCTION public.svc_login_fail(p_key text) TO service_role;
 
 
 --
--- Name: FUNCTION svc_login_locked(p_key text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_login_locked(p_key text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_login_locked(p_key text) FROM PUBLIC;
@@ -15109,7 +20330,7 @@ GRANT ALL ON FUNCTION public.svc_login_locked(p_key text) TO service_role;
 
 
 --
--- Name: FUNCTION svc_push_all(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_push_all(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_push_all() FROM PUBLIC;
@@ -15117,7 +20338,7 @@ GRANT ALL ON FUNCTION public.svc_push_all() TO service_role;
 
 
 --
--- Name: FUNCTION svc_push_remove(p_endpoint text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_push_remove(p_endpoint text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_push_remove(p_endpoint text) FROM PUBLIC;
@@ -15125,7 +20346,7 @@ GRANT ALL ON FUNCTION public.svc_push_remove(p_endpoint text) TO service_role;
 
 
 --
--- Name: FUNCTION svc_reminder_due(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_reminder_due(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_reminder_due() FROM PUBLIC;
@@ -15133,7 +20354,7 @@ GRANT ALL ON FUNCTION public.svc_reminder_due() TO service_role;
 
 
 --
--- Name: FUNCTION svc_set_auth_user(p_student uuid, p_uid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_set_auth_user(p_student uuid, p_uid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_set_auth_user(p_student uuid, p_uid uuid) FROM PUBLIC;
@@ -15141,7 +20362,7 @@ GRANT ALL ON FUNCTION public.svc_set_auth_user(p_student uuid, p_uid uuid) TO se
 
 
 --
--- Name: FUNCTION svc_set_demo_auth(p_member uuid, p_uid uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION svc_set_demo_auth(p_member uuid, p_uid uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.svc_set_demo_auth(p_member uuid, p_uid uuid) FROM PUBLIC;
@@ -15149,7 +20370,7 @@ GRANT ALL ON FUNCTION public.svc_set_demo_auth(p_member uuid, p_uid uuid) TO ser
 
 
 --
--- Name: FUNCTION sync_game_levels(p_weeks jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION sync_game_levels(p_weeks jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.sync_game_levels(p_weeks jsonb) FROM PUBLIC;
@@ -15158,7 +20379,7 @@ GRANT ALL ON FUNCTION public.sync_game_levels(p_weeks jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION sync_takehome_rules(p_rules jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION sync_takehome_rules(p_rules jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.sync_takehome_rules(p_rules jsonb) FROM PUBLIC;
@@ -15167,43 +20388,52 @@ GRANT ALL ON FUNCTION public.sync_takehome_rules(p_rules jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION take_auth_set(p_class uuid, p_level text, p_week text, p_on boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid) TO service_role;
-
-
---
--- Name: FUNCTION take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.take_auth_set(p_class uuid, p_level text, p_week text, p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.take_auth_set(p_class uuid, p_level text, p_week text, p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.take_auth_set(p_class uuid, p_level text, p_week text, p_on boolean) TO authenticated;
 
 
 --
--- Name: FUNCTION take_round_pick(p_round integer, p_week text, p_project text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid, p_level text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text) TO authenticated;
-GRANT ALL ON FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text) TO service_role;
-
-
---
--- Name: FUNCTION take_round_set(p_student uuid, p_round integer, p_week text, p_project text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text) TO authenticated;
-GRANT ALL ON FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text) TO service_role;
+REVOKE ALL ON FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid, p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid, p_level text) TO service_role;
+GRANT ALL ON FUNCTION public.take_round_extra(p_round integer, p_week text, p_project text, p_remove uuid, p_level text) TO authenticated;
 
 
 --
--- Name: FUNCTION take_rounds_teacher(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_level text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_level text) TO service_role;
+GRANT ALL ON FUNCTION public.take_round_extra_set(p_student uuid, p_round integer, p_week text, p_project text, p_remove uuid, p_level text) TO authenticated;
+
+
+--
+-- Name: FUNCTION take_round_pick(p_round integer, p_week text, p_project text, p_level text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text, p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text, p_level text) TO service_role;
+GRANT ALL ON FUNCTION public.take_round_pick(p_round integer, p_week text, p_project text, p_level text) TO authenticated;
+
+
+--
+-- Name: FUNCTION take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_level text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_level text) TO service_role;
+GRANT ALL ON FUNCTION public.take_round_set(p_student uuid, p_round integer, p_week text, p_project text, p_level text) TO authenticated;
+
+
+--
+-- Name: FUNCTION take_rounds_teacher(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.take_rounds_teacher() FROM PUBLIC;
@@ -15212,7 +20442,7 @@ GRANT ALL ON FUNCTION public.take_rounds_teacher() TO service_role;
 
 
 --
--- Name: FUNCTION take_rule(p_level text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION take_rule(p_level text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.take_rule(p_level text) FROM PUBLIC;
@@ -15221,7 +20451,7 @@ GRANT ALL ON FUNCTION public.take_rule(p_level text) TO service_role;
 
 
 --
--- Name: FUNCTION takehome_choose(p_choice text, p_project text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION takehome_choose(p_choice text, p_project text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.takehome_choose(p_choice text, p_project text) FROM PUBLIC;
@@ -15230,7 +20460,7 @@ GRANT ALL ON FUNCTION public.takehome_choose(p_choice text, p_project text) TO s
 
 
 --
--- Name: FUNCTION takehome_delete(p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION takehome_delete(p_id uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.takehome_delete(p_id uuid) FROM PUBLIC;
@@ -15239,7 +20469,7 @@ GRANT ALL ON FUNCTION public.takehome_delete(p_id uuid) TO service_role;
 
 
 --
--- Name: FUNCTION takehome_free_decide(p_id uuid, p_action text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION takehome_free_decide(p_id uuid, p_action text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.takehome_free_decide(p_id uuid, p_action text) FROM PUBLIC;
@@ -15247,7 +20477,7 @@ GRANT ALL ON FUNCTION public.takehome_free_decide(p_id uuid, p_action text) TO a
 
 
 --
--- Name: FUNCTION takehome_pet_reward(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION takehome_pet_reward(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.takehome_pet_reward() FROM PUBLIC;
@@ -15255,7 +20485,7 @@ GRANT ALL ON FUNCTION public.takehome_pet_reward() TO service_role;
 
 
 --
--- Name: FUNCTION takehome_pick(p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION takehome_pick(p_id uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.takehome_pick(p_id uuid) FROM PUBLIC;
@@ -15264,7 +20494,7 @@ GRANT ALL ON FUNCTION public.takehome_pick(p_id uuid) TO service_role;
 
 
 --
--- Name: FUNCTION takehome_pick_week(p_week text, p_project text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION takehome_pick_week(p_week text, p_project text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.takehome_pick_week(p_week text, p_project text) FROM PUBLIC;
@@ -15273,7 +20503,7 @@ GRANT ALL ON FUNCTION public.takehome_pick_week(p_week text, p_project text) TO 
 
 
 --
--- Name: FUNCTION takehome_set(p_class uuid, p_student uuid, p_week text, p_choice text, p_project text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION takehome_set(p_class uuid, p_student uuid, p_week text, p_choice text, p_project text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.takehome_set(p_class uuid, p_student uuid, p_week text, p_choice text, p_project text) FROM PUBLIC;
@@ -15282,7 +20512,7 @@ GRANT ALL ON FUNCTION public.takehome_set(p_class uuid, p_student uuid, p_week t
 
 
 --
--- Name: FUNCTION task_rank(t text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION task_rank(t text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.task_rank(t text) FROM PUBLIC;
@@ -15291,7 +20521,7 @@ GRANT ALL ON FUNCTION public.task_rank(t text) TO service_role;
 
 
 --
--- Name: FUNCTION teacher_ping(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION teacher_ping(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.teacher_ping() FROM PUBLIC;
@@ -15300,7 +20530,7 @@ GRANT ALL ON FUNCTION public.teacher_ping() TO service_role;
 
 
 --
--- Name: FUNCTION touch_updated_at(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION touch_updated_at(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.touch_updated_at() FROM PUBLIC;
@@ -15309,7 +20539,7 @@ GRANT ALL ON FUNCTION public.touch_updated_at() TO service_role;
 
 
 --
--- Name: FUNCTION week_no(w text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION week_no(w text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.week_no(w text) FROM PUBLIC;
@@ -15318,7 +20548,7 @@ GRANT ALL ON FUNCTION public.week_no(w text) TO service_role;
 
 
 --
--- Name: FUNCTION whoami(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION whoami(); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.whoami() FROM PUBLIC;
@@ -15327,7 +20557,7 @@ GRANT ALL ON FUNCTION public.whoami() TO authenticated;
 
 
 --
--- Name: FUNCTION wire_check(p_week text, p_wires jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION wire_check(p_week text, p_wires jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.wire_check(p_week text, p_wires jsonb) FROM PUBLIC;
@@ -15335,7 +20565,7 @@ GRANT ALL ON FUNCTION public.wire_check(p_week text, p_wires jsonb) TO authentic
 
 
 --
--- Name: FUNCTION wire_get(p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION wire_get(p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.wire_get(p_week text) FROM PUBLIC;
@@ -15343,14 +20573,44 @@ GRANT ALL ON FUNCTION public.wire_get(p_week text) TO authenticated;
 
 
 --
--- Name: FUNCTION wire_view(me jsonb, p_week text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION wire_view(me jsonb, p_week text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.wire_view(me jsonb, p_week text) FROM PUBLIC;
 
 
 --
--- Name: TABLE app_settings; Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION delete_lifecycle_objects(object_ids uuid[]); Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+REVOKE ALL ON FUNCTION storage.delete_lifecycle_objects(object_ids uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION storage.delete_lifecycle_objects(object_ids uuid[]) TO service_role;
+
+
+--
+-- Name: FUNCTION protect_active_lifecycle_states(); Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+REVOKE ALL ON FUNCTION storage.protect_active_lifecycle_states() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION reconcile_lifecycle_state(target_bucket_id text, policy_changed boolean); Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+REVOKE ALL ON FUNCTION storage.reconcile_lifecycle_state(target_bucket_id text, policy_changed boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION storage.reconcile_lifecycle_state(target_bucket_id text, policy_changed boolean) TO service_role;
+
+
+--
+-- Name: FUNCTION wake_lifecycle_state(); Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+REVOKE ALL ON FUNCTION storage.wake_lifecycle_state() FROM PUBLIC;
+
+
+--
+-- Name: TABLE app_settings; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.app_settings TO authenticated;
@@ -15358,7 +20618,7 @@ GRANT ALL ON TABLE public.app_settings TO service_role;
 
 
 --
--- Name: TABLE battle_hits; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE battle_hits; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.battle_hits TO authenticated;
@@ -15366,7 +20626,7 @@ GRANT ALL ON TABLE public.battle_hits TO service_role;
 
 
 --
--- Name: SEQUENCE battle_hits_id_seq; Type: ACL; Schema: public; Owner: -
+-- Name: SEQUENCE battle_hits_id_seq; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,USAGE ON SEQUENCE public.battle_hits_id_seq TO authenticated;
@@ -15374,7 +20634,7 @@ GRANT SELECT,USAGE ON SEQUENCE public.battle_hits_id_seq TO service_role;
 
 
 --
--- Name: TABLE battle_players; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE battle_players; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.battle_players TO authenticated;
@@ -15382,7 +20642,7 @@ GRANT ALL ON TABLE public.battle_players TO service_role;
 
 
 --
--- Name: TABLE class_notes; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE class_notes; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.class_notes TO authenticated;
@@ -15390,7 +20650,15 @@ GRANT ALL ON TABLE public.class_notes TO service_role;
 
 
 --
--- Name: TABLE classes; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE class_plan_hist; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.class_plan_hist TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.class_plan_hist TO service_role;
+
+
+--
+-- Name: TABLE classes; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.classes TO authenticated;
@@ -15398,7 +20666,7 @@ GRANT ALL ON TABLE public.classes TO service_role;
 
 
 --
--- Name: TABLE code_file_versions; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE code_file_versions; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.code_file_versions TO anon;
@@ -15407,7 +20675,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.code_file_versions TO
 
 
 --
--- Name: TABLE code_files; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE code_files; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.code_files TO anon;
@@ -15416,7 +20684,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.code_files TO service
 
 
 --
--- Name: TABLE code_remarks; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE code_remarks; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.code_remarks TO authenticated;
@@ -15424,14 +20692,14 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.code_remarks TO servi
 
 
 --
--- Name: SEQUENCE code_remarks_id_seq; Type: ACL; Schema: public; Owner: -
+-- Name: SEQUENCE code_remarks_id_seq; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,USAGE ON SEQUENCE public.code_remarks_id_seq TO authenticated;
 
 
 --
--- Name: TABLE compile_results; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE compile_results; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.compile_results TO authenticated;
@@ -15439,14 +20707,46 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.compile_results TO se
 
 
 --
--- Name: SEQUENCE compile_results_id_seq; Type: ACL; Schema: public; Owner: -
+-- Name: SEQUENCE compile_results_id_seq; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,USAGE ON SEQUENCE public.compile_results_id_seq TO authenticated;
 
 
 --
--- Name: TABLE daily_review; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE course_links; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_links TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_links TO service_role;
+
+
+--
+-- Name: TABLE course_release; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_release TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_release TO service_role;
+
+
+--
+-- Name: TABLE course_settings; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_settings TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_settings TO service_role;
+
+
+--
+-- Name: TABLE course_weeks; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_weeks TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.course_weeks TO service_role;
+
+
+--
+-- Name: TABLE daily_review; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.daily_review TO anon;
@@ -15455,7 +20755,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.daily_review TO servi
 
 
 --
--- Name: TABLE daily_sets; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE daily_sets; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.daily_sets TO anon;
@@ -15464,7 +20764,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.daily_sets TO service
 
 
 --
--- Name: TABLE demo_members; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE demo_members; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.demo_members TO authenticated;
@@ -15472,7 +20772,7 @@ GRANT ALL ON TABLE public.demo_members TO service_role;
 
 
 --
--- Name: TABLE det_bank; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE det_bank; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.det_bank TO authenticated;
@@ -15480,7 +20780,7 @@ GRANT ALL ON TABLE public.det_bank TO service_role;
 
 
 --
--- Name: TABLE friend_events; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE friend_events; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.friend_events TO anon;
@@ -15489,14 +20789,14 @@ GRANT ALL ON TABLE public.friend_events TO service_role;
 
 
 --
--- Name: SEQUENCE friend_events_id_seq; Type: ACL; Schema: public; Owner: -
+-- Name: SEQUENCE friend_events_id_seq; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,USAGE ON SEQUENCE public.friend_events_id_seq TO service_role;
 
 
 --
--- Name: TABLE game_stars; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE game_stars; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.game_stars TO authenticated;
@@ -15504,7 +20804,7 @@ GRANT ALL ON TABLE public.game_stars TO service_role;
 
 
 --
--- Name: TABLE games; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE games; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.games TO authenticated;
@@ -15512,7 +20812,7 @@ GRANT ALL ON TABLE public.games TO service_role;
 
 
 --
--- Name: TABLE help_queue; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE help_queue; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.help_queue TO authenticated;
@@ -15520,7 +20820,7 @@ GRANT ALL ON TABLE public.help_queue TO service_role;
 
 
 --
--- Name: TABLE inv_alloc; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_alloc; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_alloc TO anon;
@@ -15529,7 +20829,7 @@ GRANT ALL ON TABLE public.inv_alloc TO service_role;
 
 
 --
--- Name: TABLE inv_bom; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_bom; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_bom TO anon;
@@ -15538,7 +20838,7 @@ GRANT ALL ON TABLE public.inv_bom TO service_role;
 
 
 --
--- Name: TABLE inv_deliv; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_deliv; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_deliv TO anon;
@@ -15547,7 +20847,7 @@ GRANT ALL ON TABLE public.inv_deliv TO service_role;
 
 
 --
--- Name: TABLE inv_items; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_items; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_items TO anon;
@@ -15556,7 +20856,7 @@ GRANT ALL ON TABLE public.inv_items TO service_role;
 
 
 --
--- Name: TABLE inv_log; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_log; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_log TO anon;
@@ -15565,14 +20865,14 @@ GRANT ALL ON TABLE public.inv_log TO service_role;
 
 
 --
--- Name: SEQUENCE inv_log_id_seq; Type: ACL; Schema: public; Owner: -
+-- Name: SEQUENCE inv_log_id_seq; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,USAGE ON SEQUENCE public.inv_log_id_seq TO service_role;
 
 
 --
--- Name: TABLE inv_occ; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_occ; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_occ TO anon;
@@ -15581,7 +20881,7 @@ GRANT ALL ON TABLE public.inv_occ TO service_role;
 
 
 --
--- Name: TABLE inv_proj; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_proj; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_proj TO anon;
@@ -15590,7 +20890,7 @@ GRANT ALL ON TABLE public.inv_proj TO service_role;
 
 
 --
--- Name: TABLE inv_proj_items; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE inv_proj_items; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.inv_proj_items TO anon;
@@ -15599,7 +20899,7 @@ GRANT ALL ON TABLE public.inv_proj_items TO service_role;
 
 
 --
--- Name: TABLE monthly_reports; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE monthly_reports; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.monthly_reports TO anon;
@@ -15608,7 +20908,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.monthly_reports TO se
 
 
 --
--- Name: TABLE part_drops; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE part_drops; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.part_drops TO anon;
@@ -15617,14 +20917,14 @@ GRANT ALL ON TABLE public.part_drops TO service_role;
 
 
 --
--- Name: SEQUENCE part_drops_id_seq; Type: ACL; Schema: public; Owner: -
+-- Name: SEQUENCE part_drops_id_seq; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,USAGE ON SEQUENCE public.part_drops_id_seq TO service_role;
 
 
 --
--- Name: TABLE part_sets; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE part_sets; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.part_sets TO anon;
@@ -15633,7 +20933,7 @@ GRANT ALL ON TABLE public.part_sets TO service_role;
 
 
 --
--- Name: TABLE pet_pending; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE pet_pending; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.pet_pending TO authenticated;
@@ -15641,7 +20941,7 @@ GRANT ALL ON TABLE public.pet_pending TO service_role;
 
 
 --
--- Name: TABLE pet_sale; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE pet_sale; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.pet_sale TO authenticated;
@@ -15649,14 +20949,38 @@ GRANT ALL ON TABLE public.pet_sale TO service_role;
 
 
 --
--- Name: TABLE presence; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE practice_bank; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.practice_bank TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.practice_bank TO service_role;
+
+
+--
+-- Name: TABLE practice_open; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.practice_open TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.practice_open TO service_role;
+
+
+--
+-- Name: TABLE practice_runs; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.practice_runs TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.practice_runs TO service_role;
+
+
+--
+-- Name: TABLE presence; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.presence TO service_role;
 
 
 --
--- Name: TABLE progress; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE progress; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.progress TO authenticated;
@@ -15664,7 +20988,7 @@ GRANT ALL ON TABLE public.progress TO service_role;
 
 
 --
--- Name: TABLE progress_archive; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE progress_archive; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.progress_archive TO anon;
@@ -15673,14 +20997,14 @@ GRANT ALL ON TABLE public.progress_archive TO service_role;
 
 
 --
--- Name: SEQUENCE progress_archive_id_seq; Type: ACL; Schema: public; Owner: -
+-- Name: SEQUENCE progress_archive_id_seq; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,USAGE ON SEQUENCE public.progress_archive_id_seq TO service_role;
 
 
 --
--- Name: TABLE push_subs; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE push_subs; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.push_subs TO authenticated;
@@ -15688,7 +21012,7 @@ GRANT ALL ON TABLE public.push_subs TO service_role;
 
 
 --
--- Name: TABLE quiz_bank_default; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_bank_default; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.quiz_bank_default TO authenticated;
@@ -15696,7 +21020,7 @@ GRANT ALL ON TABLE public.quiz_bank_default TO service_role;
 
 
 --
--- Name: TABLE quiz_bank_edit; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_bank_edit; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.quiz_bank_edit TO authenticated;
@@ -15704,7 +21028,7 @@ GRANT ALL ON TABLE public.quiz_bank_edit TO service_role;
 
 
 --
--- Name: TABLE quiz_enemy_edit; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_enemy_edit; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.quiz_enemy_edit TO anon;
@@ -15713,7 +21037,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.quiz_enemy_edit TO se
 
 
 --
--- Name: TABLE quiz_paid; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_paid; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.quiz_paid TO authenticated;
@@ -15721,7 +21045,7 @@ GRANT ALL ON TABLE public.quiz_paid TO service_role;
 
 
 --
--- Name: TABLE quiz_progress; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_progress; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.quiz_progress TO authenticated;
@@ -15729,7 +21053,7 @@ GRANT ALL ON TABLE public.quiz_progress TO service_role;
 
 
 --
--- Name: TABLE quiz_sessions; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE quiz_sessions; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.quiz_sessions TO authenticated;
@@ -15737,7 +21061,7 @@ GRANT ALL ON TABLE public.quiz_sessions TO service_role;
 
 
 --
--- Name: TABLE reward_log; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE reward_log; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.reward_log TO authenticated;
@@ -15745,7 +21069,7 @@ GRANT ALL ON TABLE public.reward_log TO service_role;
 
 
 --
--- Name: TABLE student_badges; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE student_badges; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.student_badges TO anon;
@@ -15754,7 +21078,7 @@ GRANT ALL ON TABLE public.student_badges TO service_role;
 
 
 --
--- Name: TABLE student_levels; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE student_levels; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.student_levels TO anon;
@@ -15763,7 +21087,7 @@ GRANT ALL ON TABLE public.student_levels TO service_role;
 
 
 --
--- Name: TABLE student_parts; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE student_parts; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.student_parts TO anon;
@@ -15772,7 +21096,7 @@ GRANT ALL ON TABLE public.student_parts TO service_role;
 
 
 --
--- Name: TABLE submissions; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE submissions; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.submissions TO authenticated;
@@ -15780,7 +21104,15 @@ GRANT ALL ON TABLE public.submissions TO service_role;
 
 
 --
--- Name: TABLE takehome; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE take_auth; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON TABLE public.take_auth TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.take_auth TO service_role;
+
+
+--
+-- Name: TABLE takehome; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.takehome TO authenticated;
@@ -15788,7 +21120,7 @@ GRANT ALL ON TABLE public.takehome TO service_role;
 
 
 --
--- Name: TABLE teacher_files; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE teacher_files; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT ALL ON TABLE public.teacher_files TO authenticated;
@@ -15796,7 +21128,7 @@ GRANT ALL ON TABLE public.teacher_files TO service_role;
 
 
 --
--- Name: TABLE teachers; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE teachers; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.teachers TO anon;
@@ -15805,7 +21137,7 @@ GRANT ALL ON TABLE public.teachers TO service_role;
 
 
 --
--- Name: TABLE wire_bank; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE wire_bank; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.wire_bank TO authenticated;
@@ -15813,14 +21145,99 @@ GRANT ALL ON TABLE public.wire_bank TO service_role;
 
 
 --
--- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
+-- Name: TABLE bucket_lifecycle_states; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+GRANT ALL ON TABLE storage.bucket_lifecycle_states TO service_role;
+GRANT SELECT ON TABLE storage.bucket_lifecycle_states TO postgres;
+
+
+--
+-- Name: TABLE buckets; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+REVOKE ALL ON TABLE storage.buckets FROM supabase_storage_admin;
+GRANT ALL ON TABLE storage.buckets TO supabase_storage_admin WITH GRANT OPTION;
+GRANT ALL ON TABLE storage.buckets TO service_role;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE storage.buckets TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE storage.buckets TO anon;
+GRANT ALL ON TABLE storage.buckets TO postgres WITH GRANT OPTION;
+
+
+--
+-- Name: TABLE buckets_analytics; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+GRANT ALL ON TABLE storage.buckets_analytics TO service_role;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE storage.buckets_analytics TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE storage.buckets_analytics TO anon;
+
+
+--
+-- Name: TABLE buckets_vectors; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+GRANT SELECT ON TABLE storage.buckets_vectors TO service_role;
+GRANT SELECT ON TABLE storage.buckets_vectors TO anon;
+GRANT SELECT ON TABLE storage.buckets_vectors TO authenticated;
+
+
+--
+-- Name: TABLE lifecycle_abandoned_artifacts; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+GRANT ALL ON TABLE storage.lifecycle_abandoned_artifacts TO service_role;
+GRANT SELECT ON TABLE storage.lifecycle_abandoned_artifacts TO postgres;
+
+
+--
+-- Name: TABLE objects; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+REVOKE ALL ON TABLE storage.objects FROM supabase_storage_admin;
+GRANT ALL ON TABLE storage.objects TO supabase_storage_admin WITH GRANT OPTION;
+GRANT ALL ON TABLE storage.objects TO service_role;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE storage.objects TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE storage.objects TO anon;
+GRANT ALL ON TABLE storage.objects TO postgres WITH GRANT OPTION;
+
+
+--
+-- Name: TABLE s3_multipart_uploads; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+GRANT ALL ON TABLE storage.s3_multipart_uploads TO service_role;
+GRANT SELECT ON TABLE storage.s3_multipart_uploads TO authenticated;
+GRANT SELECT ON TABLE storage.s3_multipart_uploads TO anon;
+
+
+--
+-- Name: TABLE s3_multipart_uploads_parts; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+GRANT ALL ON TABLE storage.s3_multipart_uploads_parts TO service_role;
+GRANT SELECT ON TABLE storage.s3_multipart_uploads_parts TO authenticated;
+GRANT SELECT ON TABLE storage.s3_multipart_uploads_parts TO anon;
+
+
+--
+-- Name: TABLE vector_indexes; Type: ACL; Schema: storage; Owner: supabase_storage_admin
+--
+
+GRANT SELECT ON TABLE storage.vector_indexes TO service_role;
+GRANT SELECT ON TABLE storage.vector_indexes TO anon;
+GRANT SELECT ON TABLE storage.vector_indexes TO authenticated;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: postgres
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres;
 
 
 --
--- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: supabase_admin
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres;
@@ -15830,14 +21247,14 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON S
 
 
 --
--- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: -
+-- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: postgres
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres;
 
 
 --
--- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: -
+-- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: supabase_admin
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres;
@@ -15847,7 +21264,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON F
 
 
 --
--- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: postgres
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres;
@@ -15857,7 +21274,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT REFERENCES,TRI
 
 
 --
--- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: supabase_admin
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO postgres;
@@ -15867,57 +21284,38 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON T
 
 
 --
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: storage; Owner: postgres
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON SEQUENCES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON SEQUENCES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON SEQUENCES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON SEQUENCES TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: storage; Owner: postgres
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON FUNCTIONS TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON FUNCTIONS TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON FUNCTIONS TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON FUNCTIONS TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: storage; Owner: postgres
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON TABLES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON TABLES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA storage GRANT ALL ON TABLES TO service_role;
+
+
+--
 -- PostgreSQL database dump complete
 --
 
+\unrestrict lPdXI3S5zX5N19qOTanYmHyoAUGW8fK0OYIPMbX5FKIUGZsQmxcc0ueMVNT1eFy
 
-
--- ===================== public / private 以外的部分 =====================
--- ===== 扩展 =====
-create extension if not exists "uuid-ossp" with schema extensions;
-create extension if not exists pg_cron with schema pg_catalog;
-create extension if not exists pg_net with schema extensions;
-create extension if not exists pg_stat_statements with schema extensions;
-create extension if not exists pgcrypto with schema extensions;
-create extension if not exists supabase_vault with schema vault;
--- ===== auth.users 上的 trigger =====
--- ===== Storage 桶 =====
-insert into storage.buckets (id, name, public) values ('private-assets', 'private-assets', false) on conflict (id) do nothing;
-insert into storage.buckets (id, name, public) values ('report-photos', 'report-photos', false) on conflict (id) do nothing;
-insert into storage.buckets (id, name, public) values ('student-files', 'student-files', false) on conflict (id) do nothing;
-insert into storage.buckets (id, name, public) values ('teacher-files', 'teacher-files', false) on conflict (id) do nothing;
--- ===== Storage 权限 =====
-drop policy if exists "assets: player read" on storage.objects;
-create policy "assets: player read" on storage.objects as PERMISSIVE for SELECT to authenticated using (((bucket_id = 'private-assets'::text) AND public.can_read_asset(name)));
-drop policy if exists "assets: teacher all" on storage.objects;
-create policy "assets: teacher all" on storage.objects as PERMISSIVE for ALL to authenticated using (((bucket_id = 'private-assets'::text) AND public.is_teacher())) with check (((bucket_id = 'private-assets'::text) AND public.is_teacher()));
-drop policy if exists "report photos: in a live report" on storage.objects;
-create policy "report photos: in a live report" on storage.objects as PERMISSIVE for SELECT to anon, authenticated using (((bucket_id = 'report-photos'::text) AND public.report_photo_ok(name)));
-drop policy if exists "report photos: teacher all" on storage.objects;
-create policy "report photos: teacher all" on storage.objects as PERMISSIVE for ALL to authenticated using (((bucket_id = 'report-photos'::text) AND public.is_teacher())) with check (((bucket_id = 'report-photos'::text) AND public.is_teacher()));
-drop policy if exists "student files: own delete" on storage.objects;
-create policy "student files: own delete" on storage.objects as PERMISSIVE for DELETE to authenticated using (((bucket_id = 'student-files'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text)));
-drop policy if exists "student files: own upload" on storage.objects;
-create policy "student files: own upload" on storage.objects as PERMISSIVE for INSERT to authenticated with check (((bucket_id = 'student-files'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text)));
-drop policy if exists "student files: read" on storage.objects;
-create policy "student files: read" on storage.objects as PERMISSIVE for SELECT to authenticated using (((bucket_id = 'student-files'::text) AND public.can_read_student_file(name)));
-drop policy if exists "student files: teacher read" on storage.objects;
-create policy "student files: teacher read" on storage.objects as PERMISSIVE for SELECT to authenticated using (((bucket_id = 'student-files'::text) AND public.is_teacher()));
-drop policy if exists "teacher files: student read" on storage.objects;
-create policy "teacher files: student read" on storage.objects as PERMISSIVE for SELECT to authenticated using (((bucket_id = 'teacher-files'::text) AND public.can_read_file(name)));
-drop policy if exists "teacher files: teacher all" on storage.objects;
-create policy "teacher files: teacher all" on storage.objects as PERMISSIVE for ALL to authenticated using (((bucket_id = 'teacher-files'::text) AND public.is_teacher())) with check (((bucket_id = 'teacher-files'::text) AND public.is_teacher()));
--- ===== pg_cron 排程 =====
-select cron.schedule('iot-tasks', '* * * * *', '
-  select net.http_post(
-    url := ''https://tqotlmqqutcklnvrqoom.supabase.co/functions/v1/tasks'',
-    headers := jsonb_build_object(
-      ''Content-Type'', ''application/json'',
-      ''x-cron-secret'', (select value from private.app_secrets where key = ''cron'')),
-    body := ''{"action":"cron"}''::jsonb,
-    timeout_milliseconds := 30000);
-  ');
-select cron.schedule('iot-cron-cleanup', '17 3 * * *', ' delete from cron.job_run_details where end_time < now() - interval ''3 days''; ');
-select cron.schedule('auto-class-tick', '* * * * *', 'select public.auto_class_tick()');
-
-notify pgrst, 'reload schema';
