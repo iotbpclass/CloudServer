@@ -3348,7 +3348,7 @@ async function pageSettings() {
   var sess = (await sb.auth.getSession()).data.session;
   var pushOn = false, pushOk = "serviceWorker" in navigator && "PushManager" in window;
   if (pushOk) { try { var reg = await navigator.serviceWorker.ready; pushOn = !!(await reg.pushManager.getSubscription()); } catch (e) {} }
-  var ipB = infoPair("连接时请选 <b>IoT 课程的 Google 账号</b>。<br>资料一有改动，最多 1 分钟就自动备份到 Google Drive 的「自动工程实作课_云端备份」文件夹：<br>· <b>latest.json</b>：永远是最新的一份（不含学生交的 Code 本身，比较小）<br>· <b>daily_日期.json</b>：每天一份<b>完整</b>的（有 Code），晚上 10 点后再更新一次，留 60 天<br>网页关着也会备份（是 Supabase 自己每分钟检查）。老师的文件本身不备份（原档在你那边）。");
+  var ipB = infoPair("连接时请选 <b>IoT 课程的 Google 账号</b>。<br>资料一有改动，最多 1 分钟就自动备份到 Google Drive 的「自动工程实作课_云端备份」文件夹：<br>· <b>latest.json</b>：永远是最新的一份（不含学生交的 Code 本身，比较小）<br>· <b>daily_日期.json</b>：每天一份<b>完整</b>的（有 Code），晚上 10 点后再更新一次，留 60 天<br>网页关着也会备份（是 Supabase 自己每分钟检查）。<br>· <b>storage</b> 子文件夹：照片、学生交的文件、老师的文件，新的或改过的每分钟补 20 个；Supabase 那边删掉的，这里不删。");
   var ipP = infoPair("6 天没有登入老师页，就推播提醒你（早上 9 点到晚上 9 点，一天最多一次），免得 Supabase 闲置 7 天被暂停。<br>另外 GitHub 每 3 天也会自动碰一下 Supabase。<br><b>iPhone</b>：要先用 Safari「分享 → 加到主画面」，从主画面打开这个 app，才开得了推播。");
   var ipC = infoPair("课程表（每周主题、挑战、作品名）现在放在<b>数据库</b>，在「📚 教学资源 → 📘 课程编辑」直接改；已经有班上过的周会锁住。<br>还没导入的话，app 会先用旧的 course.json，到课程编辑页按「📥 从 course.json 导入」搬一次就好。");
   var repoCourse = await repoCourseStillThere();
