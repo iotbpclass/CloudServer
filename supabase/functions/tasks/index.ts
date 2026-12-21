@@ -3,7 +3,7 @@
 // 要关掉「Verify JWT」（每分钟的定时工作没有 JWT；里面自己会检查）
 //
 // action:
-//   cron          每分钟一次（pg_cron 叫）：资料有变就备份到 Google Drive；Storage 的文件补备份；6 天没登入就推播提醒
+//   cron          每分钟一次（pg_cron 叫）：资料有变就备份到 Google Drive；Storage 文件补备份；6 天没登入就推播提醒
 //   connect       老师在「设定」按「连接 Google Drive」后，拿 Google 给的 code 换成长期的连线
 //   disconnect    老师断开 Google Drive
 //   backup-now    老师按「马上备份」
@@ -24,14 +24,20 @@ function reply(body: unknown, status = 200) {
 const URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-const GOOGLE_ID = Deno.env.get("GOOGLE_CLIENT_ID") ?? "";
-const GOOGLE_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "";
-const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY") ?? "";
-const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY") ?? "";
+// Secrets 贴的时候常常多了空格、引号、反引号 → 自动去掉
+function secret(name: string, base64 = false) {
+  let v = (Deno.env.get(name) ?? "").trim().replace(/^[`"'\s]+|[`"'\s]+$/g, "");
+  if (base64) v = v.replace(/\s+/g, "").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return v;
+}
+const GOOGLE_ID = secret("GOOGLE_CLIENT_ID");
+const GOOGLE_SECRET = secret("GOOGLE_CLIENT_SECRET");
+const VAPID_PUBLIC = secret("VAPID_PUBLIC_KEY", true);
+const VAPID_PRIVATE = secret("VAPID_PRIVATE_KEY", true);
 const APP_URL = "https://iotbpclass.github.io/CloudServer/";
 const FOLDER_NAME = "自动工程实作课_云端备份";
 const KEEP_DAILY = 60;
-const STORAGE_FOLDER = "storage";      // 备份资料夹里放 Storage 文件的子资料夹
+const STORAGE_FOLDER = "storage";      // 备份资料夹里放 Storage 文件（照片、作品、老师的文件）的子资料夹
 const STORAGE_BATCH = 20;              // 每次最多补几个文件
 const STORAGE_SECONDS = 60;            // 每次最多花几秒补文件（Edge Function 有时间上限）
 
@@ -99,8 +105,8 @@ async function ensureFolder(token: string, folderId: string | null) {
 
 async function listFolder(token: string, folderId: string) {
   const q = encodeURIComponent("'" + folderId + "' in parents and trashed = false");
-  const j = await drive(token, "files?q=" + q + "&fields=files(id,name)&pageSize=1000");
-  return (j?.files ?? []) as { id: string; name: string }[];
+  const j = await drive(token, "files?q=" + q + "&fields=files(id,name,modifiedTime)&pageSize=1000");
+  return (j?.files ?? []) as { id: string; name: string; modifiedTime?: string }[];
 }
 
 async function putFile(token: string, folderId: string, name: string, content: string, existingId?: string) {
@@ -125,7 +131,7 @@ async function putFile(token: string, folderId: string, name: string, content: s
   }, true);
 }
 
-// ---------------------------------------------------------------- Storage 文件 → Drive
+// ---------------------------------------------------------------- Storage 文件 → Drive（V7，2026-12-21）
 async function ensureSubfolder(token: string, parentId: string, name: string) {
   const q = encodeURIComponent("'" + parentId + "' in parents and name = '" + name + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
   const j = await drive(token, "files?q=" + q + "&fields=files(id)&pageSize=1");
@@ -168,6 +174,7 @@ async function putBinary(token: string, parentId: string, name: string, mime: st
   return created.id as string;
 }
 
+// 还没备份、或备份后又改过的文件，一次补一批；Supabase 删掉的文件，Drive 里不删
 async function runStorageBackup(token: string, folderId: string) {
   const p = await rpc("svc_storage_pending", { p_limit: STORAGE_BATCH });
   const files = (p?.files ?? []) as { bucket: string; name: string; updated: string; size: number | null; mime: string | null; drive_id: string | null }[];
@@ -192,44 +199,62 @@ async function runStorageBackup(token: string, folderId: string) {
   return { total: p.total, pending: p.pending - done, done, errors: errors.slice(0, 3) };
 }
 
+// 资料库没变的时候，也看一下有没有新文件要补
+async function runStorageOnly(info: { refresh_token: string; folder_id: string | null }) {
+  if (!info.folder_id) return null;
+  const pend = await rpc("svc_storage_pending", { p_limit: 1 });
+  if (!pend?.pending) return null;
+  const tok = await googleToken({ refresh_token: info.refresh_token, grant_type: "refresh_token" });
+  const folderId = await ensureFolder(tok.access_token, info.folder_id);
+  return await runStorageBackup(tok.access_token, folderId);
+}
+
+// latest.json：资料一变就更新（不放 Code 本身，免得每分钟搬很大的档）
+// daily_日期.json：每天一份「完整」的（有 Code），晚上 10 点后再更新一次，留 60 天
 async function runBackup(force: boolean) {
   const info = await rpc("svc_backup_info");
   if (!info.refresh_token) return { skipped: "not-connected" };
-  if (!force && info.stamp === info.last_stamp) {
-    // 资料库没变，但 Storage 可能有新文件
-    if (!info.folder_id) return { skipped: "no-change" };
-    try {
-      const pend = await rpc("svc_storage_pending", { p_limit: 1 });
-      if (!pend?.pending) return { skipped: "no-change" };
-      const tok = await googleToken({ refresh_token: info.refresh_token, grant_type: "refresh_token" });
-      const folderId = await ensureFolder(tok.access_token, info.folder_id);
-      return { skipped: "no-change", files: await runStorageBackup(tok.access_token, folderId) };
-    } catch (e) {
-      return { skipped: "no-change", files_error: String((e as Error)?.message ?? e) };
-    }
+  const hourMYT = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
+  const changed = info.stamp !== info.last_stamp;
+  if (!force && !changed && hourMYT !== 22) {
+    try { return { skipped: "no-change", files: await runStorageOnly(info) }; }
+    catch (e) { return { skipped: "no-change", files_error: String((e as Error)?.message ?? e) }; }
   }
   try {
-    const data = await rpc("svc_backup_export");
-    const content = JSON.stringify(data, null, 2);
     const tok = await googleToken({ refresh_token: info.refresh_token, grant_type: "refresh_token" });
     const folderId = await ensureFolder(tok.access_token, info.folder_id);
     const files = await listFolder(tok.access_token, folderId);
-    const byName = new Map(files.map((f) => [f.name, f.id]));
+    const byName = new Map(files.map((f) => [f.name, f]));
     const dailyName = "daily_" + todayMYT() + ".json";
-    await putFile(tok.access_token, folderId, "latest.json", content, byName.get("latest.json"));
-    await putFile(tok.access_token, folderId, dailyName, content, byName.get(dailyName));
-    // 每天一份，留最近 60 天
-    const daily = files.map((f) => f.name).filter((n) => /^daily_\d{4}-\d{2}-\d{2}\.json$/.test(n));
-    if (!daily.includes(dailyName)) daily.push(dailyName);
-    daily.sort();
-    for (const old of daily.slice(0, Math.max(0, daily.length - KEEP_DAILY))) {
-      const id = byName.get(old);
-      if (id) await drive(tok.access_token, "files/" + id, { method: "DELETE" }).catch(() => null);
+    const daily = byName.get(dailyName);
+    const tonight = todayMYT() + "T14:00:00.000Z";   // 马来西亚晚上 10 点
+    const fullDue = force || !daily || (hourMYT >= 22 && String(daily.modifiedTime ?? "") < tonight);
+    if (!changed && !force && !fullDue) {
+      let stored: unknown = null;
+      try { stored = await runStorageBackup(tok.access_token, folderId); } catch (e) { stored = { error: String((e as Error)?.message ?? e) }; }
+      return { skipped: "done-tonight", files: stored };
     }
-    await rpc("svc_backup_done", { p_stamp: info.stamp, p_folder: folderId, p_error: null });
+    if (changed || force) {
+      const light = JSON.stringify(await rpc("svc_backup_export"), null, 1);
+      await putFile(tok.access_token, folderId, "latest.json", light, byName.get("latest.json")?.id);
+    }
+    if (fullDue) {
+      const full = JSON.stringify(await rpc("svc_backup_export_with", { p_code: true }));
+      await putFile(tok.access_token, folderId, dailyName, full, daily?.id);
+    }
+    // 每天一份，留最近 60 天
+    const names = files.map((f) => f.name).filter((n) => /^daily_\d{4}-\d{2}-\d{2}\.json$/.test(n));
+    if (!names.includes(dailyName)) names.push(dailyName);
+    names.sort();
+    for (const old of names.slice(0, Math.max(0, names.length - KEEP_DAILY))) {
+      const f = byName.get(old);
+      if (f) await drive(tok.access_token, "files/" + f.id, { method: "DELETE" }).catch(() => null);
+    }
+    if (changed || force) await rpc("svc_backup_done", { p_stamp: info.stamp, p_folder: folderId, p_error: null });
+    else if (folderId !== info.folder_id) await rpc("svc_backup_done", { p_stamp: info.last_stamp, p_folder: folderId, p_error: null });
     let stored: unknown = null;
     try { stored = await runStorageBackup(tok.access_token, folderId); } catch (e) { stored = { error: String((e as Error)?.message ?? e) }; }
-    return { ok: true, at: new Date().toISOString(), files: stored };
+    return { ok: true, at: new Date().toISOString(), full: fullDue, files: stored };
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     await rpc("svc_backup_done", { p_stamp: null, p_folder: null, p_error: msg }).catch(() => null);

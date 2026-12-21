@@ -2,7 +2,7 @@
 -- 自动工程实作课 · 备份补完整（V7，2026-12-21）
 -- 在 Supabase → SQL Editor 整份贴进去 → Run。可以重跑。跑完还要更新 Edge Function「tasks」（见说明）。
 --
--- 1. 资料库备份：自动备份 public 里「全部」的表（以后新加的表也自动备份），包括学生的 Code
+-- 1. 资料库备份：自动备份 public 里「全部」的表（以后新加的表也自动备份）；daily 那份带学生的 Code
 --    不备份：presence（谁在线，一直在变）、push_subs（推播装置，重新开推播就有）
 --    每一行拿掉 auth_user_id（登入账号的内部编号，恢复时也用不到）
 --    多一个 _counts：每张表几行，用来核对备份完不完整
@@ -35,10 +35,10 @@ begin
   return out || jsonb_build_object('_counts', cnt);
 end $$;
 
--- 每天的自动备份也带 Code（学生的作品最重要）
+-- latest.json（每分钟）不带 Code，比较小；daily_日期.json（Edge Function 叫 svc_backup_export_with(true)）带 Code
 create or replace function public.svc_backup_export()
 returns jsonb language sql stable security definer set search_path = public as $$
-  select public.svc_backup_export_with(true);
+  select public.svc_backup_export_with(false);
 $$;
 
 -- ---------- 2. 有没有变 ----------
