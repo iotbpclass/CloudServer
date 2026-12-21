@@ -45,8 +45,8 @@ var CHAL = null;
 async function stuChal() {
   $("app").innerHTML = (ME.role === "student" ? whoHTML() : "") + '<div class="chalpg"><div class="row" style="gap:8px;align-items:center;margin-bottom:10px"><h1>🧩 ' + cT("挑战", "Challenges") + "</h1>"
     + tipI(esc(cT("每天 3 题 + 每周一个代码侦探、一个接线挑战。每题第一次过关有奖励：一次就过 +20 ⚡ +1 经验，其他 +10 ⚡。", "Daily 3 + one code case and one wiring puzzle a week. First clear only: first try +20 ⚡ +1 XP, otherwise +10 ⚡.")))
-    + '</div><div id="saleBanner"></div><div id="dailyBanner"></div><div id="chalMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div></div>';
-  if (ME.role === "student") refreshDailyBanner(true);
+    + '</div><div id="saleBanner"></div><div id="dailyBanner"></div><div id="pracBanner"></div><div id="chalMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div></div>';
+  if (ME.role === "student") { refreshDailyBanner(true); if (typeof refreshPracBanner === "function") refreshPracBanner("chal"); }
   var epoch=SESSION_EPOCH, el=$("chalMain"), r;
   try{r=await sb.rpc("chal_list");}catch(e){r={error:e};}
   if(!sessionAlive(epoch) || $("chalMain")!==el) return;
