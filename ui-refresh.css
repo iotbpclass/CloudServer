@@ -1531,3 +1531,87 @@ body:has(.pickbar) #app{padding-bottom:140px}
   body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) #app :is(.v83-mission-art,.st-lib-panel>h2,.p53-more>button)::after { animation:none!important;transition:none!important;transform:none!important }
   body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) #app .v83-mission-art::after { opacity:0!important }
 }
+
+/* V8.4 — student companion interface; preserve room geometry and real data. */
+@media screen{
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app .v84-icon {width:21px;height:21px;flex:none;display:inline-block;vertical-align:middle}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg {grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;border-radius:16px;background:var(--accent-soft);border:1px solid var(--line);box-shadow:none}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg::before {content:none;display:none}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg button {position:relative;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--ink2);min-width:0;min-height:44px;font-weight:750}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg button.on {background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg .sdot {position:absolute;top:2px;right:2px}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app .petpg:has(#petView) {padding:clamp(10px,2vw,20px);border-radius:20px}
+  body[data-p51-role=s] #petView .v84-hub {grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;margin:0 0 8px;box-shadow:none}
+  body[data-p51-role=s] #petView .v84-identity {display:flex;align-items:center;gap:9px;min-width:0}
+  body[data-p51-role=s] #petView .v84-identity>div {min-width:0;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v84-avatar {width:52px;height:52px;object-fit:contain;background:var(--panel);border-radius:12px;flex:none}
+  body[data-p51-role=s] #petView .v84-identity h2 {font-size:clamp(17px,3.6vw,24px);margin:3px 0;line-height:1.3}
+  body[data-p51-role=s] #petView .v84-identity small {display:block;font-size:12px;color:var(--ink3)}
+  body[data-p51-role=s] #petView .v84-rename {display:inline-grid;place-items:center;padding:4px;min-width:30px;min-height:30px;border:0;border-radius:8px;color:var(--accent);background:transparent;cursor:pointer}
+  body[data-p51-role=s] #petView .v84-rename .v84-icon {width:17px;height:17px}
+  body[data-p51-role=s] #petView .v84-energy {display:flex;align-items:center;gap:4px;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:100px;font-weight:800;max-width:100%;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v84-energy .v84-icon {color:#c28a24;width:18px;height:18px}
+  body[data-p51-role=s] #petView .v84-hub .g4-actions {grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  body[data-p51-role=s] #petView .v84-hub .g4-actions .btn {display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:38px;padding:5px;font-size:12px;margin:0;white-space:normal}
+  body[data-p51-role=s] #petView .v84-hub .g4-actions .v84-icon {width:17px;height:17px}
+  body[data-p51-role=s] #petView .p4b-room-heading {margin:9px 0 6px;padding:0 2px}
+  body[data-p51-role=s] #petView .p4b-room-heading small {font-size:11px;letter-spacing:0;color:var(--ink3)}
+  body[data-p51-role=s] #petView .p4b-room-heading b {font-size:clamp(16px,3.5vw,22px)}
+  body[data-p51-role=s] #petView .p4b-room-heading .pill {display:flex;align-items:center;gap:4px;color:var(--accent)}
+  body[data-p51-role=s] #petView .p4b-room-heading .v84-icon {width:15px;height:15px}
+  body[data-p51-role=s] #petView .p4b-room {border:1px solid var(--line);border-radius:16px}
+  body[data-p51-role=s] #petView .p4b-room:not(.neon) {box-shadow:none}
+  body[data-p51-role=s] #petView .p4b-controls {position:relative;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1fr);align-items:start;gap:6px;margin:4px 0 12px;padding:0;border:0;background:none}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-tools.p4b-main {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-tools.p4b-main button:last-child {grid-column:auto}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button,body[data-p51-role=s] #petView .p4b-more>summary {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0;width:100%;min-height:61px;padding:7px 3px;border-radius:12px;color:var(--accent);background:var(--panel2);border:1px solid var(--line);font-size:12px;font-weight:750;text-align:center;line-height:1.25;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button span,body[data-p51-role=s] #petView .p4b-more>summary span {color:var(--ink)}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button[aria-pressed=true],body[data-p51-role=s] #petView .p4b-more[open]>summary {background:var(--accent-soft);border-color:var(--accent)}
+  body[data-p51-role=s] #petView .p4b-controls>small {grid-column:1/-1;grid-row:1;justify-self:center;padding:4px 11px;border-radius:100px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:750;min-height:23px;text-align:center}
+  body[data-p51-role=s] #petView .p4b-more {position:static}
+  body[data-p51-role=s] #petView .p4b-more-menu {position:absolute;top:100%;left:0;right:0;z-index:5;background:var(--panel);padding:10px;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+  body[data-p51-role=s] #petView .p4b-more:not([open]) .p4b-more-menu {display:none}
+  body[data-p51-role=s] #petView .p4b-more-menu button {display:flex;align-items:center;justify-content:center;gap:5px}
+  body[data-p51-role=s] #petView .v84-pbar {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+  body[data-p51-role=s] #petView .v84-pbar>div {min-width:0;border-radius:14px;padding:10px;background:var(--panel2);border-color:var(--line)}
+  body[data-p51-role=s] #petView .v84-pbar small {line-height:1.45;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v84-pbar small:first-child {display:flex;align-items:center;gap:5px;color:var(--ink2)}
+  body[data-p51-role=s] #petView .v84-pbar small:first-child .v84-icon {width:18px;height:18px;color:var(--accent)}
+  body[data-p51-role=s] #petView .p64-growth,body[data-p51-role=s] #petView .bondbar {border:1px solid var(--line);background:var(--panel2);border-radius:14px;padding:10px;margin:8px 0;color:var(--ink)}
+  body[data-p51-role=s] #petView .p64-progress,body[data-p51-role=s] #petView .xpbar {background:var(--line2)}
+  body[data-p51-role=s] #petView .p64-progress i,body[data-p51-role=s] #petView .xpbar i {background:var(--accent)}
+  body[data-p51-role=s] #petView .tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px;margin:12px 0}
+  body[data-p51-role=s] #petView .tabs .tlab {grid-column:1/-1;display:flex;align-items:center;gap:5px;color:var(--ink2);font-weight:800;font-size:13px}
+  body[data-p51-role=s] #petView .tabs button {min-width:0;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 3px;line-height:1.2;border-radius:12px;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .tabs button .p63-shop-art,body[data-p51-role=s] #petView .tabs button .v84-cat-art {display:grid;place-items:center;background:none;width:38px;height:34px;margin:0;border-radius:0}
+  body[data-p51-role=s] #petView .tabs button .p63-shop-art svg,body[data-p51-role=s] #petView .tabs button .v84-cat-art svg {width:100%;height:100%;max-height:34px}
+  body[data-p51-role=s] #petView .shop .item {background:var(--panel2);border-color:var(--line);box-shadow:none}
+  body[data-p51-role=s] #petView .shop .item.wearing {border-color:var(--accent)}
+  body[data-p51-role=s] #petView .shop .p63-shop-art {background:var(--v81-hero,var(--panel));border-radius:10px}
+  body[data-p51-role=s] #petView .p4b-room .petwalk[data-motion=feed] .p5-art {animation:v84-feed .45s ease-in-out 2;transform-origin:50% 95%}
+  body[data-p51-role=s] #petView .p4b-room .petwalk.p4b-left[data-motion=feed] .p5-art {animation-name:v84-feed-left}
+  body[data-p51-role=s] #petView .p4b-room .petwalk[data-motion=feed] :is(.p5-sprite,.p63-wear) {animation:none}
+  body[data-p51-role=s] #petView .p4b-room .p621-mechanical[data-motion=react] .p5-art {animation:none}
+  body[data-p51-role=s] #petView .p4b-tech:has(.petwalk[data-motion=charge]) .p621-dock-front {animation:v84-dock-charge 1s ease-out 1}
+  body[data-p51-role=s] #petView .p4b-tech .p65-evolution {background:radial-gradient(ellipse at 50% 48%,#bce5f4b0,transparent 70%)}
+  body[data-p51-role=s] #petView .p4b-tech .p65-evo-ring {border-color:#c2edff;box-shadow:0 0 24px #96c7e6}
+  body[data-p51-role=s] #petView .p4b-tech .p65-evo-label {background:var(--panel);color:var(--ink);border-color:var(--line)}
+
+}
+@keyframes v84-dock-charge{0%,100%{opacity:1}50%{filter:brightness(1.13)}}
+@keyframes v84-feed{0%,100%{rotate:0deg}50%{rotate:7deg}}
+@keyframes v84-feed-left{0%,100%{rotate:0deg}50%{rotate:-7deg}}
+@media screen and (max-width:430px){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg button {flex-direction:column;gap:3px;min-height:48px;font-size:12px}
+  body[data-p51-role=s] #petView .v84-hub .g4-actions .btn{flex-direction:column;gap:2px;min-height:45px}
+  body[data-p51-role=s] #petView .v84-avatar{width:43px;height:43px}
+  body[data-p51-role=s] #petView .tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media screen and (max-width:340px){
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button,body[data-p51-role=s] #petView .p4b-more>summary{font-size:10px}
+  body[data-p51-role=s] #petView .v84-pbar{grid-template-columns:1fr}
+  body[data-p51-role=s] #petView .v84-hub .g4-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  body[data-p51-role=s] #petView .p4b-room .petwalk[data-motion=feed] .p5-art,body[data-p51-role=s] #petView .p4b-tech .p621-dock-front{animation:none!important}
+}

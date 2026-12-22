@@ -3,6 +3,32 @@
   'use strict';
   // 中 / EN：跟着 app 的语言切换（index.html 的 LANG）
   const L=(zh,en)=>((typeof LANG!=='undefined'&&LANG)==='en'?en:zh);
+  // V8.4: shared small line icons for student companion navigation and controls.
+  const icons={
+    pet:'<ellipse cx="6" cy="8" rx="2" ry="3"/><ellipse cx="12" cy="5.5" rx="2" ry="3"/><ellipse cx="18" cy="8" rx="2" ry="3"/><path d="M5 18c0-4 4-7 7-7s7 3 7 7c0 3-4 2-7 1-3 1-7 2-7-1Z"/>',
+    badges:'<circle cx="12" cy="8" r="5"/><path d="m8 12-3 8 5-2 2 3 2-3 5 2-3-8"/>',
+    parts:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+    pals:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 4v2"/>',
+    pause:'<path d="M9 5v14m6-14v14"/>',walk:'<path d="m8 5 11 7-11 7Z"/>',
+    rest:'<path d="M20 15a8 8 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/>',
+    wake:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+    heart:'<path d="M20 9c0 5-8 10-8 10S4 14 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1Z"/>',
+    decorate:'<path d="M3 13v5h18v-5a3 3 0 0 0-5-2V7a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a3 3 0 0 0-5 2Zm2 5v3m14-3v3"/>',
+    more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>', classic:'<path d="m8 4-5 3 3 5 2-1v10h8V11l2 1 3-5-5-3c0 4-8 4-8 0Z"/>',
+    pencil:'<path d="m4 16 12-12 4 4L8 20H4v-4Zm10-10 4 4"/>', energy:'<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>',
+    all:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
+    food:'<ellipse cx="12" cy="10" rx="8" ry="3"/><path d="m4 10 2 8h12l2-8"/>', power:'<rect x="5" y="5" width="14" height="16" rx="3"/><path d="M10 2h4m-2 6-3 5h5l-2 5"/>',
+    hat:'<path d="M4 16h16m-14 0 2-10h8l2 10m-16 0v3h20v-3"/>',
+    neck:'<path d="m12 12-8-5v10l8-5 8-5v10l-8-5Z"/>', face:'<circle cx="7" cy="13" r="4"/><circle cx="17" cy="13" r="4"/><path d="M11 13h2M3 10 2 8m19 2 1-2"/>',
+    back:'<rect x="6" y="8" width="12" height="13" rx="3"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/>', toy:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
+    tool:'<path d="M14 5a5 5 0 0 0-5 6l-6 6 4 4 6-6a5 5 0 0 0 6-6l-3 3-4-4 3-3Z"/>',
+    paper:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v18m6-18v18"/>', wall:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 16 5-5 4 3 3-5 4 5"/>',
+    furn:'<path d="M3 8h18v5H3Zm2 5v8m14-8v8M8 8V4h8v4"/>',
+    bed:'<path d="M3 5v15m18-9v9M3 17h18M3 11h18v6M6 11V8h6v3"/>', rug:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 9h10M7 15h10M3 3v3m5-3v3m8-3v3m5-3v3M3 18v3m5-3v3m8-3v3m5-3v3"/>',
+    refresh:'<path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/>'
+  };
+  function icon(key){return '<svg class="v84-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(icons[key]||icons.parts)+'</svg>';}
   const W=800,H=380, TOP=-153.333333, HEIGHT=H-TOP, bounds={x0:72,x1:728,y0:185,y1:350};
   const base=typeof document!=="undefined"&&document.currentScript?new URL("assets/isometric/",document.currentScript.src).href:"assets/isometric/";
   const asset=name=>base+name+".webp";
@@ -71,7 +97,7 @@
   }
   // Backgrounds are separate, pre-cached day/night illustrations; SVG behind is a fallback.
   function shell(bot,day,paper,stage){
-    const type=bot?'lab':'cottage';
+    const type=bot?'v84/lab':'cottage';
     return '<rect x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" fill="var(--room-back)"/>'+legacyShell(bot,day,paper,stage)+
       '<image class="p5-day" href="'+asset(type+'-day')+'" x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" preserveAspectRatio="none"/>'+
       '<image class="p5-night" href="'+asset(type+'-night')+'" x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" preserveAspectRatio="none"/>'+
@@ -455,7 +481,7 @@
     const rig=document.createElementNS(NS,'svg'),screen=document.createElementNS(NS,'path'),bodyRig=document.createElementNS(NS,'g'),headRig=document.createElementNS(NS,'g');
     rig.setAttribute('class','p621-gait');rig.setAttribute('viewBox','0 0 192 192');rig.setAttribute('aria-hidden','true');rig.setAttribute('preserveAspectRatio','xMidYMax meet');
     if(biped(id)){rig.appendChild(bodyRig);rig.appendChild(headRig);art.appendChild(rig);}
-    if(mechanical(id)){const eg=evolutionGeometry(id,formStage(p),6);screen.setAttribute('transform','translate('+96*(1-eg.sx)+' '+192*(1-eg.sy)+') scale('+eg.sx+' '+eg.sy+')');screen.setAttribute('class','p621-screen-off');screen.setAttribute('d',screens[id]);screen.setAttribute('fill','#272938');sheet.appendChild(screen);}
+    if(mechanical(id)){const eg=evolutionGeometry(id,formStage(p),6);screen.setAttribute('transform','translate('+96*(1-eg.sx)+' '+192*(1-eg.sy)+') scale('+eg.sx+' '+eg.sy+')');screen.setAttribute('class','p621-screen-off');screen.setAttribute('d',screens[id]);screen.setAttribute('fill','#272938');sheet.appendChild(screen);if(id==='robot'){const eyes=document.createElementNS(NS,'path');eyes.setAttribute('class','p621-screen-off v84-standby-eyes');eyes.setAttribute('transform',screen.getAttribute('transform'));eyes.setAttribute('d','M84 91h11 M116 88h11');eyes.setAttribute('fill','none');eyes.setAttribute('stroke','#91d8df');eyes.setAttribute('stroke-width','2.4');eyes.setAttribute('stroke-linecap','round');sheet.appendChild(eyes);}}
 
     let loaded=false,disposed=false,last=-2,wanted=-1;
     const stage=formStage(p),url=formAsset(species.includes(id)?id:'dog',stage,true),rigUrl=animationAsset(species.includes(id)?id:'dog'),loader=new Image();
@@ -551,10 +577,11 @@
       if(prop&&propFront){const front=toyPos.y>pos.y;prop.style.visibility=front?'hidden':'';propFront.style.visibility=front?'visible':'hidden';}
       layers.forEach(l=>{const front=l.d>pos.y&&!(seated&&bed&&l===bed.layer);if(front!==l.front){l.front=front;l.g.style.visibility=front?'hidden':'';l.clone.style.visibility=front?'visible':'hidden';}});
     };
-    const light=()=>{room.classList.toggle('p4b-night',night);room.dataset.night=String(night);if(btn('light')){btn('light').textContent=night?L('☀ 白昼','☀ Day'):L('☾ 夜晚','☾ Night');btn('light').setAttribute('aria-pressed',String(night));}};
-    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode')){btn('mode').textContent=classic?L('🎨 手绘','🎨 Illustrated'):L('👕 原装扮','👕 Classic');btn('mode').setAttribute('aria-pressed',String(classic));}};
-    const pauseLabel=()=>{if(btn('pause')){btn('pause').textContent=paused?L('▶ 走动','▶ Walk'):L('Ⅱ 暂停','Ⅱ Pause');btn('pause').setAttribute('aria-pressed',String(paused));}};
-    const restLabel=()=>{if(btn('rest')){btn('rest').textContent=pending==='rest'||(transition&&transition.kind==='rest')?L('× 取消','× Cancel'):resting?L('☀ 起床','☀ Wake'):L('☾ 休息','☾ Rest');btn('rest').setAttribute('aria-pressed',String(resting));}};
+    const controlLabel=(name,glyph,text,pressed)=>{const el=btn(name);if(!el)return;el.innerHTML=icon(glyph)+'<span>'+text+'</span>';el.setAttribute('aria-pressed',String(pressed));};
+    const light=()=>{room.classList.toggle('p4b-night',night);room.dataset.night=String(night);controlLabel('light',night?'wake':'rest',night?L('白昼','Day'):L('夜晚','Night'),night);};
+    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);controlLabel('mode','classic',classic?L('手绘','Illustrated'):L('原装扮','Classic'),classic);};
+    const pauseLabel=()=>{controlLabel('pause',paused?'walk':'pause',paused?L('走动','Walk'):L('暂停','Pause'),paused);};
+    const restLabel=()=>{const trip=pending==='rest'||(transition&&transition.kind==='rest');controlLabel('rest',trip?'close':resting?'wake':'rest',trip?L('取消','Cancel'):resting?L(bot?'唤醒':'起床','Wake'):L('休息','Rest'),resting);};
     function later(f,ms){let id=setTimeout(()=>{timers.delete(id);if(!disposed)f();},ms);timers.add(id);return id;}
     function finishEvolution(){if(!evoNode)return;evoNode.remove();evoNode=null;room.classList.remove('p65-evolving');}
     function showEvolution(){
@@ -644,7 +671,7 @@
           pending='';away=false;actor.classList.add('p5-react');
           if(bot&&bed&&bed.open&&((!classic&&anim.ready())||bed.geo)&&Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34){
             returnPoint={...pos};seated=true;actor.classList.remove('p4b-left');transition={kind:'charge',from:{...pos},to:bed.seat,t:0};activity='react';
-          }else{activity=bot?'charge':'react';reaction=900;}
+          }else{activity=bot?'charge':'feed';reaction=900;if(!bot){actor.classList.remove('p5-react');actor.classList.toggle('p4b-left',pos.x>305);}}
           say(bot?L('充电站','Charging station'):L('食物区','Food bowl'));paint();
         }))pending='feed';
       }
@@ -656,7 +683,7 @@
     scene.addEventListener('click',e=>{if(evoNode)return;if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const r=scene.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*HEIGHT+TOP;if(y<bounds.y0||y>bounds.y1||!valid({x,y}))return;cancelTrip();rest(false);reaction=0;actor.classList.remove('p5-react');if(reduced){const q=route(pos,{x,y},blocks);if(q.length){pos=q.at(-1);paint();}return;}if(move({x,y})){paused=false;preferences.paused=false;pauseLabel();}});
     if(control)control.addEventListener('click',e=>{
       const b=e.target.closest('button[data-control]');if(!b)return;finishEvolution();const n=b.dataset.control;
-      if(n==='pause'&&!weak){const next=resting||transition||seated?false:!paused;if(resting||transition||seated)wake();paused=next;preferences.paused=paused;if(paused){activity='idle';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');if(pending)cancelTrip();}pauseLabel();paint();}
+      if(n==='pause'&&!weak){const next=resting||transition||seated?false:!paused;if(resting||transition||seated)wake();paused=next;preferences.paused=paused;if(paused){activity='idle';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');if(pending)cancelTrip();}pauseLabel();say(paused?L('已暂停','Paused'):L('自由走动','Free roaming'));paint();}
       if(n==='light'){night=!night;preferences.night=night;light();}
       if(n==='mode'){classic=!classic;preferences.classic=classic;if(classic&&seated&&!bot){leaveBed();if(!resting)rest(true);}classicLabel();paint();}
       if(n==='rest'&&!weak){if(transition&&transition.kind==='wake')return;if(resting||transition||seated)wake();else if(pending==='rest'){cancelTrip();activity='idle';wait=3000;say(L('已取消','Cancelled'));paint();}else startRest();}
@@ -664,7 +691,7 @@
 
     });
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
-    paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):'');showEvolution();frame=requestAnimationFrame(tick);
+    paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

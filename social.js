@@ -135,9 +135,9 @@ window.SOC_RM = {
    ===================================================================== */
 function socialSeg(active) {
   if (!ME || ME.role !== "student") return "";
-  var it = [["pet", "🐾 " + sT("宠物", "Pet")], ["badges", "🏅 " + sT("徽章", "Badges")], ["parts", "🧩 " + sT("图鉴", "Parts")], ["pals", "🤝 " + sT("好友", "Friends")]];
+  var it = [["pet", sT("宠物", "Pet")], ["badges", sT("徽章", "Badges")], ["parts", sT("图鉴", "Parts")], ["pals", sT("好友", "Friends")]];
   return '<div class="seg socseg">' + it.map(function (x) {
-    return '<button class="' + (x[0] === active ? "on" : "") + '" onclick="go(\'#/s/' + x[0] + '\')">' + x[1] + (x[0] === "pals" ? '<span class="sdot" id="socDot" style="display:none"></span>' : x[0] === "parts" ? '<span class="sdot" id="partDot" style="display:none"></span>' : "") + "</button>";
+    return '<button class="' + (x[0] === active ? "on" : "") + '" onclick="go(\'#/s/' + x[0] + '\')">' + PetRoom4B.icon(x[0]) + '<span>' + x[1] + '</span>' + (x[0] === "pals" ? '<span class="sdot" id="socDot" style="display:none"></span>' : x[0] === "parts" ? '<span class="sdot" id="partDot" style="display:none"></span>' : "") + "</button>";
   }).join("") + "</div>";
 }
 function socSetDot(n) { var d = document.getElementById("socDot"); if (!d) return; d.textContent = n > 9 ? "9+" : String(n); d.style.display = n > 0 ? "" : "none"; }
