@@ -1647,3 +1647,8 @@ body:has(.pickbar) #app{padding-bottom:140px}
     max-width:min(100%,calc((100dvh - 250px)*1.5));margin-inline:auto
   }
 }
+
+/* V8.4.3 — retain existing layout; soften the illustrated accessories. */
+.petpg .p63-wear g[data-wear-slot]{filter:saturate(.94) drop-shadow(0 .6px .55px #47374655)}
+.petpg .p63-wear [data-wear-slot=back]{filter:saturate(.94)}
+.petpg .p4b-left .p63-wear text{transform-box:fill-box;transform-origin:center;transform:scaleX(-1)}

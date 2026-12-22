@@ -162,16 +162,63 @@
     const recolored=svg.replace(/#[0-9a-f]{6}/gi,c=>palette[c.toUpperCase()]||c);
     return legacyDecoration(recolored,'','wall',bot);
   }
+  // Material finish for the remaining original art. Keep silhouettes, colors,
+  // animation classes and existing geometry; use a unique gradient namespace.
+  let materialSerial=0;
+  function materialize(svg){
+    if(!svg)return '';
+    const prefix='v843m'+(++materialSerial)+'-',defs=[],colors=new Map();
+    const tone=(c,t)=>'#'+[1,3,5].map(i=>{const v=parseInt(c.slice(i,i+2),16);return Math.round(t>0?v+(255-v)*t:v*(1+t)).toString(16).padStart(2,'0');}).join('');
+    const body=svg.replace(/<(path|rect|circle|ellipse|polygon|g)\b[^>]*>/g,tag=>{
+      if(/\bopacity=|fill-opacity=|class="ip-(?:ant|flame)/.test(tag))return tag;
+      return tag.replace(/\bfill="(#[0-9a-f]{6}|#fff|#333)"/gi,(_,c)=>{
+        if(c.length===4)c='#'+c.slice(1).split('').map(x=>x+x).join('');
+        c=c.toLowerCase();
+        if(!colors.has(c)){const id=prefix+colors.size;colors.set(c,id);defs.push('<linearGradient id="'+id+'" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="'+tone(c,.25)+'"/><stop offset=".47" stop-color="'+c+'"/><stop offset="1" stop-color="'+tone(c,-.23)+'"/></linearGradient>');}
+        return 'fill="url(#'+colors.get(c)+')"';
+      });
+    });
+    return (defs.length?'<defs>'+defs.join('')+'</defs>':'')+body;
+  }
+  const equipmentSprites={
+    helmet:[48,4,104,62],cap:[48,9,104,59],siren:[77,19,46,40],radar:[72,0,56,59],
+    toolbelt:[44,123,112,60],jetpack:[38,102,124,74],plasma:[38,102,124,74],
+    solar:[12,100,176,61],arm:[126,76,72,76]
+  };
+  function lensArt(item,gap,farRatio=.78){
+    const n=v=>+v.toFixed(2),r=clamp(gap*.32,7,14),far=r*farRatio,h=r*.85;
+    const rim=item==='visor'?'#577f87':item==='shades'?'#414354':'#695d5d';
+    const light=item==='visor'?'#bce9e4':item==='shades'?'#9ca8bf':'#d5c8b7';
+    const fill=item==='visor'?'#75c9d5':item==='shades'?'#39425b':'#b8e9ec';
+    const alpha=item==='shades'?'.65':item==='visor'?'.25':'.10';
+    const thick=item==='visor'?3.6:item==='shades'?3.3:2.5;
+    const lens=(x,w,hh)=>'<g transform="translate('+n(x)+' 0)"><ellipse rx="'+n(w)+'" ry="'+n(hh)+'" fill="'+fill+'" fill-opacity="'+alpha+'" stroke="'+rim+'" stroke-width="'+thick+'"/><path d="M'+n(-w*.72)+' '+n(-hh*.48)+' Q0 '+n(-hh*.99)+' '+n(w*.65)+' '+n(-hh*.55)+'" fill="none" stroke="'+light+'" stroke-width="1.5" stroke-linecap="round"/><path d="M'+n(-w*.45)+' '+n(-hh*.4)+' l'+n(w*.35)+' '+n(-hh*.27)+'" fill="none" stroke="#fff" opacity=".66" stroke-width="1.2" stroke-linecap="round"/></g>';
+    return '<g stroke-linecap="round"><path d="M'+n(-r)+' -1 l-5 -3 M'+n(r)+' 0 Q'+n(gap/2)+' -4 '+n(gap-far)+' 0 M'+n(gap+far)+' -1 l4 -2" stroke="'+rim+'" fill="none" stroke-width="'+thick+'"/>'+lens(0,r,h)+lens(gap,far,h*.91)+'</g>';
+  }
+  function equipmentArt(slot,id,factory){
+    if(!id||!factory)return '';
+    const raw=factory(slot,id);if(!raw)return '';
+    if(slot==='face'&&['glasses','visor','shades'].includes(id))return '<g transform="translate(82 99)">'+lensArt(id,36)+'</g>';
+    let fallback=materialize(coordinated(raw,false));
+    if(id==='helmet'||id==='cap')fallback=fallback.replace(/<text\b[^>]*>.*?<\/text>/g,'');
+    const box=equipmentSprites[id];if(!box)return fallback;
+    const [x,y,w,h]=box;
+    const thrust=['jetpack','plasma'].includes(id)?'<g class="ip-flame" opacity=".82"><path d="M62 170 Q72 194 81 170 M118 170 Q128 194 137 170" fill="'+(id==='plasma'?'#bda3df':'#8ad9db')+'"/><path d="M68 172 L73 181 77 172 M124 172 L129 181 133 172" fill="#e9ffff"/></g>':'';
+
+    // SVG raster is the same in shop, try-on, evolution and room. If it cannot
+    // load, the original silhouette remains available as a local fallback.
+    return '<g class="v843-equipment"><g style="display:none">'+fallback+'</g>'+thrust+'<image href="'+base+'equipment/'+id+'.webp" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet" onerror="this.style.display=&quot;none&quot;;this.previousElementSibling.style.display=&quot;inline&quot;"/></g>';
+  }
   function decoration(svg,id,slot,bot){
     let d=art[id];
     if(!id&&slot==='bed')d=[bot?'dock':'bed',bot?640:210,304,145,127];
     else if(!id&&slot==='rug')return '';
-    else if(slot==='bed'&&bot&&id!=='spacepod')return techBed(id);
-    else if(slot==='bed'&&id==='cabin')return cabinArt();
-    if(slot==='wall')return '<g class="p6-wall-art p63-decor" transform="matrix(.62 .135 0 .78 292 -104)">'+coordinated(svg,bot)+'</g>';
-    if(slot==='rug'&&!d)return rugArt(id,bot)||'<g class="p63-decor" transform="translate(400 345) scale(.53 .7) translate(-400 -345)">'+coordinated(svg,bot)+'</g>';
+    else if(slot==='bed'&&bot&&id!=='spacepod')return materialize(techBed(id));
+    else if(slot==='bed'&&id==='cabin')return materialize(cabinArt());
+    if(slot==='wall')return '<g class="p6-wall-art p63-decor" transform="matrix(.62 .135 0 .78 292 -104)">'+materialize(coordinated(svg,bot))+'</g>';
+    if(slot==='rug'&&!d)return materialize(rugArt(id,bot))||'<g class="p63-decor" transform="translate(400 345) scale(.53 .7) translate(-400 -345)">'+materialize(coordinated(svg,bot))+'</g>';
     if(d){const [img,x,y,w,h]=d;return '<image class="p5-furniture" href="'+asset(img)+'" x="'+(x-w/2)+'" y="'+(y-h)+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet"/>';}
-    return '<g class="p5-legacy-decor p63-decor">'+coordinated(svg,bot)+'</g>';
+    return '<g class="p5-legacy-decor p63-decor">'+materialize(coordinated(svg,bot))+'</g>';
   }
   // Shop uses the actual renderer and crops to the item's native scene box;
   // no independent emoji substitute for known equipment or decorations.
@@ -180,8 +227,8 @@
     let body='', box='';
     if(slot==='toy'){body=floorToy(id,bot);box='-42 -64 84 75';}
     else if(['hat','face','neck','back'].includes(slot)){
-      const f=window.IOTPET.accessory;body=f?coordinated(f(slot,id),false):'';
-      box={hat:'32 -15 144 100',face:'45 66 157 76',neck:'48 119 104 72',back:'0 65 200 135',toy:'115 100 85 101'}[slot];
+      const f=window.IOTPET.accessory;body=equipmentArt(slot,id,f);
+      box={hat:'32 -15 144 100',face:'45 66 157 76',neck:'40 119 120 78',back:'0 65 200 135',toy:'115 100 85 101'}[slot];
     }else if(slot==='paper'){body='<defs>'+(paper||'').replace('id="wp"','id="p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+'"')+'</defs><rect width="120" height="75" rx="8" fill="url(#p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+')"/>';box='0 0 120 75';}
     else if(['wall','furn','bed','rug'].includes(slot)){
       body=decoration(svg,id,slot,bot);
@@ -341,18 +388,17 @@
     const [x1,y1,x2,y2]=a,dx=x2-x1,dy=y2-y1,gap=Math.hypot(dx,dy),angle=Math.atan2(dy,dx)*180/Math.PI;
     const n=v=>Number(v.toFixed(2)),s=gap/36,q=mechanical(id)?Math.min(1.12,s):Math.min(1,s);
     const head='data-wear-slot="face" data-eye-pair="'+a.join(',')+'"';
-    if(item==='glasses'){
-      // A three-quarter view has a narrower far lens. Bridge follows the actual tilt.
-      const r=clamp(gap*.29,7,13),far=r*(id==='drone'||(id==='mecha'&&frame===-1)?.92:.76),h=r*.91;
-      return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')" fill="#fff" fill-opacity=".06" stroke="#5d453c" stroke-width="2.2" stroke-linecap="round"><ellipse rx="'+n(r)+'" ry="'+n(h)+'"/><ellipse cx="'+n(gap)+'" rx="'+n(far)+'" ry="'+n(h*.87)+'"/><path d="M'+n(r)+' 0 Q'+n(gap/2)+' -3 '+n(gap-far)+' 0" fill="none"/><path d="M'+n(-r)+' -1 l-5 -2 M'+n(gap+far)+' -1 l3 -2" fill="none"/></g>';
+    if(['glasses','visor','shades'].includes(item)){
+      const far=id==='drone'||(id==='mecha'&&frame===-1)?.92:.78;
+      return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')">'+lensArt(item,gap,far)+'</g>';
     }
-    let g=coordinated(factory('face',item),false);if(!g)return '';
+    let g=equipmentArt('face',item,factory);if(!g)return '';
     return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n(item==='visor'?s*.91:s)+' '+n(q)+') translate(-100 -99)">'+g+'</g>';
   }
   // The toy/robot tool is an independent floor prop, never part of the actor.
   function floorToy(id,bot){
     const factory=window.IOTPET&&window.IOTPET.accessory;if(!factory||!id)return '';
-    const raw=coordinated(factory('toy',id),false);if(!raw)return '';
+    const raw=materialize(coordinated(factory('toy',id),false));if(!raw)return '';
     if(id==='ball')return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art"><circle cy="-13" r="13" fill="#dedbd6" stroke="#695c56" stroke-width="1.3"/><path d="M-10 -8 Q0 1 11 -9 Q7 0 0 0 Q-7 -1 -10 -8" fill="#b5b7b6"/><path d="M0 -19l6 4 -2 7h-8l-2 -7z" transform="translate(0 -1)" fill="#5a5656"/><path d="M-11 -17l5 2 M6 -16l5 0 M-4 -9l-2 7 M4 -9l3 6" fill="none" stroke="#66615f" stroke-width="1.2"/><ellipse cx="-5" cy="-21" rx="3" ry="1.6" fill="#fff" opacity=".85"/></g>';
     if(id==='yarn')return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art"><path d="M-11 -4Q-24 5 -28 -2" fill="none" stroke="#b85869" stroke-width="1.7" stroke-linecap="round"/><circle cy="-13" r="13" fill="#ce788b" stroke="#965769" stroke-width="1.3"/><path d="M-10 -6 Q1 0 11 -8 M-11 -15Q2 -7 12 -16 M-7 -22Q6 -15 9 -7 M-3 -25Q-10 -13 -3 -2 M4 -24Q-1 -14 4 -3" fill="none" stroke="#efb3ba" stroke-width="1.5" stroke-linecap="round"/><path d="M-9 -20q4 -4 9 -4" fill="none" stroke="#f8d4cf" stroke-width="1.5" stroke-linecap="round"/></g>';
     const origins={balloon:[170,187],wau:[168,194],sat:[170,162],diya:[166,186],trophy:[166,190],wrench:[168,189],screwdriver:[168,192],remote:[168,187],arduino:[166,187],b_sword:[168,188],bone:[166,184]};
@@ -375,12 +421,20 @@
     const stage=formStage(p),a=anchorRow(id,frame,rig,away),geom=evolutionGeometry(id,stage,frame,rig,away);
     const [hx,hy,fx,fy,nx,ny,bx,by,scale]=a, k=192/132;
     const layer=(slot,x,y,ox,oy,s=scale)=>{
-      const g=coordinated(factory(slot,w[slot]),false);if(!g)return '';
+      const g=equipmentArt(slot,w[slot],factory);if(!g)return '';
       const q=geom.map(x*k,y*k),fit=s*(slot==='hat'?geom.head:geom.body);
       return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+') scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
     };
     const back=layer('back',bx,by,100,150,scale*(away?1:1.31));
-    const front=layer('hat',hx,hy,100,56)+(away?'':fittedFace(id,frame,rig,w.face,factory,stage)+layer('neck',nx,ny,100,140));
+    const quad=['cat','dog','rabbit','mechdog'].includes(id);
+    const fittedHat=id==='mechdog'&&frame===-1&&['helmet','cap'].includes(w.hat);
+    const belt=w.neck==='toolbelt';
+    // A belt belongs on the torso, not the neck; four-legged species use
+    // the torso anchors and a smaller band, including in the sleep pose.
+    const neck=belt&&quad?layer('neck',bx*.60+nx*.40,by*.68+ny*.32,100,155,scale*.95):
+      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx,ny,100,140);
+    const front=layer('hat',hx+(fittedHat?9:0),hy+(fittedHat?1:0),100,56,scale*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1))+
+      (away?'':fittedFace(id,frame,rig,w.face,factory,stage)+neck);
     return {back:away?'':back,front:(away?back:'')+front};
   }
   function wearSVG(name,g){return '<svg class="p63-wear p63-wear-'+name+'" viewBox="0 0 192 192" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">'+g+'</svg>';}
