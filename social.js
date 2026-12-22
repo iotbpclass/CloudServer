@@ -200,9 +200,15 @@ function socAfterPetLoad() {
   if (PD.social) socSetDot((PD.social.unseen || 0) + (PD.social.req || 0));
   var p = PD.pet;
   if (p && PD.first_today && (p.bond_lv || 1) >= 2 && !p.hospital && !(window.PetRoom4B&&PetRoom4B.evolving())) {
-    PSAY = sT("嗨！你来了 👋", "Hi! You're here 👋"); petDraw();
-    var el = document.querySelector("#petEl svg"); if (el) el.classList.add("jump");
-    clearTimeout(PSAYT); PSAYT = setTimeout(function () { PSAY = null; petDraw(); }, 2200);
+    // Keep the illustrated actor mounted: the old SVG-only jump was hidden.
+    PSAY = sT("嗨！你来了 👋", "Hi! You're here 👋");
+    var view = document.getElementById("petView"), room = view && view.querySelector(".room"), epoch = SESSION_EPOCH;
+    if (room) {
+      var bubble = room.querySelector(".say"); if (!bubble) { bubble = document.createElement("div"); bubble.className = "say"; room.appendChild(bubble); }
+      bubble.textContent = PSAY;
+      if (window.PetRoom4B) PetRoom4B.react("greet");
+      clearTimeout(PSAYT); PSAYT = setTimeout(function () { if (!sessionAlive(epoch)) return; PSAY = null; PMOOD = null; if (location.hash === "#/s/pet" && document.getElementById("petView") === view) { var current = view.querySelector(".room .say"); if (current) current.remove(); } }, 2200);
+    }
   }
   if (PD.new_badges && PD.new_badges.length) socCelebrate(PD.new_badges);
   if (typeof partsCheck === "function") partsCheck();

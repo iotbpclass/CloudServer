@@ -1551,9 +1551,6 @@ body:has(.pickbar) #app{padding-bottom:140px}
   body[data-p51-role=s] #petView .v84-rename .v84-icon {width:17px;height:17px}
   body[data-p51-role=s] #petView .v84-energy {display:flex;align-items:center;gap:4px;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:100px;font-weight:800;max-width:100%;overflow-wrap:anywhere}
   body[data-p51-role=s] #petView .v84-energy .v84-icon {color:#c28a24;width:18px;height:18px}
-  body[data-p51-role=s] #petView .v84-hub .g4-actions {grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-  body[data-p51-role=s] #petView .v84-hub .g4-actions .btn {display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:38px;padding:5px;font-size:12px;margin:0;white-space:normal}
-  body[data-p51-role=s] #petView .v84-hub .g4-actions .v84-icon {width:17px;height:17px}
   body[data-p51-role=s] #petView .p4b-room-heading {margin:9px 0 6px;padding:0 2px}
   body[data-p51-role=s] #petView .p4b-room-heading small {font-size:11px;letter-spacing:0;color:var(--ink3)}
   body[data-p51-role=s] #petView .p4b-room-heading b {font-size:clamp(16px,3.5vw,22px)}
@@ -1603,15 +1600,38 @@ body:has(.pickbar) #app{padding-bottom:140px}
 @keyframes v84-feed-left{0%,100%{rotate:0deg}50%{rotate:-7deg}}
 @media screen and (max-width:430px){
   body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg button {flex-direction:column;gap:3px;min-height:48px;font-size:12px}
-  body[data-p51-role=s] #petView .v84-hub .g4-actions .btn{flex-direction:column;gap:2px;min-height:45px}
   body[data-p51-role=s] #petView .v84-avatar{width:43px;height:43px}
   body[data-p51-role=s] #petView .tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media screen and (max-width:340px){
   body[data-p51-role=s] #petView .p4b-controls .p4b-main button,body[data-p51-role=s] #petView .p4b-more>summary{font-size:10px}
   body[data-p51-role=s] #petView .v84-pbar{grid-template-columns:1fr}
-  body[data-p51-role=s] #petView .v84-hub .g4-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){
   body[data-p51-role=s] #petView .p4b-room .petwalk[data-motion=feed] .p5-art,body[data-p51-role=s] #petView .p4b-tech .p621-dock-front{animation:none!important}
+}
+
+/* V8.4.1: single identity row; desktop companion dashboard uses both columns. */
+@media screen{
+  body[data-p51-role=s] #petView .v84-hub{grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
+  body[data-p51-role=s] #petView .v841-refresh{display:grid;place-items:center;min-width:36px;min-height:36px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--accent);cursor:pointer;padding:5px}
+  body[data-p51-role=s] #petView .v841-refresh:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  body[data-p51-role=s] #petView .v841-layout>section{min-width:0}
+  body[data-p51-role=s] #petView .v841-info .v84-pbar{margin-top:0}
+}
+@media screen and (min-width:1100px){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.petpg:has(#petView .v841-layout){width:100%;max-width:none;box-sizing:border-box;margin-inline:0}
+  body[data-p51-role=s] #petView .v841-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+  body[data-p51-role=s] #petView .v841-scene{grid-column:1;grid-row:1}
+  body[data-p51-role=s] #petView .v841-info{grid-column:2;grid-row:1}
+  body[data-p51-role=s] #petView .v841-shop{grid-column:1/-1}
+  body[data-p51-role=s] #petView .v841-info .p64-growth{margin-top:10px}
+  body[data-p51-role=s] #petView .v841-info .p64-stage{overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v841-info .hp .hpb{flex:1;min-width:0;width:auto;max-width:120px}
+  body[data-p51-role=s] #petView .v841-shop .shop{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+  body[data-p51-role=s] #petView .v841-shop .tabs{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+}
+@media screen and (max-width:350px){
+  body[data-p51-role=s] #petView .v84-hub{gap:4px;padding:8px}
+  body[data-p51-role=s] #petView .v841-refresh{min-width:30px;min-height:32px}
 }
