@@ -135,9 +135,9 @@ window.SOC_RM = {
    ===================================================================== */
 function socialSeg(active) {
   if (!ME || ME.role !== "student") return "";
-  var it = [["pet", "🐾 " + sT("宠物", "Pet")], ["badges", "🏅 " + sT("徽章", "Badges")], ["parts", "🧩 " + sT("图鉴", "Parts")], ["pals", "🤝 " + sT("好友", "Friends")]];
+  var it = [["pet", sT("宠物", "Pet")], ["badges", sT("徽章", "Badges")], ["parts", sT("图鉴", "Parts")], ["pals", sT("好友", "Friends")]];
   return '<div class="seg socseg">' + it.map(function (x) {
-    return '<button class="' + (x[0] === active ? "on" : "") + '" onclick="go(\'#/s/' + x[0] + '\')">' + x[1] + (x[0] === "pals" ? '<span class="sdot" id="socDot" style="display:none"></span>' : x[0] === "parts" ? '<span class="sdot" id="partDot" style="display:none"></span>' : "") + "</button>";
+    return '<button class="' + (x[0] === active ? "on" : "") + '" onclick="go(\'#/s/' + x[0] + '\')">' + PetRoom4B.icon(x[0]) + '<span>' + x[1] + '</span>' + (x[0] === "pals" ? '<span class="sdot" id="socDot" style="display:none"></span>' : x[0] === "parts" ? '<span class="sdot" id="partDot" style="display:none"></span>' : "") + "</button>";
   }).join("") + "</div>";
 }
 function socSetDot(n) { var d = document.getElementById("socDot"); if (!d) return; d.textContent = n > 9 ? "9+" : String(n); d.style.display = n > 0 ? "" : "none"; }
@@ -200,9 +200,15 @@ function socAfterPetLoad() {
   if (PD.social) socSetDot((PD.social.unseen || 0) + (PD.social.req || 0));
   var p = PD.pet;
   if (p && PD.first_today && (p.bond_lv || 1) >= 2 && !p.hospital && !(window.PetRoom4B&&PetRoom4B.evolving())) {
-    PSAY = sT("嗨！你来了 👋", "Hi! You're here 👋"); petDraw();
-    var el = document.querySelector("#petEl svg"); if (el) el.classList.add("jump");
-    clearTimeout(PSAYT); PSAYT = setTimeout(function () { PSAY = null; petDraw(); }, 2200);
+    // Keep the illustrated actor mounted: the old SVG-only jump was hidden.
+    PSAY = sT("嗨！你来了 👋", "Hi! You're here 👋");
+    var view = document.getElementById("petView"), room = view && view.querySelector(".room"), epoch = SESSION_EPOCH;
+    if (room) {
+      var bubble = room.querySelector(".say"); if (!bubble) { bubble = document.createElement("div"); bubble.className = "say"; room.appendChild(bubble); }
+      bubble.textContent = PSAY;
+      if (window.PetRoom4B) PetRoom4B.react("greet");
+      clearTimeout(PSAYT); PSAYT = setTimeout(function () { if (!sessionAlive(epoch)) return; PSAY = null; PMOOD = null; if (location.hash === "#/s/pet" && document.getElementById("petView") === view) { var current = view.querySelector(".room .say"); if (current) current.remove(); } }, 2200);
+    }
   }
   if (PD.new_badges && PD.new_badges.length) socCelebrate(PD.new_badges);
   if (typeof partsCheck === "function") partsCheck();

@@ -3,6 +3,32 @@
   'use strict';
   // 中 / EN：跟着 app 的语言切换（index.html 的 LANG）
   const L=(zh,en)=>((typeof LANG!=='undefined'&&LANG)==='en'?en:zh);
+  // V8.4: shared small line icons for student companion navigation and controls.
+  const icons={
+    pet:'<ellipse cx="6" cy="8" rx="2" ry="3"/><ellipse cx="12" cy="5.5" rx="2" ry="3"/><ellipse cx="18" cy="8" rx="2" ry="3"/><path d="M5 18c0-4 4-7 7-7s7 3 7 7c0 3-4 2-7 1-3 1-7 2-7-1Z"/>',
+    badges:'<circle cx="12" cy="8" r="5"/><path d="m8 12-3 8 5-2 2 3 2-3 5 2-3-8"/>',
+    parts:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+    pals:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 4v2"/>',
+    pause:'<path d="M9 5v14m6-14v14"/>',walk:'<path d="m8 5 11 7-11 7Z"/>',
+    rest:'<path d="M20 15a8 8 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/>',
+    wake:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+    heart:'<path d="M20 9c0 5-8 10-8 10S4 14 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1Z"/>',
+    decorate:'<path d="M3 13v5h18v-5a3 3 0 0 0-5-2V7a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a3 3 0 0 0-5 2Zm2 5v3m14-3v3"/>',
+    more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>', classic:'<path d="m8 4-5 3 3 5 2-1v10h8V11l2 1 3-5-5-3c0 4-8 4-8 0Z"/>',
+    pencil:'<path d="m4 16 12-12 4 4L8 20H4v-4Zm10-10 4 4"/>', energy:'<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>',
+    all:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
+    food:'<ellipse cx="12" cy="10" rx="8" ry="3"/><path d="m4 10 2 8h12l2-8"/>', power:'<rect x="5" y="5" width="14" height="16" rx="3"/><path d="M10 2h4m-2 6-3 5h5l-2 5"/>',
+    hat:'<path d="M4 16h16m-14 0 2-10h8l2 10m-16 0v3h20v-3"/>',
+    neck:'<path d="m12 12-8-5v10l8-5 8-5v10l-8-5Z"/>', face:'<circle cx="7" cy="13" r="4"/><circle cx="17" cy="13" r="4"/><path d="M11 13h2M3 10 2 8m19 2 1-2"/>',
+    back:'<rect x="6" y="8" width="12" height="13" rx="3"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/>', toy:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
+    tool:'<path d="M14 5a5 5 0 0 0-5 6l-6 6 4 4 6-6a5 5 0 0 0 6-6l-3 3-4-4 3-3Z"/>',
+    paper:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v18m6-18v18"/>', wall:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 16 5-5 4 3 3-5 4 5"/>',
+    furn:'<path d="M3 8h18v5H3Zm2 5v8m14-8v8M8 8V4h8v4"/>',
+    bed:'<path d="M3 5v15m18-9v9M3 17h18M3 11h18v6M6 11V8h6v3"/>', rug:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 9h10M7 15h10M3 3v3m5-3v3m8-3v3m5-3v3M3 18v3m5-3v3m8-3v3m5-3v3"/>',
+    refresh:'<path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/>'
+  };
+  function icon(key){return '<svg class="v84-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(icons[key]||icons.parts)+'</svg>';}
   const W=800,H=380, TOP=-153.333333, HEIGHT=H-TOP, bounds={x0:72,x1:728,y0:185,y1:350};
   const base=typeof document!=="undefined"&&document.currentScript?new URL("assets/isometric/",document.currentScript.src).href:"assets/isometric/";
   const asset=name=>base+name+".webp";
@@ -71,7 +97,7 @@
   }
   // Backgrounds are separate, pre-cached day/night illustrations; SVG behind is a fallback.
   function shell(bot,day,paper,stage){
-    const type=bot?'lab':'cottage';
+    const type=bot?'v84/lab':'cottage';
     return '<rect x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" fill="var(--room-back)"/>'+legacyShell(bot,day,paper,stage)+
       '<image class="p5-day" href="'+asset(type+'-day')+'" x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" preserveAspectRatio="none"/>'+
       '<image class="p5-night" href="'+asset(type+'-night')+'" x="0" y="'+TOP+'" width="800" height="'+HEIGHT+'" preserveAspectRatio="none"/>'+
@@ -136,26 +162,142 @@
     const recolored=svg.replace(/#[0-9a-f]{6}/gi,c=>palette[c.toUpperCase()]||c);
     return legacyDecoration(recolored,'','wall',bot);
   }
+  // Material finish for the remaining original art. Keep silhouettes, colors,
+  // animation classes and existing geometry; use a unique gradient namespace.
+  let materialSerial=0;
+  function materialize(svg){
+    if(!svg)return '';
+    const prefix='v843m'+(++materialSerial)+'-',defs=[],colors=new Map();
+    const tone=(c,t)=>'#'+[1,3,5].map(i=>{const v=parseInt(c.slice(i,i+2),16);return Math.round(t>0?v+(255-v)*t:v*(1+t)).toString(16).padStart(2,'0');}).join('');
+    const body=svg.replace(/<(path|rect|circle|ellipse|polygon|g)\b[^>]*>/g,tag=>{
+      if(/\bopacity=|fill-opacity=|class="ip-(?:ant|flame)/.test(tag))return tag;
+      return tag.replace(/\bfill="(#[0-9a-f]{6}|#fff|#333)"/gi,(_,c)=>{
+        if(c.length===4)c='#'+c.slice(1).split('').map(x=>x+x).join('');
+        c=c.toLowerCase();
+        if(!colors.has(c)){const id=prefix+colors.size;colors.set(c,id);defs.push('<linearGradient id="'+id+'" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="'+tone(c,.25)+'"/><stop offset=".47" stop-color="'+c+'"/><stop offset="1" stop-color="'+tone(c,-.23)+'"/></linearGradient>');}
+        return 'fill="url(#'+colors.get(c)+')"';
+      });
+    });
+    return (defs.length?'<defs>'+defs.join('')+'</defs>':'')+body;
+  }
+  const equipmentSprites={
+    helmet:[48,4,104,62],cap:[48,9,104,59],siren:[77,19,46,40],radar:[72,0,56,59],
+    toolbelt:[44,123,112,60],jetpack:[38,102,124,74],plasma:[38,102,124,74],
+    solar:[12,100,176,61],arm:[126,76,72,76]
+  };
+  // V8.4.4: individually designed transparent dimensional sprites. Coordinates
+  // are in the original accessory coordinate space, so no item state changes.
+  const v844Wear={
+    party:[70,-4,60,70],flower:[116,35,38,38],crown:[65,11,70,54],chef:[62,1,76,64],
+    santa:[51,-8,99,75],pirate:[48,3,104,64],wizard:[52,-32,96,99],
+    grad:[50,7,100,62],goldgrad:[50,7,100,62],lion:[47,-7,106,75],
+    antlers:[46,-16,108,82],headlamp:[54,46,92,29],vfin:[57,7,86,58],cannon:[67,23,78,37],
+    bow:[68,128,64,31],scarf:[58,124,84,56],tie:[77,125,46,55],
+    chip:[62,127,76,44],pearls:[62,130,76,25],medal:[72,123,56,51],mentor:[65,126,70,48],
+    garland:[61,126,78,33],ledbar:[62,128,76,30],gear:[75,135,50,34],core:[76,132,48,39],
+    b_diamond:[69,125,62,55],bell:[63,128,74,46],
+    mustache:[66,105,68,25],eyepatch:[58,77,90,40],armor:[60,105,80,37],
+    cape:[48,116,104,83],wings:[12,99,176,76],jetwing:[2,116,196,64],
+    b_flame:[14,65,172,120],rainbow:[6,94,188,81]
+  };
+  const v844Toys={balloon:[-15,-59,30,59],duck:[-21,-32,42,32],arduino:[-25,-29,50,29],
+    trophy:[-18,-37,36,37],angpow:[-16,-39,32,39],ketupat:[-19,-34,38,34],
+    wau:[-21,-56,42,56],diya:[-19,-33,38,33],gift:[-20,-35,40,35],wrench:[-22,-32,44,32],
+    screwdriver:[-19,-37,38,37],remote:[-21,-32,42,32],sat:[-30,-36,60,36],ball:[-15,-29,30,29],
+    yarn:[-21,-30,42,30],b_sword:[-24,-52,48,52],bone:[-21,-23,42,23]};
+  function sprite844(id,box,fallback='',cls=''){
+    const [x,y,w,h]=box;
+    // The fallback lives in the preceding sibling; no network or third party dependency.
+    return '<g class="v844-sprite '+cls+'"><g style="display:none">'+fallback+'</g><image href="'+base+'v844/'+id+'.svg" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="none" onerror="this.style.display=&quot;none&quot;;this.previousElementSibling.style.display=&quot;inline&quot;"/></g>';
+  }
+  function starLens(x,w,h){
+    const points=Array.from({length:10},(_,i)=>{const a=i*Math.PI/5-Math.PI/2,r=i%2?.47:1;return (x+Math.cos(a)*w*r).toFixed(2)+','+(Math.sin(a)*h*r).toFixed(2);}).join(' ');
+    return '<polygon points="'+points+'" fill="#e8a7c4" fill-opacity=".3" stroke="#875776" stroke-width="3" stroke-linejoin="round"/><path d="M'+(x-w*.55)+' '+(-h*.32)+' l'+(w*.3)+' '+(-h*.20)+'" stroke="#ffeef4" stroke-width="1.8" stroke-linecap="round"/>';
+  }
+  function dynamicFace(item,gap,far=.78){
+    const r=clamp(gap*.32,7,14),f=r*far;
+    if(item==='stars')return '<path d="M'+r+' 0 Q'+gap/2+' -3 '+(gap-f)+' 0" fill="none" stroke="#aa6a91" stroke-width="3"/>'+starLens(0,r*1.32,r*1.35)+starLens(gap,f*1.32,r*1.25);
+    if(item==='mono')return '<g transform="translate('+gap+' 0)"><circle r="'+(r*1.1)+'" fill="#566275" stroke="#3f495c" stroke-width="2"/><circle r="'+(r*.83)+'" fill="#d47983" fill-opacity=".35" stroke="#efa9b3" stroke-width="2"/><path d="M0 -'+r*.57+' V'+r*.57+' M-'+r*.57+' 0 H'+r*.57+'" stroke="#f6c8c7" stroke-width="1.2"/><circle cx="'+r*.9+'" cy="'+(-r*.6)+'" r="2" fill="#a8e4e1"/><path d="M'+r+' 0 l'+r*.78+' -'+r*.45+'" stroke="#788a99" stroke-width="3"/></g>';
+    if(item==='laser')return '<g><circle r="'+r*.56+'" fill="#904a58" stroke="#f0a6ac" stroke-width="1.7"/><circle r="'+r*.32+'" fill="#fff4df"/><circle cx="'+gap+'" r="'+r*.50+'" fill="#904a58" stroke="#f0a6ac" stroke-width="1.7"/><circle cx="'+gap+'" r="'+r*.30+'" fill="#fff4df"/><path class="ip-flame" d="M'+gap+' 0 L'+(gap+r*5)+' '+(-r*.54)+' V'+r*.54+' Z" fill="#f76a83" opacity=".36"/></g>';
+    return lensArt(item,gap,far);
+  }
+  const v844Lens=['glasses','visor','shades','stars','mono','laser'];
+  function lensArt(item,gap,farRatio=.78){
+    const n=v=>+v.toFixed(2),r=clamp(gap*.32,7,14),far=r*farRatio,h=r*.85;
+    const rim=item==='visor'?'#577f87':item==='shades'?'#414354':'#695d5d';
+    const light=item==='visor'?'#bce9e4':item==='shades'?'#9ca8bf':'#d5c8b7';
+    const fill=item==='visor'?'#75c9d5':item==='shades'?'#39425b':'#b8e9ec';
+    const alpha=item==='shades'?'.65':item==='visor'?'.25':'.10';
+    const thick=item==='visor'?3.6:item==='shades'?3.3:2.5;
+    const lens=(x,w,hh)=>'<g transform="translate('+n(x)+' 0)"><ellipse rx="'+n(w)+'" ry="'+n(hh)+'" fill="'+fill+'" fill-opacity="'+alpha+'" stroke="'+rim+'" stroke-width="'+thick+'"/><path d="M'+n(-w*.72)+' '+n(-hh*.48)+' Q0 '+n(-hh*.99)+' '+n(w*.65)+' '+n(-hh*.55)+'" fill="none" stroke="'+light+'" stroke-width="1.5" stroke-linecap="round"/><path d="M'+n(-w*.45)+' '+n(-hh*.4)+' l'+n(w*.35)+' '+n(-hh*.27)+'" fill="none" stroke="#fff" opacity=".66" stroke-width="1.2" stroke-linecap="round"/></g>';
+    return '<g stroke-linecap="round"><path d="M'+n(-r)+' -1 l-5 -3 M'+n(r)+' 0 Q'+n(gap/2)+' -4 '+n(gap-far)+' 0 M'+n(gap+far)+' -1 l4 -2" stroke="'+rim+'" fill="none" stroke-width="'+thick+'"/>'+lens(0,r,h)+lens(gap,far,h*.91)+'</g>';
+  }
+  function equipmentArt(slot,id,factory){
+    if(!id||!factory)return '';
+    const raw=factory(slot,id);if(!raw)return '';
+    if(slot==='face'&&v844Lens.includes(id))return '<g transform="translate(82 99)">'+dynamicFace(id,36)+'</g>';
+    let fallback=materialize(coordinated(raw,false));
+    if(id==='helmet'||id==='cap')fallback=fallback.replace(/<text\b[^>]*>.*?<\/text>/g,'');
+    if(Object.hasOwn(v844Wear,id))return sprite844(id,v844Wear[id],fallback,slot==='back'&&['wings','rainbow','jetwing','b_flame'].includes(id)?'ip-wing':'');
+    const box=equipmentSprites[id];if(!box)return fallback;
+    const [x,y,w,h]=box;
+    const thrust=['jetpack','plasma'].includes(id)?'<g class="ip-flame" opacity=".82"><path d="M62 170 Q72 194 81 170 M118 170 Q128 194 137 170" fill="'+(id==='plasma'?'#bda3df':'#8ad9db')+'"/><path d="M68 172 L73 181 77 172 M124 172 L129 181 133 172" fill="#e9ffff"/></g>':'';
+
+    // SVG raster is the same in shop, try-on, evolution and room. If it cannot
+    // load, the original silhouette remains available as a local fallback.
+    return '<g class="v843-equipment"><g style="display:none">'+fallback+'</g>'+thrust+'<image href="'+base+'equipment/'+id+'.webp" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet" onerror="this.style.display=&quot;none&quot;;this.parentNode.firstElementChild.style.display=&quot;inline&quot;"/></g>';
+  }
+  const v844Wall={painting:[326,31,148,116],cork:[320,38,160,112],poster:[340,30,120,150],
+    neon:[308,62,184,72],cert:[340,36,120,92],b_calendar:[340,36,120,98],b_photo:[332,36,136,116]};
+  const v844Floor={mandarin:[52,186,136,120],pelita:[48,190,144,116],xmastree:[52,143,136,163],b_podium:[56,155,128,151]};
+  const v844Rug=['rug_soccer','rug_rainbow','kolam','b_rug_star'];
+  function wall844(id,raw){
+    const wall=body=>'<g class="p6-wall-art p63-decor" transform="matrix(.62 .135 0 .78 292 -104)">'+body+'</g>';
+    if(id==='clock'){
+      const now=new Date(),hh=(now.getHours()%12+now.getMinutes()/60)*30,mm=now.getMinutes()*6,ss=now.getSeconds()*6;
+      return wall(sprite844('clock',[354,54,92,92],raw)+'<g transform="translate(400 100)" stroke-linecap="round"><path d="M0 3 V-19" stroke="#51495d" stroke-width="5" transform="rotate('+hh+')"/><path d="M0 3 V-30" stroke="#746078" stroke-width="3" transform="rotate('+mm+')"/><path d="M0 6 V-31" stroke="#c8787a" stroke-width="1.5"><animateTransform attributeName="transform" type="rotate" from="'+ss+'" to="'+(ss+360)+'" dur="60s" repeatCount="indefinite"/></path><circle r="3.8" fill="#bd7a70"/></g>');
+    }
+    if(id==='lantern'||id==='ketupat_hang'){
+      const coords=id==='lantern'?[[345,42],[455,42]]:[[340,40],[400,70],[460,50]];
+      return wall(coords.map(([x,y],i)=>'<g transform="translate('+x+' 0)"><g><animateTransform attributeName="transform" type="rotate" values="-4;4;-4" dur="3.5s" begin="'+(-i)+ 's" repeatCount="indefinite"/><path d="M0 0 V'+y+'" stroke="#8f765b" stroke-width="2"/>'+sprite844(id==='lantern'?'lantern':'ketupat',id==='lantern'?[-33,y-4,66,85]:[-23,y,46,46])+'</g></g>').join(''));
+    }
+    if(id==='fairy'){
+      const pts=[[268,33],[298,44],[328,48],[358,43],[388,34],[418,35],[448,45],[478,48],[508,42],[536,31]];
+      return wall('<path d="M250 24 Q325 70 400 30 Q475 70 550 24" stroke="#658274" stroke-width="3" fill="none"/>'+pts.map(([x,y],i)=>'<g class="rm-blink" style="animation-delay:'+(-i*.37)+'s">'+sprite844('fairy_bulb',[x-10,y-3,20,23])+'</g>').join(''));
+    }
+    return Object.hasOwn(v844Wall,id)?wall(sprite844(id,v844Wall[id],raw,id==='neon'&&raw.includes('rm-neon')?'v844-glow':'')):null;
+  }
   function decoration(svg,id,slot,bot){
     let d=art[id];
+    if(slot==='wall'){const special=wall844(id,svg);if(special)return special;}
+    if(slot==='furn'&&Object.hasOwn(v844Floor,id))return sprite844(id,v844Floor[id],svg);
+    if(slot==='rug'&&v844Rug.includes(id))return sprite844(id,[275,286,250,73],rugArt(id,bot));
+    if(slot==='bed'&&bot&&['basket','beanbag','tent','cabin'].includes(id))return sprite844('tech_'+id,[560,174,160,130],techBed(id),'p63-decor');
+    if(slot==='bed'&&id==='cabin')return sprite844(id,[565,173,150,131],cabinArt(),'p63-decor');
     if(!id&&slot==='bed')d=[bot?'dock':'bed',bot?640:210,304,145,127];
     else if(!id&&slot==='rug')return '';
-    else if(slot==='bed'&&bot&&id!=='spacepod')return techBed(id);
-    else if(slot==='bed'&&id==='cabin')return cabinArt();
-    if(slot==='wall')return '<g class="p6-wall-art p63-decor" transform="matrix(.62 .135 0 .78 292 -104)">'+coordinated(svg,bot)+'</g>';
-    if(slot==='rug'&&!d)return rugArt(id,bot)||'<g class="p63-decor" transform="translate(400 345) scale(.53 .7) translate(-400 -345)">'+coordinated(svg,bot)+'</g>';
+    else if(slot==='bed'&&bot&&id!=='spacepod')return materialize(techBed(id));
+    else if(slot==='bed'&&id==='cabin')return materialize(cabinArt());
+    if(slot==='wall')return '<g class="p6-wall-art p63-decor" transform="matrix(.62 .135 0 .78 292 -104)">'+materialize(coordinated(svg,bot))+'</g>';
+    if(slot==='rug'&&!d)return materialize(rugArt(id,bot))||'<g class="p63-decor" transform="translate(400 345) scale(.53 .7) translate(-400 -345)">'+materialize(coordinated(svg,bot))+'</g>';
     if(d){const [img,x,y,w,h]=d;return '<image class="p5-furniture" href="'+asset(img)+'" x="'+(x-w/2)+'" y="'+(y-h)+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet"/>';}
-    return '<g class="p5-legacy-decor p63-decor">'+coordinated(svg,bot)+'</g>';
+    return '<g class="p5-legacy-decor p63-decor">'+materialize(coordinated(svg,bot))+'</g>';
   }
   // Shop uses the actual renderer and crops to the item's native scene box;
   // no independent emoji substitute for known equipment or decorations.
   function shopPreview(it,bot,svg,paper){
     const slot=it.slot, id=it.id;
     let body='', box='';
-    if(slot==='toy'){body=floorToy(id,bot);box='-42 -64 84 75';}
+    if(slot==='food'){
+      const name=String(it.nm||'')+' '+String(it.ic||'')+' '+String(id||'');
+      const type=bot?(/油|oil|润滑/i.test(name)?'oil':/芯片|chip|零件|parts/i.test(name)?'chip':/充电宝|power.?bank|power.?pack/i.test(name)?'power':'battery'):
+        /罐头|canned|can food/i.test(name)?'can':/牛奶|milk|🥛/i.test(name)?'milk':/肉|鸡腿|meat|chicken|🍖|🍗/i.test(name)?'meat':/苹果|apple|🍎/i.test(name)?'apple':/鱼|fish|🐟/i.test(name)?'fish':/萝卜|carrot|🥕/i.test(name)?'carrot':/饼|cookie|biscuit|🍪|零食/i.test(name)?'biscuit':'kibble';
+      body=sprite844('food_'+type,[10,6,80,88]);box='0 0 100 100';
+    }
+    else if(slot==='toy'){body=floorToy(id,bot);box='-42 -64 84 75';}
     else if(['hat','face','neck','back'].includes(slot)){
-      const f=window.IOTPET.accessory;body=f?coordinated(f(slot,id),false):'';
-      box={hat:'32 -15 144 100',face:'45 66 157 76',neck:'48 119 104 72',back:'0 65 200 135',toy:'115 100 85 101'}[slot];
+      const f=window.IOTPET.accessory;body=equipmentArt(slot,id,f);
+      box={hat:'30 -35 150 120',face:'45 63 160 86',neck:'40 119 120 78',back:'0 65 200 135',toy:'115 100 85 101'}[slot];
     }else if(slot==='paper'){body='<defs>'+(paper||'').replace('id="wp"','id="p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+'"')+'</defs><rect width="120" height="75" rx="8" fill="url(#p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+')"/>';box='0 0 120 75';}
     else if(['wall','furn','bed','rug'].includes(slot)){
       body=decoration(svg,id,slot,bot);
@@ -315,23 +457,21 @@
     const [x1,y1,x2,y2]=a,dx=x2-x1,dy=y2-y1,gap=Math.hypot(dx,dy),angle=Math.atan2(dy,dx)*180/Math.PI;
     const n=v=>Number(v.toFixed(2)),s=gap/36,q=mechanical(id)?Math.min(1.12,s):Math.min(1,s);
     const head='data-wear-slot="face" data-eye-pair="'+a.join(',')+'"';
-    if(item==='glasses'){
-      // A three-quarter view has a narrower far lens. Bridge follows the actual tilt.
-      const r=clamp(gap*.29,7,13),far=r*(id==='drone'||(id==='mecha'&&frame===-1)?.92:.76),h=r*.91;
-      return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')" fill="#fff" fill-opacity=".06" stroke="#5d453c" stroke-width="2.2" stroke-linecap="round"><ellipse rx="'+n(r)+'" ry="'+n(h)+'"/><ellipse cx="'+n(gap)+'" rx="'+n(far)+'" ry="'+n(h*.87)+'"/><path d="M'+n(r)+' 0 Q'+n(gap/2)+' -3 '+n(gap-far)+' 0" fill="none"/><path d="M'+n(-r)+' -1 l-5 -2 M'+n(gap+far)+' -1 l3 -2" fill="none"/></g>';
+    if(v844Lens.includes(item)){
+      const far=id==='drone'||(id==='mecha'&&frame===-1)?.92:.78;
+      return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')">'+dynamicFace(item,gap,far)+'</g>';
     }
-    let g=coordinated(factory('face',item),false);if(!g)return '';
+    let g=equipmentArt('face',item,factory);if(!g)return '';
     return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n(item==='visor'?s*.91:s)+' '+n(q)+') translate(-100 -99)">'+g+'</g>';
   }
   // The toy/robot tool is an independent floor prop, never part of the actor.
   function floorToy(id,bot){
     const factory=window.IOTPET&&window.IOTPET.accessory;if(!factory||!id)return '';
-    const raw=coordinated(factory('toy',id),false);if(!raw)return '';
-    if(id==='ball')return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art"><circle cy="-13" r="13" fill="#dedbd6" stroke="#695c56" stroke-width="1.3"/><path d="M-10 -8 Q0 1 11 -9 Q7 0 0 0 Q-7 -1 -10 -8" fill="#b5b7b6"/><path d="M0 -19l6 4 -2 7h-8l-2 -7z" transform="translate(0 -1)" fill="#5a5656"/><path d="M-11 -17l5 2 M6 -16l5 0 M-4 -9l-2 7 M4 -9l3 6" fill="none" stroke="#66615f" stroke-width="1.2"/><ellipse cx="-5" cy="-21" rx="3" ry="1.6" fill="#fff" opacity=".85"/></g>';
-    if(id==='yarn')return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art"><path d="M-11 -4Q-24 5 -28 -2" fill="none" stroke="#b85869" stroke-width="1.7" stroke-linecap="round"/><circle cy="-13" r="13" fill="#ce788b" stroke="#965769" stroke-width="1.3"/><path d="M-10 -6 Q1 0 11 -8 M-11 -15Q2 -7 12 -16 M-7 -22Q6 -15 9 -7 M-3 -25Q-10 -13 -3 -2 M4 -24Q-1 -14 4 -3" fill="none" stroke="#efb3ba" stroke-width="1.5" stroke-linecap="round"/><path d="M-9 -20q4 -4 9 -4" fill="none" stroke="#f8d4cf" stroke-width="1.5" stroke-linecap="round"/></g>';
+    const raw=materialize(coordinated(factory('toy',id),false));if(!raw)return '';
     const origins={balloon:[170,187],wau:[168,194],sat:[170,162],diya:[166,186],trophy:[166,190],wrench:[168,189],screwdriver:[168,192],remote:[168,187],arduino:[166,187],b_sword:[168,188],bone:[166,184]};
     const [x,y]=origins[id]||[166,185],s=bot?.85:.92;
-    return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art" transform="scale('+s+') translate('+(-x)+' '+(-y)+')">'+raw+'</g>';
+    const fallback='<g transform="scale('+s+') translate('+(-x)+' '+(-y)+')">'+raw+'</g>';
+    return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art">'+(Object.hasOwn(v844Toys,id)?sprite844(id,v844Toys[id],fallback):fallback)+'</g>';
   }
   function toySpot(blocks,actor){
     // Keep a generous margin from room edges and every furniture footprint.
@@ -349,12 +489,21 @@
     const stage=formStage(p),a=anchorRow(id,frame,rig,away),geom=evolutionGeometry(id,stage,frame,rig,away);
     const [hx,hy,fx,fy,nx,ny,bx,by,scale]=a, k=192/132;
     const layer=(slot,x,y,ox,oy,s=scale)=>{
-      const g=coordinated(factory(slot,w[slot]),false);if(!g)return '';
+      const g=equipmentArt(slot,w[slot],factory);if(!g)return '';
       const q=geom.map(x*k,y*k),fit=s*(slot==='hat'?geom.head:geom.body);
       return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+') scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
     };
-    const back=layer('back',bx,by,100,150,scale*(away?1:1.31));
-    const front=layer('hat',hx,hy,100,56)+(away?'':fittedFace(id,frame,rig,w.face,factory,stage)+layer('neck',nx,ny,100,140));
+    const wideBack=['wings','rainbow','jetwing','b_flame'].includes(w.back);
+    const back=layer('back',bx,by,100,150,scale*(away?1:wideBack?1.06:1.31));
+    const quad=['cat','dog','rabbit','mechdog'].includes(id);
+    const fittedHat=id==='mechdog'&&frame===-1&&w.hat&&w.hat!=='flower';
+    const belt=w.neck==='toolbelt';
+    // A belt belongs on the torso, not the neck; four-legged species use
+    // the torso anchors and a smaller band, including in the sleep pose.
+    const neck=belt&&quad?layer('neck',bx*.60+nx*.40,by*.68+ny*.32,100,155,scale*.95):
+      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx,ny,100,140);
+    const front=layer('hat',hx+(fittedHat?9:0),hy+(fittedHat?1:0),100,56,scale*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1))+
+      (away?'':fittedFace(id,frame,rig,w.face,factory,stage)+neck);
     return {back:away?'':back,front:(away?back:'')+front};
   }
   function wearSVG(name,g){return '<svg class="p63-wear p63-wear-'+name+'" viewBox="0 0 192 192" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">'+g+'</svg>';}
@@ -436,11 +585,26 @@
     Object.entries({href:asset('dock'),width:268,height:294,'clip-path':'url(#p621-dock-rim)',class:'p5-furniture'}).forEach(([k,v])=>set(img,k,v));svg.appendChild(img);
     svg.style.visibility='hidden';foreground.appendChild(svg);return svg;
   }
-  function motionFrame(state,away,distance){
+  // Pose sequences are local visuals only; bond unlocks still come from socPoke.
+  const actionSequences={
+    greet:[0,7,7,0,7,7,0], look:[0,4,5,0,0], stretch:[0,6,6,7,0],
+    wag:[0,0,0,0,0,0], dance:[0,1,7,2,3,7,0], spin:[0,4,5,0,4,5,0], wake:[6,6,7,7,0],
+    feed:[0,1,0,1,0], react:[7]
+  };
+  const actionDuration={greet:1050,look:1000,stretch:1150,wag:1100,dance:1260,spin:1260,wake:650,feed:1000,react:720};
+  function actionPose(state,elapsed=0,reduced=false){
+    const arr=actionSequences[state];if(!arr)return null;
+    const i=reduced?(state==='greet'?1:state==='wake'?2:Math.floor(arr.length/2)):clamp(Math.floor(elapsed/(actionDuration[state]/arr.length)),0,arr.length-1);
+    let flip=null;
+    if(state==='spin')flip=i>=3&&i<=5;
+    if(state==='look')flip=i===3;
+    if(state==='dance')flip=i>=3&&i<=5;
+    return {frame:arr[i],flip:reduced?null:flip};
+  }
+  function motionFrame(state,away,distance,elapsed=0,reduced=false){
     if(state==='sleep'||state==='charge')return 6;
-    if(state==='react'||state==='wake')return 7;
     if(state==='walk')return away?4+Math.floor(distance/stride)%2:Math.floor(distance/stride)%4;
-    return -1; // keep the original idle illustration
+    const pose=actionPose(state,elapsed,reduced);return pose?pose.frame:-1;
   }
   // Only room actors load the new atlas; adoption cards and visitors retain the idle art.
   // SVG viewport clips a single frame without stretching the image.
@@ -455,22 +619,43 @@
     const rig=document.createElementNS(NS,'svg'),screen=document.createElementNS(NS,'path'),bodyRig=document.createElementNS(NS,'g'),headRig=document.createElementNS(NS,'g');
     rig.setAttribute('class','p621-gait');rig.setAttribute('viewBox','0 0 192 192');rig.setAttribute('aria-hidden','true');rig.setAttribute('preserveAspectRatio','xMidYMax meet');
     if(biped(id)){rig.appendChild(bodyRig);rig.appendChild(headRig);art.appendChild(rig);}
-    if(mechanical(id)){const eg=evolutionGeometry(id,formStage(p),6);screen.setAttribute('transform','translate('+96*(1-eg.sx)+' '+192*(1-eg.sy)+') scale('+eg.sx+' '+eg.sy+')');screen.setAttribute('class','p621-screen-off');screen.setAttribute('d',screens[id]);screen.setAttribute('fill','#272938');sheet.appendChild(screen);}
+    if(mechanical(id)){const eg=evolutionGeometry(id,formStage(p),6);screen.setAttribute('transform','translate('+96*(1-eg.sx)+' '+192*(1-eg.sy)+') scale('+eg.sx+' '+eg.sy+')');screen.setAttribute('class','p621-screen-off');screen.setAttribute('d',screens[id]);screen.setAttribute('fill','#272938');sheet.appendChild(screen);if(id==='robot'){const eyes=document.createElementNS(NS,'path');eyes.setAttribute('class','p621-screen-off v84-standby-eyes');eyes.setAttribute('transform',screen.getAttribute('transform'));eyes.setAttribute('d','M84 91h11 M116 88h11');eyes.setAttribute('fill','none');eyes.setAttribute('stroke','#91d8df');eyes.setAttribute('stroke-width','2.4');eyes.setAttribute('stroke-linecap','round');sheet.appendChild(eyes);}}
 
+    let tail=null,tailBitmap=null,tailPivot=null;
+    // Mechdog tail: isolate the illustrated tail behind the body and rotate it
+    // at the real attachment point. Stage affine geometry keeps it attached.
+    if(id==='mechdog'){
+      const stage=formStage(p),eg=evolutionGeometry(id,stage,0),pts=[[12,65],[45,65],[45,102],[50,110],[55,114],[49,121],[43,124],[24,120],[12,100]].map(q=>eg.map(...q));
+      const d=pts.map((q,i)=>(i?'L':'M')+q.x+' '+q.y).join(' ')+'Z';
+      tailPivot=eg.map(48,118);
+      const defs=document.createElementNS(NS,'defs');
+      defs.innerHTML='<clipPath id="v841-tail-cut"><path d="'+d+'"/></clipPath><mask id="v841-tail-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192"><rect width="192" height="192" fill="white"/><path d="'+d+'" fill="black"/></mask>';
+      sheet.insertBefore(defs,crop);
+      tail=document.createElementNS(NS,'g');tail.style.display='none';
+      const cut=document.createElementNS(NS,'g');cut.setAttribute('clip-path','url(#v841-tail-cut)');
+      tailBitmap=document.createElementNS(NS,'image');tailBitmap.setAttribute('width','1536');tailBitmap.setAttribute('height','192');
+      cut.appendChild(tailBitmap);tail.appendChild(cut);sheet.insertBefore(tail,crop);
+    }
     let loaded=false,disposed=false,last=-2,wanted=-1;
     const stage=formStage(p),url=formAsset(species.includes(id)?id:'dog',stage,true),rigUrl=animationAsset(species.includes(id)?id:'dog'),loader=new Image();
-    let wantedActivity='idle',wantedAway=false,wantedDistance=0,rigKey='',headKey=null,wearKey='';
+    let wantedActivity='idle',wantedAway=false,wantedDistance=0,wantedElapsed=0,rigKey='',headKey=null,wearKey='';
     const rear=art.querySelector('.p63-wear-back'),front=art.querySelector('.p63-wear-front');
-    function draw(index,activity=wantedActivity,away=wantedAway,distance=wantedDistance){wanted=index;wantedActivity=activity;wantedAway=away;wantedDistance=distance;if(disposed)return;const next=loaded?index:-1;
+    function draw(index,activity=wantedActivity,away=wantedAway,distance=wantedDistance,elapsed=wantedElapsed){wanted=index;wantedActivity=activity;wantedAway=away;wantedDistance=distance;wantedElapsed=elapsed;if(disposed)return;const next=loaded?index:-1;
       const walk=loaded&&biped(id)&&activity==='walk';
       actor.classList.toggle('p621-rig',walk);actor.classList.toggle('p621-standby',mechanical(id)&&(activity==='sleep'||activity==='charge'));
       if(walk){const k=away+':'+Math.round(distance*2);if(k!==rigKey){rigKey=k;const markup=gaitSVG(id,away,distance,rigUrl,stage),cut=markup.indexOf('<svg class="p621-head"');const eg=evolutionGeometry(id,stage,0,true,away),tr='translate('+96*(1-eg.sx)+' '+192*(1-eg.sy)+') scale('+eg.sx+' '+eg.sy+')';bodyRig.setAttribute('transform',tr);headRig.setAttribute('transform',tr);headRig.style.filter=stage===2?'none':({0:'saturate(.72)',1:'hue-rotate(10deg) saturate(.85)',3:'hue-rotate(12deg) saturate(.95)',4:'sepia(.26) saturate(1.15)'})[stage];bodyRig.innerHTML=markup.slice(0,cut)+evolutionDetail(id,stage,0,true,away);if(headKey!==away){headKey=away;headRig.innerHTML=markup.slice(cut);}}}
 
+      if(tail){
+        const wag=loaded&&activity==='wag'&&next===0;
+        tail.style.display=wag?'':'none';
+        if(wag){crop.setAttribute('mask','url(#v841-tail-mask)');tail.setAttribute('transform','rotate('+(Math.sin(elapsed/1100*Math.PI*6)*14).toFixed(2)+' '+tailPivot.x+' '+tailPivot.y+')');}
+        else crop.removeAttribute('mask');
+      }
       const backFacing=next===4||next===5||(walk&&away);const wk=next+':'+backFacing+':'+walk;if(wk!==wearKey&&rear&&front){wearKey=wk;const w=wardrobe(p,next,backFacing,walk);rear.innerHTML=w.back;front.innerHTML=w.front;}
       if(last===next)return;last=next;actor.classList.toggle('p62-atlas',next>=0);
       if(next>=0)crop.setAttribute('viewBox',next*frameSize+' 0 '+frameSize+' '+frameSize);
     }
-    loader.onload=()=>{if(disposed)return;bitmap.setAttribute('href',url);loaded=true;last=-2;draw(wanted);};
+    loader.onload=()=>{if(disposed)return;bitmap.setAttribute('href',url);if(tailBitmap)tailBitmap.setAttribute('href',url);loaded=true;last=-2;draw(wanted);};
     loader.onerror=()=>{if(!disposed){loaded=false;draw(-1);}};
     loader.src=url;
     return {draw,ready:()=>loaded,destroy(){disposed=true;loader.onload=null;loader.onerror=null;actor.classList.remove('p62-atlas');sheet.remove();rig.remove();actor.classList.remove('p621-rig');actor.classList.remove('p621-standby');}};
@@ -524,7 +709,7 @@
     });
     let pos=point(400,340),path=[],frame=0,last=0,wait=2200,disposed=false,paused=preferences.paused||weak||reduced,night=preferences.night===null?room.dataset.night==='true':preferences.night,classic=preferences.classic,resting=false,arrival=null,timers=new Set();
     let evoNode=null;
-    let pending='',activity='idle',away=false,distance=0,reaction=0,seated=false,returnPoint=null,transition=null;
+    let pending='',activity='idle',away=false,distance=0,reaction=0,reactionTotal=0,interactionCount=0,originalFacing=false,seated=false,returnPoint=null,transition=null;
     const anim=animator(actor,p.species,p);actor.classList.toggle('p621-mechanical',bot);
     if(blocks.some(r=>inside(pos,r))){outer:for(let y=bounds.y1;y>=bounds.y0;y-=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){let q={x,y};if(valid(q)&&!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
     const toyMarkup=floorToy(p.wear&&p.wear.toy,bot),toyPos=toyMarkup?toySpot(blocks,pos):null;
@@ -545,16 +730,19 @@
       const glow=Math.max(0,...lightSources.map(l=>1-Math.hypot((pos.x-l.x)/l.rx,(pos.y-l.y)/l.ry)));
       actor.style.setProperty('--p64-moonlight',String(Math.round((.88+glow*.12)*1000)/1000));
       if(bed&&bed.rim)bed.rim.style.visibility=docked?'visible':'hidden';
-      const pose=motionFrame(activity,away,distance);if(actor.dataset.motion!==activity)actor.dataset.motion=activity;if(actor.dataset.frame!==String(pose))actor.dataset.frame=String(pose);
-      anim.draw(pose,activity,away,distance);
+      const elapsed=Math.max(0,reactionTotal-reaction),action=actionPose(activity,elapsed,reduced);
+      if(action&&action.flip!==null)actor.classList.toggle('p4b-left',action.flip);
+      const pose=motionFrame(activity,away,distance,elapsed,reduced);if(actor.dataset.motion!==activity)actor.dataset.motion=activity;if(actor.dataset.frame!==String(pose))actor.dataset.frame=String(pose);
+      anim.draw(pose,activity,away,distance,reduced?0:elapsed);
       actor.classList.toggle('p62-seated',seated);
       if(prop&&propFront){const front=toyPos.y>pos.y;prop.style.visibility=front?'hidden':'';propFront.style.visibility=front?'visible':'hidden';}
       layers.forEach(l=>{const front=l.d>pos.y&&!(seated&&bed&&l===bed.layer);if(front!==l.front){l.front=front;l.g.style.visibility=front?'hidden':'';l.clone.style.visibility=front?'visible':'hidden';}});
     };
-    const light=()=>{room.classList.toggle('p4b-night',night);room.dataset.night=String(night);if(btn('light')){btn('light').textContent=night?L('☀ 白昼','☀ Day'):L('☾ 夜晚','☾ Night');btn('light').setAttribute('aria-pressed',String(night));}};
-    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);if(btn('mode')){btn('mode').textContent=classic?L('🎨 手绘','🎨 Illustrated'):L('👕 原装扮','👕 Classic');btn('mode').setAttribute('aria-pressed',String(classic));}};
-    const pauseLabel=()=>{if(btn('pause')){btn('pause').textContent=paused?L('▶ 走动','▶ Walk'):L('Ⅱ 暂停','Ⅱ Pause');btn('pause').setAttribute('aria-pressed',String(paused));}};
-    const restLabel=()=>{if(btn('rest')){btn('rest').textContent=pending==='rest'||(transition&&transition.kind==='rest')?L('× 取消','× Cancel'):resting?L('☀ 起床','☀ Wake'):L('☾ 休息','☾ Rest');btn('rest').setAttribute('aria-pressed',String(resting));}};
+    const controlLabel=(name,glyph,text,pressed)=>{const el=btn(name);if(!el)return;el.innerHTML=icon(glyph)+'<span>'+text+'</span>';el.setAttribute('aria-pressed',String(pressed));};
+    const light=()=>{room.classList.toggle('p4b-night',night);room.dataset.night=String(night);controlLabel('light',night?'wake':'rest',night?L('白昼','Day'):L('夜晚','Night'),night);};
+    const classicLabel=()=>{room.classList.toggle('p5-classic',classic);controlLabel('mode','classic',classic?L('手绘','Illustrated'):L('原装扮','Classic'),classic);};
+    const pauseLabel=()=>{controlLabel('pause',paused?'walk':'pause',paused?L('走动','Walk'):L('暂停','Pause'),paused);};
+    const restLabel=()=>{const trip=pending==='rest'||(transition&&transition.kind==='rest');controlLabel('rest',trip?'close':resting?'wake':'rest',trip?L('取消','Cancel'):resting?L(bot?'唤醒':'起床','Wake'):L('休息','Rest'),resting);};
     function later(f,ms){let id=setTimeout(()=>{timers.delete(id);if(!disposed)f();},ms);timers.add(id);return id;}
     function finishEvolution(){if(!evoNode)return;evoNode.remove();evoNode=null;room.classList.remove('p65-evolving');}
     function showEvolution(){
@@ -564,17 +752,27 @@
       room.appendChild(evoNode);room.classList.add('p65-evolving');
       say(L('进化成功！','Evolution complete!'));later(finishEvolution,reduced?1800:2700);
     }
+    function clearReaction(){if(activity==='spin'||activity==='look'||activity==='dance')actor.classList.toggle('p4b-left',originalFacing);reaction=0;reactionTotal=0;}
+    function startAction(name,duration=actionDuration[name]||900){
+      clearReaction();originalFacing=actor.classList.contains('p4b-left');activity=name;reactionTotal=reaction=reduced?Math.min(duration,450):duration;
+    }
     function cancelTrip(){path=[];arrival=null;pending='';restLabel();}
     function leaveBed(){if(seated&&returnPoint)pos={...returnPoint};seated=false;returnPoint=null;transition=null;}
     function rest(on){
-      if(!on){leaveBed();resting=false;activity='idle';}
-      else {resting=true;activity='sleep';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');cancelTrip();}
+      if(!on){clearReaction();leaveBed();resting=false;activity='idle';}
+      else {clearReaction();resting=true;activity='sleep';actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');cancelTrip();}
       actor.classList.toggle('p5-resting',on);restLabel();paint();
     }
     function react(kind){
       if(weak)return;
       if(seated||resting)rest(false);
-      cancelTrip();actor.classList.remove('p4b-moving');away=false;activity='react';reaction=reduced?500:720;wait=2200;
+      cancelTrip();actor.classList.remove('p4b-moving');away=false;
+      const choices=p.species==='mechdog'?['greet','wag','look','stretch']:['greet','look','stretch'];
+      if((p.bond_lv||1)>=7)choices.push('dance');
+      const name=kind==='greet'?'greet':kind==='spin'&&(p.bond_lv||1)>=4?'spin':choices[interactionCount++%choices.length];
+      startAction(name);wait=2200;
+      const labels={greet:bot?L('打招呼','Greeting'):L('开心招手','Waving'),wag:L('摇尾巴','Wagging tail'),look:L('观察四周','Looking around'),stretch:bot?L('自检','Self-check'):L('伸懒腰','Stretching'),spin:L('转圈','Turning'),dance:L('跳舞','Dancing')};
+      say(labels[name]);
       actor.classList.remove('p5-react');void actor.offsetWidth;actor.classList.add('p5-react');paint();
       if(prop&&toyPos&&Math.hypot(pos.x-toyPos.x,pos.y-toyPos.y)<100&&!reduced){
         for(const g of [prop,propFront])if(g){g.classList.remove('p631-toy-play');void g.getBoundingClientRect?.();g.classList.add('p631-toy-play');}
@@ -600,12 +798,12 @@
     }
     function startRest(){
       if(reduced){const r=route(pos,restPoint,blocks);if(r.length)pos=r.at(-1);else if(bed){say(L('休息区被挡住','Rest area blocked'));return;}arriveRest();return;}
-      if(move(restPoint,arriveRest)){pending='rest';paused=false;reaction=0;pauseLabel();restLabel();say(L('走向休息区','Going to rest'));}
+      if(move(restPoint,arriveRest)){pending='rest';paused=false;clearReaction();pauseLabel();restLabel();say(L('走向休息区','Going to rest'));}
     }
     function wake(){
-      cancelTrip();away=false;paused=preferences.paused||reduced;wait=2200;reaction=0;
+      cancelTrip();away=false;paused=preferences.paused||reduced;wait=2200;clearReaction();
       if(seated&&returnPoint&&!reduced){resting=false;actor.classList.remove('p5-resting');transition={kind:'wake',from:{...pos},to:{...returnPoint},t:0,startDock:transition?transition.t:1};activity='wake';}
-      else {rest(false);activity='wake';reaction=reduced?300:420;}
+      else {rest(false);startAction('wake');}
       restLabel();pauseLabel();say(L('醒来了','Awake'));paint();
     }
     function tick(now){
@@ -620,12 +818,12 @@
         pos={x:transition.from.x+(transition.to.x-transition.from.x)*t,y:transition.from.y+(transition.to.y-transition.from.y)*t-(bot?0:Math.sin(t*Math.PI)*12)};
         if(bot)distance+=Math.hypot(pos.x-prevPos.x,pos.y-prevPos.y);
         if(t===1){const kind=transition.kind;transition=null;
-          if(kind==='wake'){leaveBed();activity=bot?'wake':'idle';reaction=bot?420:0;restLabel();}
-          else if(kind==='charge'){activity='charge';reaction=1100;restLabel();}
+          if(kind==='wake'){leaveBed();if(bot)startAction('wake');else activity='idle';restLabel();}
+          else if(kind==='charge'){startAction('charge',1300);restLabel();}
           else {away=false;rest(true);say(bot?L('待机休息中','Standby'):L('睡觉中','Sleeping'));}
         }
       }else if(reaction>0){
-        reaction=Math.max(0,reaction-dt);if(!reaction){if(activity==='charge'&&seated)wake();else activity='idle';actor.classList.remove('p5-react');}
+        reaction=Math.max(0,reaction-dt);if(!reaction){if(activity==='charge'&&seated)wake();else{clearReaction();if(weak)rest(true);else activity='idle';say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));}actor.classList.remove('p5-react');}
       }else if(!paused&&!resting){
         if(path.length){const t=path[0],dx=t.x-pos.x,dy=t.y-pos.y,d=Math.hypot(dx,dy),step=dt*.07;
           if(d>.01){moving=true;activity='walk';distance+=Math.min(step,d);if(Math.abs(dx)>.1)actor.classList.toggle('p4b-left',dx<0);away=dy<-.20*Math.abs(dx);}
@@ -638,16 +836,19 @@
     function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);timers.forEach(clearTimeout);timers.clear();finishEvolution();anim.destroy();if(prop)prop.remove();if(propFront)propFront.remove();if(bed&&bed.rim)bed.rim.remove();layers.forEach(l=>{l.g.style.visibility="";l.clone.remove();});if(active&&active.destroy===destroy)active=null;}
     function charge(){
       const msg=document.createElement('div');msg.className='p4b-charge';msg.textContent=bot?L('🔋 充电完成','🔋 Charging complete'):L('✓ 喂食完成','✓ Feed complete');room.appendChild(msg);later(()=>msg.remove(),1500);
-      react('jump');
-      if(!weak&&!paused&&!reduced){reaction=0;
+      if(seated||resting)rest(false);
+      cancelTrip();clearReaction();away=false;wait=2200;
+      function showCare(){startAction(bot?'charge':'feed',bot?1300:1000);say(bot?L('充电中','Charging'):L('吃东西','Eating'));paint();}
+      if(!weak&&!paused&&!reduced){
         if(move(bot?restPoint:point(305,346),()=>{
           pending='';away=false;actor.classList.add('p5-react');
           if(bot&&bed&&bed.open&&((!classic&&anim.ready())||bed.geo)&&Math.hypot(pos.x-restPoint.x,pos.y-restPoint.y)<34){
             returnPoint={...pos};seated=true;actor.classList.remove('p4b-left');transition={kind:'charge',from:{...pos},to:bed.seat,t:0};activity='react';
-          }else{activity=bot?'charge':'react';reaction=900;}
+          }else{showCare();if(!bot){actor.classList.remove('p5-react');actor.classList.toggle('p4b-left',pos.x>305);}}
           say(bot?L('充电站','Charging station'):L('食物区','Food bowl'));paint();
-        }))pending='feed';
+        })){pending='feed';return;}
       }
+      showCare();
     }
     active={destroy,react,charge,evolving:()=>!!evoNode};
     actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label',L('与伙伴互动','Interact'));
@@ -656,7 +857,7 @@
     scene.addEventListener('click',e=>{if(evoNode)return;if(weak||e.target.closest('.rmi,.p4b-default-bed'))return;const r=scene.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*HEIGHT+TOP;if(y<bounds.y0||y>bounds.y1||!valid({x,y}))return;cancelTrip();rest(false);reaction=0;actor.classList.remove('p5-react');if(reduced){const q=route(pos,{x,y},blocks);if(q.length){pos=q.at(-1);paint();}return;}if(move({x,y})){paused=false;preferences.paused=false;pauseLabel();}});
     if(control)control.addEventListener('click',e=>{
       const b=e.target.closest('button[data-control]');if(!b)return;finishEvolution();const n=b.dataset.control;
-      if(n==='pause'&&!weak){const next=resting||transition||seated?false:!paused;if(resting||transition||seated)wake();paused=next;preferences.paused=paused;if(paused){activity='idle';reaction=0;actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');if(pending)cancelTrip();}pauseLabel();paint();}
+      if(n==='pause'&&!weak){const next=resting||transition||seated?false:!paused;if(resting||transition||seated)wake();paused=next;preferences.paused=paused;if(paused){clearReaction();activity='idle';actor.classList.remove('p5-react');actor.classList.remove('p4b-moving');if(pending)cancelTrip();}pauseLabel();say(paused?L('已暂停','Paused'):L('自由走动','Free roaming'));paint();}
       if(n==='light'){night=!night;preferences.night=night;light();}
       if(n==='mode'){classic=!classic;preferences.classic=classic;if(classic&&seated&&!bot){leaveBed();if(!resting)rest(true);}classicLabel();paint();}
       if(n==='rest'&&!weak){if(transition&&transition.kind==='wake')return;if(resting||transition||seated)wake();else if(pending==='rest'){cancelTrip();activity='idle';wait=3000;say(L('已取消','Cancelled'));paint();}else startRest();}
@@ -664,7 +865,7 @@
 
     });
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
-    paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):'');showEvolution();frame=requestAnimationFrame(tick);
+    paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

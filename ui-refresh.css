@@ -923,3 +923,736 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .sch-row.k-lesson{border-left-color:#0f766e}.sch-row.k-extra{border-left-color:#7c3aed;opacity:1}.sch-row.k-mk5{border-left-color:#65a30d;opacity:1}
 .sch-row.k-cancel{border-left-color:#dc2626}.sch-row.k-fin{border-left-color:#c026d3}.sch-row.k-review{border-left-color:#2563eb}
 .sch-row.k-mk12{border-left-color:#ea580c;opacity:1}.sch-row.k-holiday{border-left-color:#f59e0b}
+
+/* V8.1 — Calm Gamification / Engineering Studio.
+   Visual tokens and shared components only. The existing p51 role and active
+   navigation markers scope this layer; no markup, route, event or data changes.
+   Login, print, projection, game/challenge and pet pages retain their old theme.
+   The detailed illustrated student workspace and pet art are later phases. */
+@media screen {
+  /* Teacher: restrained engineering workspace. */
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)) {
+    --bg:#f4f6fa; --panel:#ffffff; --panel2:#f1f4f8; --input:#ffffff;
+    --line:#dce3ec; --line2:#e5ebf2;
+    --ink:#172b4d; --ink2:#34465e; --ink3:#58677e;
+    --accent:#2459be; --accent-ink:#ffffff;
+    --accent-soft:rgba(36,89,190,.10); --glow:rgba(36,89,190,.10);
+    --blue:#2459be;
+    --shadow:0 2px 5px rgba(23,43,77,.035),0 8px 22px rgba(23,43,77,.035);
+    --p51-radius:14px;
+    --v81-card:14px; --v81-control:9px; --v81-small:7px;
+    --v81-hero:var(--panel);
+  }
+  html.dark body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)) {
+    --bg:#101722; --panel:#182231; --panel2:#222f40; --input:#131e2d;
+    --line:#34465c; --line2:#2c394d;
+    --ink:#e7edf8; --ink2:#c7d4e7; --ink3:#a8b6cb;
+    --accent:#9ab8ff; --accent-ink:#15243e;
+    --accent-soft:rgba(154,184,255,.12); --glow:rgba(154,184,255,.10);
+    --blue:#9ab8ff; --shadow:0 2px 5px rgba(0,0,0,.12);
+  }
+
+  /* Student: mostly neutral surfaces and one calm violet accent. Only the
+     learning routes are selected; the quiz can share the Today nav marker,
+     so it is explicitly excluded by its existing page class. */
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) {
+    --bg:#f3f2fa; --panel:#ffffff; --panel2:#f7f6fc; --input:#ffffff;
+    --line:#e2dfec; --line2:#ece9f3;
+    --ink:#211d3d; --ink2:#46425d; --ink3:#625e78;
+    --accent:#6554ba; --accent-ink:#ffffff;
+    --accent-soft:rgba(101,84,186,.10); --glow:rgba(101,84,186,.09);
+    --blue:#315fc0;
+    --shadow:0 2px 6px rgba(47,38,85,.045),0 8px 20px rgba(47,38,85,.035);
+    --v81-card:16px; --v81-control:11px; --v81-small:8px;
+    --v81-hero:#e9e4f8;
+  }
+  html.dark body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) {
+    --bg:#171622; --panel:#222131; --panel2:#2a293c; --input:#1e1d2c;
+    --line:#444057; --line2:#363347;
+    --ink:#f0edf9; --ink2:#d3cee6; --ink3:#b4aecb;
+    --accent:#b5a6f4; --accent-ink:#25203e;
+    --accent-soft:rgba(181,166,244,.13); --glow:rgba(181,166,244,.10);
+    --blue:#a2bbff; --shadow:0 2px 5px rgba(0,0,0,.13);
+    --v81-hero:#332c4c;
+  }
+
+  /* Shared component appearance on approved workspace routes only.
+     Do not change display, visibility, spacing geometry, event targets or
+     functional state classes. Existing status colours remain authoritative. */
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) {
+    background-color:var(--bg);
+    background-image:none;
+    color:var(--ink);
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) :is(.top,.nav) {
+    background:var(--panel);
+    box-shadow:none;
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) :is(#app,#modals) .btn:not(.red):not(.green):not(.wa) {
+    border-radius:var(--v81-control);
+    font-weight:700;
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) :is(#app,#modals) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]),select,textarea) {
+    border-radius:var(--v81-control);
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) #app :is(.card:not(.glow),.fold:not(.glow),.tc-center,.tc-review-launch,.st-growth,.st-lib-panel) {
+    border-radius:var(--v81-card);
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) #app :is(.seg button,.pill,.st-task-status) {
+    border-radius:var(--v81-small);
+  }
+  /* Student hero and task selection: calm, not a second colourful interface.
+     No illustration or task content is replaced in this phase. */
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-today {
+    background:var(--v81-hero);
+    border-radius:var(--v81-card);
+  }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-today::before {
+    background:none;
+  }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-task-body {
+    background:var(--panel);
+    border-radius:var(--v81-card);
+  }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-task input:checked+.st-task-body {
+    background:var(--accent-soft);
+    border-color:var(--accent);
+  }
+}
+
+/* V8.2 — Teacher workspace refinement. Only the existing teacher navigation
+   and Classroom / Code review pages. No routes, actions, text or data changes.
+   Metric buttons remain the original navMetric controls; the styling is scoped
+   to override jump.js's all:unset without altering that script. */
+@media screen {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/t/classes"],[href="#/t/sched"],[href="#/t/tracker"],[href="#/t/files"],[href="#/t/takehome"],[href="#/t/settings"])):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) .nav a.on {
+    font-weight:800;
+    box-shadow:inset 0 0 0 1px var(--line2);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/t/classes"],[href="#/t/sched"],[href="#/t/tracker"],[href="#/t/files"],[href="#/t/takehome"],[href="#/t/settings"])):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) .nav a.on i {
+    color:var(--accent);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/t/classes"],[href="#/t/sched"],[href="#/t/tracker"],[href="#/t/files"],[href="#/t/takehome"],[href="#/t/settings"])):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) .nav a.on::before {
+    box-shadow:none;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app :is(.p52-pagehead) {
+    margin:14px 0 18px; padding:0 0 14px;
+    border-bottom:1px solid var(--line);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-pagehead h1 {
+    font-size:clamp(25px,2.8vw,34px); line-height:1.2;
+    font-weight:800; letter-spacing:-.025em;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-pagehead p {
+    font-size:13px; line-height:1.55;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-eyebrow {
+    font-size:11px; letter-spacing:.07em;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-center {
+    border:1px solid var(--line); border-radius:var(--v81-card);
+    background:var(--panel); box-shadow:var(--shadow);
+    padding:clamp(14px,2.2vw,24px); margin:12px 0 22px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-head {
+    gap:14px; padding-bottom:14px; border-bottom:1px solid var(--line2);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-head h2 {
+    font-size:clamp(23px,2.7vw,32px); line-height:1.22;
+    font-weight:800; letter-spacing:-.02em;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-select select {
+    min-height:40px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics {
+    gap:10px; margin:16px 0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button {
+    box-sizing:border-box; display:flex; flex-direction:column;
+    align-items:flex-start; gap:6px; min-width:0; min-height:106px;
+    padding:12px; border:1px solid var(--line); border-radius:12px;
+    background:var(--panel2); color:var(--ink); font:inherit; text-align:left;
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button small {
+    display:flex; gap:5px; align-items:center; font-size:12px; line-height:1.4;
+    font-weight:700; color:var(--ink2);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button small .ui-glyph {
+    flex-shrink:0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button b {
+    font-size:clamp(26px,3vw,36px); line-height:1.08; font-weight:800;
+    font-variant-numeric:tabular-nums;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button>span {
+    margin-top:auto; color:var(--ink3); font-size:11px; line-height:1.35;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button.p52-attention {
+    background:var(--warn-soft); border-color:color-mix(in srgb,var(--warn) 44%,var(--line));
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button.p52-attention b {
+    color:var(--warn);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button:hover {
+    border-color:var(--accent);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-center .pres.card {
+    margin:0 0 16px; padding:12px 14px;
+    border-radius:12px; box-shadow:none;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-groups {
+    gap:10px; padding-top:14px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-group {
+    padding:12px; background:var(--panel2);
+    border:1px solid var(--line2); border-radius:12px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-label {
+    font-size:12px; color:var(--ink2); font-weight:750;
+    letter-spacing:0; margin:0 0 10px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-group .btn {
+    min-height:40px; line-height:1.4; max-width:100%; overflow-wrap:anywhere;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-tasks {
+    margin:22px 0 24px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app :is(.p53-teacher-tasks,.p52-class-list)>.p52-sectionhead h2 {
+    font-size:19px; font-weight:800; letter-spacing:-.01em; margin:0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid>.p53-task-panel {
+    border-color:var(--line); border-radius:var(--v81-card);
+    padding:clamp(12px,1.5vw,17px); box-shadow:var(--shadow);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid .p52-sectionhead {
+    border-bottom:1px solid var(--line2); padding-bottom:10px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid .p521-item {
+    padding:12px 0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid .p521-item small {
+    line-height:1.5;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-class-list .flist {
+    gap:14px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-class-list .flist>.fold:not(.glow):not(.hot) {
+    border-color:var(--line); border-radius:var(--v81-card); box-shadow:var(--shadow);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app :is(.p52-filter.card,.p52-review) {
+    background:var(--panel); border-color:var(--line); border-radius:var(--v81-card);
+    padding:clamp(14px,2vw,20px);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-filtergrid label {
+    font-size:12px; color:var(--ink2); line-height:1.4;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-review h2 {
+    font-weight:800; letter-spacing:-.015em;
+  }
+}
+@media screen and (max-width:620px) {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics {
+    grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button {
+    min-height:98px; padding:10px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-group {
+    padding:10px;
+  }
+}
+
+/* V8.2.1 — approved compact teacher workspace and non-modal toggle layers.
+   The workspace ID and teacher role scope all content changes. */
+@media screen {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench {
+    background:transparent; border:0; box-shadow:none;
+    padding:0; margin:0 0 18px; overflow:visible; isolation:isolate;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench [hidden],
+  body[data-p51-role=t] #nav .v821-nav-group,
+  body[data-p51-role=t] #nav .v821-nav-desktop,
+  body[data-p51-role=t] #nav .v821-code-link {display:none!important}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-context {
+    position:relative; z-index:5; display:flex; align-items:center; justify-content:space-between;
+    gap:12px; padding:14px 16px; margin:0 0 12px;
+    border:1px solid var(--line); border-radius:var(--v81-card,14px); background:var(--panel);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classpick {min-width:0; flex:1}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classpick label {margin:0 0 4px;font-size:12px;color:var(--ink3)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-pickrow {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #tcClass {width:auto;max-width:100%;min-width:0;font-weight:750;font-size:15px;padding:7px 10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-context {font-size:12px;margin-top:5px;overflow-wrap:anywhere}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-manage {flex:none;white-space:normal}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-content {position:relative;min-width:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-metrics {margin:0 0 12px;gap:10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-metrics>button {
+    min-height:98px;background:var(--panel);padding:11px 13px;border-radius:12px;
+    box-shadow:var(--shadow)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-metrics>button.p52-attention {background:var(--warn-soft)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-columns {
+    display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(.v821-panel,.v821-tasks) {
+    min-width:0;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--v81-card,14px);padding:14px;box-shadow:var(--shadow)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-panelhead,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layerhead,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-subhead {
+    display:flex;align-items:center;justify-content:space-between;gap:9px;
+    padding:0 0 10px;margin:0 0 11px;border-bottom:1px solid var(--line2)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(.v821-panelhead,.v821-layerhead) h2 {font-size:17px;line-height:1.3;margin:0;letter-spacing:-.01em}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-panelhead>.muted {font-size:12px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821ToolGrid>.btn {
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:7px;box-sizing:border-box;width:100%;min-width:0;min-height:78px;
+    padding:9px 6px;border:1px solid transparent;border-radius:10px;
+    font:inherit;font-size:12px;font-weight:700;text-align:center;line-height:1.4;
+    background:var(--panel2);color:var(--ink);white-space:normal;overflow-wrap:anywhere;
+    box-shadow:none;cursor:pointer
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile .ui-glyph {width:22px;height:22px;color:var(--accent);flex-shrink:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile small {display:block;color:var(--ink3);font-size:11px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench button.v821-tile:hover:not(:disabled),
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821ToolGrid>.btn:hover:not(:disabled) {
+    background:var(--accent-soft);border-color:var(--accent)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile:disabled {opacity:.5;cursor:not-allowed}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile[data-attention=true] {
+    background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 30%,var(--line))
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(#v821-manage,#v821-tools)[aria-expanded=true] {
+    background:var(--accent);color:var(--accent-ink);border-color:var(--accent)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-tools[aria-expanded=true] .ui-glyph {color:var(--accent-ink)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-tools {position:relative;z-index:4}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-stop {
+    width:100%;margin:10px 0 0;background:color-mix(in srgb,var(--bad,#c12d42) 9%,var(--panel));
+    color:var(--bad,#c12d42);border:1px solid color-mix(in srgb,var(--bad,#c12d42) 24%,var(--line));
+    box-shadow:none;min-height:40px
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-presence {
+    display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+    margin-top:12px;padding-top:12px;border-top:1px solid var(--line2);font-size:13px
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-presence small {display:block;font-size:11px;color:var(--ink3);margin-top:3px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-presence .v821-online {font-size:21px;color:var(--ok);font-variant-numeric:tabular-nums}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-online small {display:inline;font-weight:500}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-tasks{margin:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-task-panel{border:0;background:none;border-radius:0;padding:0;box-shadow:none}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-task-panel .p52-sectionhead{min-height:0;margin:0 0 7px;padding:0 0 9px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-task-panel .p52-sectionhead h2{font-size:16px;margin:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-item{padding:9px 0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-item b{font-size:13px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-item .btn{font-size:12px;min-height:32px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-pending>p{font-size:11px;line-height:1.4;margin:4px 0 8px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p52-assist .nextbar {padding:10px;margin:0 0 9px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p52-assist #teacherHelpQueue{padding:10px;border:1px solid var(--line)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p52-assist #teacherHelpQueue .file{padding:8px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p52-help-empty{padding:10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-shade {
+    position:absolute;z-index:3;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;
+    padding:10px;border-radius:12px;background:rgba(20,32,52,.26)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer {
+    box-sizing:border-box;width:calc(47.6% - 5px);min-width:0;max-width:560px;
+    max-height:100%;overflow:auto;overscroll-behavior:contain;padding:14px;border:1px solid var(--line);
+    border-radius:14px;background:var(--panel);box-shadow:0 12px 32px rgba(0,0,0,.2)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer #v821ToolGrid>.btn {
+    padding:7px 5px;min-height:66px;gap:5px;font-size:12px
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile .ui-glyph{width:20px;height:20px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821ToolGrid>.tc-status {justify-content:center;font-size:12px;text-align:center;padding:7px;min-width:0;overflow-wrap:anywhere;white-space:normal}
+  /* V8.2.2: anchored tools layer and contextual action cards, teacher workbench only. */
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench[data-layer="tools"] .v821-layer {position:absolute}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-action-card,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-quiz-card {cursor:default;gap:4px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-action-card .v822-action-buttons {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;width:100%;min-width:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-action-card .btn {min-width:0;max-width:100%;min-height:28px;padding:4px 7px;font-size:11px;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-action-card .tc-status {white-space:normal;font-size:11px;justify-content:center;text-align:center;overflow-wrap:anywhere}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-quiz-card .file {margin:0!important;padding:0;background:transparent;border:0;box-shadow:none;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;width:100%;min-width:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-quiz-card .file>.fi {display:none}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-quiz-card .file>.sp {flex:0 0 100%;min-width:0;text-align:center}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-quiz-card .file .fn {font-size:12px;white-space:normal;overflow-wrap:anywhere}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-quiz-card .file .muted {font-size:11px;white-space:normal}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v822-quiz-card .file>.btn {min-height:28px;padding:4px 7px;font-size:11px;white-space:normal}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-danger-area {margin:10px 0;padding-top:10px;border-top:1px solid var(--line2)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-danger-area .v821-tile {flex-direction:row;min-height:39px;background:color-mix(in srgb,var(--bad,#c12d42) 9%,var(--panel));color:var(--bad,#c12d42)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-danger-area .ui-glyph {color:inherit}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classdetail {margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classdetail h3 {margin:0 0 8px;font-size:14px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classdetail .muted {white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-detailchips {display:flex;gap:5px;flex-wrap:wrap;margin:0 0 6px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-quiz {margin-top:10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821Online .pres.card {margin:0;padding:10px;box-shadow:none}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench[data-cid=""] .v821-content {min-height:200px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench[data-cid=""] .v821-layer {width:min(100%,480px)}
+}
+@media screen and (min-width:1000px) {
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-group {
+    display:block!important;font-size:11px;color:var(--ink3);font-weight:750;padding:8px 14px 2px;margin-top:5px
+  }
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-desktop {display:inline!important}
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-original {display:none}
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-code-link {display:flex!important}
+  body.p51-nav[data-p51-role=t] #nav:has(.v821-code-link.on) a.on[href="#/t/classes"] {
+    color:var(--ink3);background:transparent;box-shadow:none;font-weight:700
+  }
+  body.p51-nav[data-p51-role=t] #nav:has(.v821-code-link.on) a.on[href="#/t/classes"]::before {display:none}
+  body.p51-nav[data-p51-role=t]:has(#v821Workbench) #app>.p51-seg {display:none}
+}
+@media screen and (max-width:1100px) {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-columns{grid-template-columns:minmax(0,1fr)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-shade{justify-content:center}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer{width:100%;max-width:530px;max-height:100%}
+}
+@media screen and (max-width:620px) {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-context{padding:11px;gap:8px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-context #v821-manage{min-height:38px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(.v821-panel,.v821-tasks){padding:11px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile{min-height:72px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-shade{padding:7px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer{padding:11px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer #v821ToolGrid>.btn{min-height:58px;padding:5px 3px;font-size:11px;gap:4px}
+}
+@media screen and (min-width:1000px) {
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-teach {order:0}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/classes"] {order:1}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/sched"] {order:2}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/tracker"] {order:3}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/code"] {order:4}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/files"] {order:5}
+  body.p51-nav[data-p51-role=t] #nav .v821-nav-ops {order:6}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/takehome"] {order:7}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/quiz"] {order:8}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/settings"] {order:9}
+}
+
+
+/* V8.3 — calm illustrated student learning workspace.
+   Scoped to existing learning routes. Illustration is decorative, not a learning diagram.
+   Existing task states, actions, drafts, nav and game/pet screens remain authoritative. */
+@media screen {
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-who { padding:12px 15px;border-radius:18px;gap:12px;background:var(--panel);box-shadow:none }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-avatar { width:46px;height:46px;border-radius:15px;background:var(--accent-soft) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-who-main>b { font-size:clamp(17px,2vw,21px);line-height:1.3;overflow-wrap:anywhere }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-today { padding:clamp(16px,2.5vw,24px);border-radius:22px;box-shadow:var(--shadow) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-today-top { display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,29%);grid-template-areas:"copy art" "mode art";align-items:center;align-content:center;gap:8px 16px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-today-top>div { grid-area:copy;align-self:end }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-today-top>span:not(.v83-mission-art) { grid-area:mode;align-self:start;min-width:0;flex-wrap:wrap }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-today-top h1 { font-size:clamp(21px,2.65vw,31px);line-height:1.2;margin:6px 0 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-today-top p { font-size:clamp(17px,2.25vw,26px);line-height:1.3;font-weight:800;color:var(--ink);overflow-wrap:anywhere }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-mission-art { grid-area:art;display:block;width:100%;height:clamp(118px,18vw,202px);background:url("assets/student-v83/mission-mascot.webp") center/contain no-repeat;pointer-events:none;animation:v83-mascot-enter .65s ease-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-today-next { margin:12px 0;padding:12px 14px;gap:10px;border-radius:15px;background:var(--panel);box-shadow:none }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-next-icon { width:38px;height:38px;border-radius:12px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-quick:not(.secondary) { gap:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-quick .btn { min-width:0;min-height:44px;justify-content:center;text-align:center;overflow-wrap:anywhere;font-size:13px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-quick.secondary .btn { min-height:36px;font-size:12px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-refresh-row { margin-top:10px;padding-top:8px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-submit { border-radius:22px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-summary { padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line2) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-meter { height:8px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-grid { gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-body { box-sizing:border-box;gap:8px;border-radius:17px;padding:12px;box-shadow:var(--shadow);transition:border-color .18s,background .18s }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-top { font-size:15px;color:var(--ink) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-number { width:25px;min-width:25px;height:25px;border-radius:8px;font-size:12px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-body>small { font-size:13px;line-height:1.5;color:var(--ink2) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-status { font-size:12px;font-weight:700;white-space:normal }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-view { align-self:flex-start;min-height:32px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-task-art { display:block;width:min(100%,100px);height:100px;margin:0 auto;background-image:url("assets/student-v83/task-motifs.webp");background-repeat:no-repeat;background-size:300% 100%;background-position:0 center;flex:none;pointer-events:none }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-art-c1 { background-position:50% center }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-art-c2 { background-position:100% center }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task input:checked+.st-task-body .st-task-number { background:var(--accent);border-color:var(--accent);color:var(--accent-ink) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-step { font-size:12px;letter-spacing:.04em }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app #sSend { border-radius:13px;min-height:48px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-growth-stats>div { padding:16px;border-radius:17px;gap:7px;box-shadow:var(--shadow) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-growth-stats .ui-glyph { display:inline-block;background:currentColor;width:26px;height:26px;box-sizing:border-box }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-growth-stats b { font-size:clamp(24px,3vw,31px);color:var(--ink);font-weight:800 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-growth { padding:clamp(13px,2vw,22px);border-radius:22px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-growth-chapter { border:1px solid var(--line2);padding:12px;border-radius:14px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-week { min-height:56px;border-radius:11px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-growth-detail { background:var(--panel2);border-radius:15px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-pagehead { background:var(--v81-hero);border:1px solid var(--line);border-radius:19px;padding:15px;box-shadow:var(--shadow) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-resource-filter,.st-lib-panel { border-radius:18px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-file-group .file { background:var(--panel);padding:12px;border:1px solid var(--line);box-shadow:none }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-file-group .file>.fi { display:grid;place-items:center;width:40px;height:40px;flex:none;background:var(--accent-soft);border-radius:12px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .crs-wk { border-radius:15px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more button { background:var(--panel);border-radius:16px;min-height:88px;padding:14px;box-shadow:var(--shadow) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more .ui-glyph { display:inline-block;vertical-align:middle;width:25px;height:25px;box-sizing:border-box;background:currentColor }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more button small { margin-top:7px;line-height:1.45 }
+}
+@keyframes v83-mascot-enter{from{opacity:.72;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media screen and (max-width:620px){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-avatar { width:36px;height:36px;border-radius:11px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-today-top { grid-template-columns:minmax(0,1fr) minmax(78px,30%);gap:6px 8px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-mission-art { height:118px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-quick:not(.secondary) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-quick.secondary { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-grid { grid-template-columns:minmax(0,1fr);gap:8px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-body { display:grid;grid-template-columns:78px minmax(0,1fr);align-items:center;gap:5px 10px;padding:10px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-task-art { grid-column:1;grid-row:1/span 4;width:72px;height:72px;margin:0 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-body>:not(.v83-task-art) { grid-column:2;justify-self:start;min-width:0;max-width:100% }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task-top { font-size:14px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-week { min-height:48px;border-radius:9px }
+}
+@media (prefers-reduced-motion:reduce){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-mission-art { animation:none }
+}
+
+
+/* V8.3.1 — extend the calm learning palette to Challenge/Social shells,
+   and decorate existing student headers with the original logo-inspired mascot.
+   Gameplay, semantic status colours, pet room artwork and teacher UI are not redesigned. */
+@media screen {
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) { --bg:#f3f2fa; --panel:#ffffff; --panel2:#f7f6fc; --input:#ffffff;
+    --line:#e2dfec; --line2:#ece9f3;
+    --ink:#211d3d; --ink2:#46425d; --ink3:#625e78;
+    --accent:#6554ba; --accent-ink:#ffffff;
+    --accent-soft:rgba(101,84,186,.10); --glow:rgba(101,84,186,.09);
+    --blue:#315fc0;
+    --shadow:0 2px 6px rgba(47,38,85,.045),0 8px 20px rgba(47,38,85,.035);
+    --v81-card:16px; --v81-control:11px; --v81-small:8px;
+    --v81-hero:#e9e4f8;
+    background-color:var(--bg);background-image:none;color:var(--ink); }
+  html.dark body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) { --bg:#171622; --panel:#222131; --panel2:#2a293c; --input:#1e1d2c;
+    --line:#444057; --line2:#363347;
+    --ink:#f0edf9; --ink2:#d3cee6; --ink3:#b4aecb;
+    --accent:#b5a6f4; --accent-ink:#25203e;
+    --accent-soft:rgba(181,166,244,.13); --glow:rgba(181,166,244,.10);
+    --blue:#a2bbff; --shadow:0 2px 5px rgba(0,0,0,.13);
+    --v81-hero:#332c4c; }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) :is(.top,.nav) { background:var(--panel);box-shadow:none }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app :is(.btn:not(.red):not(.green):not(.wa),input:not([type=checkbox]):not([type=radio]),select,textarea) { border-radius:var(--v81-control) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app :is(.card:not(.glow),.fold:not(.glow)) { border-radius:var(--v81-card) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg .ccard { background:var(--panel);border-radius:17px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg .ccard.todo { border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg #chalMain>.g4-hero { background:var(--v81-hero);border-radius:20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 96px;gap:12px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) { --v831-mascots:url("assets/student-v832/logo-mascots.webp") }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-mission-art { background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:0 0;width:min(100%,200px);height:auto;aspect-ratio:1;justify-self:center;position:relative;animation:v832-wave .9s ease-in-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-task-art { background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:100% 100% }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-art-c1 { background-position:0 100% }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-art-c2 { background-position:50% 100% }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-growth>h2 { position:relative;min-height:68px;padding-right:76px;display:flex;align-items:center;flex-wrap:wrap;gap:4px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-growth>h2::after { content:"";position:absolute;right:0;top:50%;margin-top:-34px;width:68px;height:68px;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:50% 0;animation:v832-celebrate .8s ease-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-pagehead>div:first-child { position:relative;flex:1 1 230px;min-width:0;min-height:76px;padding-right:82px;overflow-wrap:anywhere }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-pagehead>div:first-child::after { content:"";position:absolute;right:0;top:50%;margin-top:-38px;width:76px;height:76px;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:100% 0;animation:v832-read .7s ease-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-lib-panel>h2 { position:relative;min-height:64px;padding-right:76px;display:flex;align-items:center }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-lib-panel>h2::after { content:"";position:absolute;right:0;top:50%;margin-top:-32px;width:64px;height:64px;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:100% 0 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg #chalMain>.g4-hero::after { content:"";width:96px;height:96px;grid-column:3;grid-row:1;justify-self:center;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:0 100%;animation:v832-think .9s ease-in-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg { display:grid;width:100%;grid-template-columns:54px repeat(4,minmax(0,1fr));align-items:center;gap:4px;padding:5px;background:var(--panel);border-radius:16px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg button { min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px 4px;min-height:40px;text-align:center }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg::before { content:"";width:54px;height:54px;justify-self:center;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:50% 100%;animation:v832-wave .8s ease-in-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app:not(:has(>.socseg)) #petView>h1 { position:relative;padding-right:72px;min-height:64px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app:not(:has(>.socseg)) #petView>h1::after { content:"";position:absolute;right:0;top:0;width:64px;height:64px;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:50% 100% }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app:not(:has(>.socseg)) #petView>.g4-pet>div:first-child { position:relative;min-height:64px;padding-right:72px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app:not(:has(>.socseg)) #petView>.g4-pet>div:first-child::after { content:"";position:absolute;right:0;top:0;width:64px;height:64px;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:50% 100% }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more>button { position:relative;padding-right:78px;min-height:88px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more>button::after { content:"";position:absolute;right:8px;top:50%;margin-top:-30px;width:60px;height:60px;background-image:var(--v831-mascots);background-size:300% 200%;background-repeat:no-repeat;pointer-events:none;background-position:100% 100% }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more>button:nth-child(1)::after { background-position:100% 0 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more>button:nth-child(3)::after { background-position:50% 0 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-task-art { transition:transform .2s ease-out }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-task input:checked+.st-task-body .v83-task-art { transform:translateY(-2px) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg .g4-pet { background:var(--v81-hero);border-color:var(--line) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg :is(.adopt button,.pbar>div,.log,.tabs button) { background:var(--panel2);border-color:var(--line);color:var(--ink) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg :is(.adoptgrp,.pbar small,.log small,.tabs .tlab) { color:var(--ink3) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg .pbar b { color:var(--ink) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg .adopt button.on { background:var(--accent-soft);border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg .tabs button.on { background:var(--accent);border-color:var(--accent);color:var(--accent-ink) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg .item button:not(.off):not(.wear):not(:disabled) { background:var(--accent);color:var(--accent-ink) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .petpg .log div { border-color:var(--line2) }
+}
+@keyframes v831-greet{0%{opacity:.8;transform:translateY(4px) rotate(-2deg)}45%{opacity:1;transform:translateY(-2px) rotate(2deg)}100%{opacity:1;transform:none}}
+@media screen and (max-width:620px){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-mission-art { width:min(100%,118px);height:auto }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg #chalMain>.g4-hero { grid-template-columns:minmax(0,1fr) 82px;gap:8px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg #chalMain>.g4-hero>div:first-child { grid-column:1;grid-row:1 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg #chalMain>.g4-hero>div:nth-child(2) { grid-column:1/-1;grid-row:2 }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app .chalpg #chalMain>.g4-hero::after { grid-column:2;grid-row:1;width:82px;height:82px }
+}
+@media screen and (max-width:430px){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg { grid-template-columns:50px repeat(2,minmax(0,1fr)) }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg::before { grid-row:span 2;width:50px;height:50px }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg button { font-size:12px;padding:7px 4px;min-height:34px }
+}
+@media (prefers-reduced-motion:reduce){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) #app :is(.v83-mission-art,.v83-task-art) { animation:none!important;transition:none!important;transform:none!important }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) #app :is(.st-growth>h2,.p53-pagehead>div:first-child,.chalpg #chalMain>.g4-hero)::after { animation:none!important;transition:none!important;transform:none!important }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg::before { animation:none!important;transition:none!important;transform:none!important }
+}
+
+
+/* V8.3.2 — approved PCB robot illustration, short page-specific motions.
+   All motions are visual-only and stop after one cycle. */
+@media screen {
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .v83-mission-art::after { content:"";position:absolute;left:46.6%;top:15.4%;width:13%;aspect-ratio:1;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(255,194,104,.45),rgba(255,148,40,.15) 40%,transparent 72%);pointer-events:none;opacity:0;animation:v832-led .9s ease-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/files"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .st-lib-panel>h2::after { animation:v832-read .7s ease-out 1 both }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/more"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more>button::after { transition:transform .18s ease-out }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/more"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) #app .p53-more>button:is(:active,:focus-visible)::after { transform:translateY(-2px) rotate(-3deg) }
+}
+@keyframes v832-wave { 0%{opacity:.82;transform:translateY(3px) rotate(-2deg)} 35%{opacity:1;transform:rotate(3deg)} 65%{transform:rotate(-2deg)} 100%{opacity:1;transform:none} }
+@keyframes v832-celebrate { 0%{opacity:.85;transform:translateY(3px)} 48%{opacity:1;transform:translateY(-4px) scale(1.035)} 100%{opacity:1;transform:none} }
+@keyframes v832-read { from{opacity:.82;transform:translateY(3px)} to{opacity:1;transform:none} }
+@keyframes v832-think { 0%{opacity:.85;transform:rotate(0)} 45%{opacity:1;transform:rotate(-4deg)} 100%{opacity:1;transform:none} }
+@keyframes v832-led { 0%,100%{opacity:0} 42%{opacity:.65} }
+@media (prefers-reduced-motion:reduce){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) #app :is(.v83-mission-art,.st-lib-panel>h2,.p53-more>button)::after { animation:none!important;transition:none!important;transform:none!important }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#app .quizpg,#app .playbox,#projector)) #app .v83-mission-art::after { opacity:0!important }
+}
+
+/* V8.4 — student companion interface; preserve room geometry and real data. */
+@media screen{
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app .v84-icon {width:21px;height:21px;flex:none;display:inline-block;vertical-align:middle}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg {grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;border-radius:16px;background:var(--accent-soft);border:1px solid var(--line);box-shadow:none}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/chal"],[href="#/s/pet"])):not(:has(#app .quizpg,#app .playbox,#projector)) #app>.socseg::before {content:none;display:none}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg button {position:relative;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--ink2);min-width:0;min-height:44px;font-weight:750}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg button.on {background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg .sdot {position:absolute;top:2px;right:2px}
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app .petpg:has(#petView) {padding:clamp(10px,2vw,20px);border-radius:20px}
+  body[data-p51-role=s] #petView .v84-hub {grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;margin:0 0 8px;box-shadow:none}
+  body[data-p51-role=s] #petView .v84-identity {display:flex;align-items:center;gap:9px;min-width:0}
+  body[data-p51-role=s] #petView .v84-identity>div {min-width:0;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v84-avatar {width:52px;height:52px;object-fit:contain;background:var(--panel);border-radius:12px;flex:none}
+  body[data-p51-role=s] #petView .v84-identity h2 {font-size:clamp(17px,3.6vw,24px);margin:3px 0;line-height:1.3}
+  body[data-p51-role=s] #petView .v84-identity small {display:block;font-size:12px;color:var(--ink3)}
+  body[data-p51-role=s] #petView .v84-rename {display:inline-grid;place-items:center;padding:4px;min-width:30px;min-height:30px;border:0;border-radius:8px;color:var(--accent);background:transparent;cursor:pointer}
+  body[data-p51-role=s] #petView .v84-rename .v84-icon {width:17px;height:17px}
+  body[data-p51-role=s] #petView .v84-energy {display:flex;align-items:center;gap:4px;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:100px;font-weight:800;max-width:100%;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v84-energy .v84-icon {color:#c28a24;width:18px;height:18px}
+  body[data-p51-role=s] #petView .p4b-room-heading {margin:9px 0 6px;padding:0 2px}
+  body[data-p51-role=s] #petView .p4b-room-heading small {font-size:11px;letter-spacing:0;color:var(--ink3)}
+  body[data-p51-role=s] #petView .p4b-room-heading b {font-size:clamp(16px,3.5vw,22px)}
+  body[data-p51-role=s] #petView .p4b-room-heading .pill {display:flex;align-items:center;gap:4px;color:var(--accent)}
+  body[data-p51-role=s] #petView .p4b-room-heading .v84-icon {width:15px;height:15px}
+  body[data-p51-role=s] #petView .p4b-room {border:1px solid var(--line);border-radius:16px}
+  body[data-p51-role=s] #petView .p4b-room:not(.neon) {box-shadow:none}
+  body[data-p51-role=s] #petView .p4b-controls {position:relative;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1fr);align-items:start;gap:6px;margin:4px 0 12px;padding:0;border:0;background:none}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-tools.p4b-main {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-tools.p4b-main button:last-child {grid-column:auto}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button,body[data-p51-role=s] #petView .p4b-more>summary {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0;width:100%;min-height:61px;padding:7px 3px;border-radius:12px;color:var(--accent);background:var(--panel2);border:1px solid var(--line);font-size:12px;font-weight:750;text-align:center;line-height:1.25;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button span,body[data-p51-role=s] #petView .p4b-more>summary span {color:var(--ink)}
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button[aria-pressed=true],body[data-p51-role=s] #petView .p4b-more[open]>summary {background:var(--accent-soft);border-color:var(--accent)}
+  body[data-p51-role=s] #petView .p4b-controls>small {grid-column:1/-1;grid-row:1;justify-self:center;padding:4px 11px;border-radius:100px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:750;min-height:23px;text-align:center}
+  body[data-p51-role=s] #petView .p4b-more {position:static}
+  body[data-p51-role=s] #petView .p4b-more-menu {position:absolute;top:100%;left:0;right:0;z-index:5;background:var(--panel);padding:10px;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+  body[data-p51-role=s] #petView .p4b-more:not([open]) .p4b-more-menu {display:none}
+  body[data-p51-role=s] #petView .p4b-more-menu button {display:flex;align-items:center;justify-content:center;gap:5px}
+  body[data-p51-role=s] #petView .v84-pbar {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+  body[data-p51-role=s] #petView .v84-pbar>div {min-width:0;border-radius:14px;padding:10px;background:var(--panel2);border-color:var(--line)}
+  body[data-p51-role=s] #petView .v84-pbar small {line-height:1.45;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v84-pbar small:first-child {display:flex;align-items:center;gap:5px;color:var(--ink2)}
+  body[data-p51-role=s] #petView .v84-pbar small:first-child .v84-icon {width:18px;height:18px;color:var(--accent)}
+  body[data-p51-role=s] #petView .p64-growth,body[data-p51-role=s] #petView .bondbar {border:1px solid var(--line);background:var(--panel2);border-radius:14px;padding:10px;margin:8px 0;color:var(--ink)}
+  body[data-p51-role=s] #petView .p64-progress,body[data-p51-role=s] #petView .xpbar {background:var(--line2)}
+  body[data-p51-role=s] #petView .p64-progress i,body[data-p51-role=s] #petView .xpbar i {background:var(--accent)}
+  body[data-p51-role=s] #petView .tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px;margin:12px 0}
+  body[data-p51-role=s] #petView .tabs .tlab {grid-column:1/-1;display:flex;align-items:center;gap:5px;color:var(--ink2);font-weight:800;font-size:13px}
+  body[data-p51-role=s] #petView .tabs button {min-width:0;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 3px;line-height:1.2;border-radius:12px;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .tabs button .p63-shop-art,body[data-p51-role=s] #petView .tabs button .v84-cat-art {display:grid;place-items:center;background:none;width:38px;height:34px;margin:0;border-radius:0}
+  body[data-p51-role=s] #petView .tabs button .p63-shop-art svg,body[data-p51-role=s] #petView .tabs button .v84-cat-art svg {width:100%;height:100%;max-height:34px}
+  body[data-p51-role=s] #petView .shop .item {background:var(--panel2);border-color:var(--line);box-shadow:none}
+  body[data-p51-role=s] #petView .shop .item.wearing {border-color:var(--accent)}
+  body[data-p51-role=s] #petView .shop .p63-shop-art {background:var(--v81-hero,var(--panel));border-radius:10px}
+  body[data-p51-role=s] #petView .p4b-room .petwalk[data-motion=feed] .p5-art {animation:v84-feed .45s ease-in-out 2;transform-origin:50% 95%}
+  body[data-p51-role=s] #petView .p4b-room .petwalk.p4b-left[data-motion=feed] .p5-art {animation-name:v84-feed-left}
+  body[data-p51-role=s] #petView .p4b-room .petwalk[data-motion=feed] :is(.p5-sprite,.p63-wear) {animation:none}
+  body[data-p51-role=s] #petView .p4b-room .p621-mechanical[data-motion=react] .p5-art {animation:none}
+  body[data-p51-role=s] #petView .p4b-tech:has(.petwalk[data-motion=charge]) .p621-dock-front {animation:v84-dock-charge 1s ease-out 1}
+  body[data-p51-role=s] #petView .p4b-tech .p65-evolution {background:radial-gradient(ellipse at 50% 48%,#bce5f4b0,transparent 70%)}
+  body[data-p51-role=s] #petView .p4b-tech .p65-evo-ring {border-color:#c2edff;box-shadow:0 0 24px #96c7e6}
+  body[data-p51-role=s] #petView .p4b-tech .p65-evo-label {background:var(--panel);color:var(--ink);border-color:var(--line)}
+
+}
+@keyframes v84-dock-charge{0%,100%{opacity:1}50%{filter:brightness(1.13)}}
+@keyframes v84-feed{0%,100%{rotate:0deg}50%{rotate:7deg}}
+@keyframes v84-feed-left{0%,100%{rotate:0deg}50%{rotate:-7deg}}
+@media screen and (max-width:430px){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.socseg button {flex-direction:column;gap:3px;min-height:48px;font-size:12px}
+  body[data-p51-role=s] #petView .v84-avatar{width:43px;height:43px}
+  body[data-p51-role=s] #petView .tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media screen and (max-width:340px){
+  body[data-p51-role=s] #petView .p4b-controls .p4b-main button,body[data-p51-role=s] #petView .p4b-more>summary{font-size:10px}
+  body[data-p51-role=s] #petView .v84-pbar{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  body[data-p51-role=s] #petView .p4b-room .petwalk[data-motion=feed] .p5-art,body[data-p51-role=s] #petView .p4b-tech .p621-dock-front{animation:none!important}
+}
+
+/* V8.4.1: single identity row; desktop companion dashboard uses both columns. */
+@media screen{
+  body[data-p51-role=s] #petView .v84-hub{grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
+  body[data-p51-role=s] #petView .v841-refresh{display:grid;place-items:center;min-width:36px;min-height:36px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--accent);cursor:pointer;padding:5px}
+  body[data-p51-role=s] #petView .v841-refresh:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  body[data-p51-role=s] #petView .v841-layout>section{min-width:0}
+  body[data-p51-role=s] #petView .v841-info .v84-pbar{margin-top:0}
+}
+@media screen and (min-width:1100px){
+  body[data-p51-role=s]:not(.playing,.proj,.printpage) #app>.petpg:has(#petView .v841-layout){width:100%;max-width:none;box-sizing:border-box;margin-inline:0}
+  body[data-p51-role=s] #petView .v842-shopping{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+  body[data-p51-role=s] #petView .v842-shopping>section{min-width:0}
+  body[data-p51-role=s] #petView .v841-info .hp .hpb{flex:1;min-width:0;width:auto;max-width:120px}
+  body[data-p51-role=s] #petView .v841-shop .shop{grid-template-columns:repeat(auto-fill,minmax(min(145px,100%),1fr))}
+  body[data-p51-role=s] #petView .v841-shop .tabs{grid-template-columns:repeat(auto-fit,minmax(min(76px,100%),1fr))}
+  body[data-p51-role=s] #petView .v841-shop .item{min-width:0;overflow-wrap:anywhere}
+  body[data-p51-role=s] #petView .v841-shop .ps-bar input{width:100%}
+  body[data-p51-role=s] #petView .v842-records{margin-top:18px;padding-top:8px;border-top:1px solid var(--line)}
+  body[data-p51-role=s] #petView .v842-records .p64-stage{overflow-wrap:anywhere}
+
+}
+@media screen and (max-width:350px){
+  body[data-p51-role=s] #petView .v84-hub{gap:4px;padding:8px}
+  body[data-p51-role=s] #petView .v841-refresh{min-width:30px;min-height:32px}
+}
+
+/* V8.4.2: keep the room beside the shopping list, and unpin before records.
+   Only enable on roomy desktop viewports; short windows keep normal scrolling. */
+@media screen and (min-width:1100px) and (min-height:650px){
+  body[data-p51-role=s] #petView .v842-shopping>.v841-scene:has(.p4b-room:not(.editing)){
+    position:sticky;top:calc(var(--p51-top,68px) + 12px);align-self:start;z-index:1
+  }
+  body[data-p51-role=s] #petView .v842-shopping>.v841-scene .p4b-room{
+    max-width:min(100%,calc((100dvh - 250px)*1.5));margin-inline:auto
+  }
+}
+
+/* V8.4.3 — retain existing layout; soften the illustrated accessories. */
+.petpg .p63-wear g[data-wear-slot]{filter:saturate(.94) drop-shadow(0 .6px .55px #47374655)}
+.petpg .p63-wear [data-wear-slot=back]{filter:saturate(.94)}
+.petpg .p4b-left .p63-wear text{transform-box:fill-box;transform-origin:center;transform:scaleX(-1)}
+
+/* V8.4.4: subtle glow; existing movement controls and reduced-motion remain. */
+.petpg .v844-glow{filter:drop-shadow(0 0 2px #86d6d7aa)}
+@media(prefers-reduced-motion:reduce){.petpg .v844-sprite.ip-wing{animation:none!important}}
