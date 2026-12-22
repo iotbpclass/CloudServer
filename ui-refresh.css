@@ -1652,3 +1652,7 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .petpg .p63-wear g[data-wear-slot]{filter:saturate(.94) drop-shadow(0 .6px .55px #47374655)}
 .petpg .p63-wear [data-wear-slot=back]{filter:saturate(.94)}
 .petpg .p4b-left .p63-wear text{transform-box:fill-box;transform-origin:center;transform:scaleX(-1)}
+
+/* V8.4.4: subtle glow; existing movement controls and reduced-motion remain. */
+.petpg .v844-glow{filter:drop-shadow(0 0 2px #86d6d7aa)}
+@media(prefers-reduced-motion:reduce){.petpg .v844-sprite.ip-wing{animation:none!important}}

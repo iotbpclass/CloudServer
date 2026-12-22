@@ -185,6 +185,43 @@
     toolbelt:[44,123,112,60],jetpack:[38,102,124,74],plasma:[38,102,124,74],
     solar:[12,100,176,61],arm:[126,76,72,76]
   };
+  // V8.4.4: individually designed transparent dimensional sprites. Coordinates
+  // are in the original accessory coordinate space, so no item state changes.
+  const v844Wear={
+    party:[70,-4,60,70],flower:[116,35,38,38],crown:[65,11,70,54],chef:[62,1,76,64],
+    santa:[51,-8,99,75],pirate:[48,3,104,64],wizard:[52,-32,96,99],
+    grad:[50,7,100,62],goldgrad:[50,7,100,62],lion:[47,-7,106,75],
+    antlers:[46,-16,108,82],headlamp:[54,46,92,29],vfin:[57,7,86,58],cannon:[67,23,78,37],
+    bow:[68,128,64,31],scarf:[58,124,84,56],tie:[77,125,46,55],
+    chip:[62,127,76,44],pearls:[62,130,76,25],medal:[72,123,56,51],mentor:[65,126,70,48],
+    garland:[61,126,78,33],ledbar:[62,128,76,30],gear:[75,135,50,34],core:[76,132,48,39],
+    b_diamond:[69,125,62,55],bell:[63,128,74,46],
+    mustache:[66,105,68,25],eyepatch:[58,77,90,40],armor:[60,105,80,37],
+    cape:[48,116,104,83],wings:[12,99,176,76],jetwing:[2,116,196,64],
+    b_flame:[14,65,172,120],rainbow:[6,94,188,81]
+  };
+  const v844Toys={balloon:[-15,-59,30,59],duck:[-21,-32,42,32],arduino:[-25,-29,50,29],
+    trophy:[-18,-37,36,37],angpow:[-16,-39,32,39],ketupat:[-19,-34,38,34],
+    wau:[-21,-56,42,56],diya:[-19,-33,38,33],gift:[-20,-35,40,35],wrench:[-22,-32,44,32],
+    screwdriver:[-19,-37,38,37],remote:[-21,-32,42,32],sat:[-30,-36,60,36],ball:[-15,-29,30,29],
+    yarn:[-21,-30,42,30],b_sword:[-24,-52,48,52],bone:[-21,-23,42,23]};
+  function sprite844(id,box,fallback='',cls=''){
+    const [x,y,w,h]=box;
+    // The fallback lives in the preceding sibling; no network or third party dependency.
+    return '<g class="v844-sprite '+cls+'"><g style="display:none">'+fallback+'</g><image href="'+base+'v844/'+id+'.svg" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="none" onerror="this.style.display=&quot;none&quot;;this.previousElementSibling.style.display=&quot;inline&quot;"/></g>';
+  }
+  function starLens(x,w,h){
+    const points=Array.from({length:10},(_,i)=>{const a=i*Math.PI/5-Math.PI/2,r=i%2?.47:1;return (x+Math.cos(a)*w*r).toFixed(2)+','+(Math.sin(a)*h*r).toFixed(2);}).join(' ');
+    return '<polygon points="'+points+'" fill="#e8a7c4" fill-opacity=".3" stroke="#875776" stroke-width="3" stroke-linejoin="round"/><path d="M'+(x-w*.55)+' '+(-h*.32)+' l'+(w*.3)+' '+(-h*.20)+'" stroke="#ffeef4" stroke-width="1.8" stroke-linecap="round"/>';
+  }
+  function dynamicFace(item,gap,far=.78){
+    const r=clamp(gap*.32,7,14),f=r*far;
+    if(item==='stars')return '<path d="M'+r+' 0 Q'+gap/2+' -3 '+(gap-f)+' 0" fill="none" stroke="#aa6a91" stroke-width="3"/>'+starLens(0,r*1.32,r*1.35)+starLens(gap,f*1.32,r*1.25);
+    if(item==='mono')return '<g transform="translate('+gap+' 0)"><circle r="'+(r*1.1)+'" fill="#566275" stroke="#3f495c" stroke-width="2"/><circle r="'+(r*.83)+'" fill="#d47983" fill-opacity=".35" stroke="#efa9b3" stroke-width="2"/><path d="M0 -'+r*.57+' V'+r*.57+' M-'+r*.57+' 0 H'+r*.57+'" stroke="#f6c8c7" stroke-width="1.2"/><circle cx="'+r*.9+'" cy="'+(-r*.6)+'" r="2" fill="#a8e4e1"/><path d="M'+r+' 0 l'+r*.78+' -'+r*.45+'" stroke="#788a99" stroke-width="3"/></g>';
+    if(item==='laser')return '<g><circle r="'+r*.56+'" fill="#904a58" stroke="#f0a6ac" stroke-width="1.7"/><circle r="'+r*.32+'" fill="#fff4df"/><circle cx="'+gap+'" r="'+r*.50+'" fill="#904a58" stroke="#f0a6ac" stroke-width="1.7"/><circle cx="'+gap+'" r="'+r*.30+'" fill="#fff4df"/><path class="ip-flame" d="M'+gap+' 0 L'+(gap+r*5)+' '+(-r*.54)+' V'+r*.54+' Z" fill="#f76a83" opacity=".36"/></g>';
+    return lensArt(item,gap,far);
+  }
+  const v844Lens=['glasses','visor','shades','stars','mono','laser'];
   function lensArt(item,gap,farRatio=.78){
     const n=v=>+v.toFixed(2),r=clamp(gap*.32,7,14),far=r*farRatio,h=r*.85;
     const rim=item==='visor'?'#577f87':item==='shades'?'#414354':'#695d5d';
@@ -198,19 +235,45 @@
   function equipmentArt(slot,id,factory){
     if(!id||!factory)return '';
     const raw=factory(slot,id);if(!raw)return '';
-    if(slot==='face'&&['glasses','visor','shades'].includes(id))return '<g transform="translate(82 99)">'+lensArt(id,36)+'</g>';
+    if(slot==='face'&&v844Lens.includes(id))return '<g transform="translate(82 99)">'+dynamicFace(id,36)+'</g>';
     let fallback=materialize(coordinated(raw,false));
     if(id==='helmet'||id==='cap')fallback=fallback.replace(/<text\b[^>]*>.*?<\/text>/g,'');
+    if(Object.hasOwn(v844Wear,id))return sprite844(id,v844Wear[id],fallback,slot==='back'&&['wings','rainbow','jetwing','b_flame'].includes(id)?'ip-wing':'');
     const box=equipmentSprites[id];if(!box)return fallback;
     const [x,y,w,h]=box;
     const thrust=['jetpack','plasma'].includes(id)?'<g class="ip-flame" opacity=".82"><path d="M62 170 Q72 194 81 170 M118 170 Q128 194 137 170" fill="'+(id==='plasma'?'#bda3df':'#8ad9db')+'"/><path d="M68 172 L73 181 77 172 M124 172 L129 181 133 172" fill="#e9ffff"/></g>':'';
 
     // SVG raster is the same in shop, try-on, evolution and room. If it cannot
     // load, the original silhouette remains available as a local fallback.
-    return '<g class="v843-equipment"><g style="display:none">'+fallback+'</g>'+thrust+'<image href="'+base+'equipment/'+id+'.webp" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet" onerror="this.style.display=&quot;none&quot;;this.previousElementSibling.style.display=&quot;inline&quot;"/></g>';
+    return '<g class="v843-equipment"><g style="display:none">'+fallback+'</g>'+thrust+'<image href="'+base+'equipment/'+id+'.webp" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMax meet" onerror="this.style.display=&quot;none&quot;;this.parentNode.firstElementChild.style.display=&quot;inline&quot;"/></g>';
+  }
+  const v844Wall={painting:[326,31,148,116],cork:[320,38,160,112],poster:[340,30,120,150],
+    neon:[308,62,184,72],cert:[340,36,120,92],b_calendar:[340,36,120,98],b_photo:[332,36,136,116]};
+  const v844Floor={mandarin:[52,186,136,120],pelita:[48,190,144,116],xmastree:[52,143,136,163],b_podium:[56,155,128,151]};
+  const v844Rug=['rug_soccer','rug_rainbow','kolam','b_rug_star'];
+  function wall844(id,raw){
+    const wall=body=>'<g class="p6-wall-art p63-decor" transform="matrix(.62 .135 0 .78 292 -104)">'+body+'</g>';
+    if(id==='clock'){
+      const now=new Date(),hh=(now.getHours()%12+now.getMinutes()/60)*30,mm=now.getMinutes()*6,ss=now.getSeconds()*6;
+      return wall(sprite844('clock',[354,54,92,92],raw)+'<g transform="translate(400 100)" stroke-linecap="round"><path d="M0 3 V-19" stroke="#51495d" stroke-width="5" transform="rotate('+hh+')"/><path d="M0 3 V-30" stroke="#746078" stroke-width="3" transform="rotate('+mm+')"/><path d="M0 6 V-31" stroke="#c8787a" stroke-width="1.5"><animateTransform attributeName="transform" type="rotate" from="'+ss+'" to="'+(ss+360)+'" dur="60s" repeatCount="indefinite"/></path><circle r="3.8" fill="#bd7a70"/></g>');
+    }
+    if(id==='lantern'||id==='ketupat_hang'){
+      const coords=id==='lantern'?[[345,42],[455,42]]:[[340,40],[400,70],[460,50]];
+      return wall(coords.map(([x,y],i)=>'<g transform="translate('+x+' 0)"><g><animateTransform attributeName="transform" type="rotate" values="-4;4;-4" dur="3.5s" begin="'+(-i)+ 's" repeatCount="indefinite"/><path d="M0 0 V'+y+'" stroke="#8f765b" stroke-width="2"/>'+sprite844(id==='lantern'?'lantern':'ketupat',id==='lantern'?[-33,y-4,66,85]:[-23,y,46,46])+'</g></g>').join(''));
+    }
+    if(id==='fairy'){
+      const pts=[[268,33],[298,44],[328,48],[358,43],[388,34],[418,35],[448,45],[478,48],[508,42],[536,31]];
+      return wall('<path d="M250 24 Q325 70 400 30 Q475 70 550 24" stroke="#658274" stroke-width="3" fill="none"/>'+pts.map(([x,y],i)=>'<g class="rm-blink" style="animation-delay:'+(-i*.37)+'s">'+sprite844('fairy_bulb',[x-10,y-3,20,23])+'</g>').join(''));
+    }
+    return Object.hasOwn(v844Wall,id)?wall(sprite844(id,v844Wall[id],raw,id==='neon'&&raw.includes('rm-neon')?'v844-glow':'')):null;
   }
   function decoration(svg,id,slot,bot){
     let d=art[id];
+    if(slot==='wall'){const special=wall844(id,svg);if(special)return special;}
+    if(slot==='furn'&&Object.hasOwn(v844Floor,id))return sprite844(id,v844Floor[id],svg);
+    if(slot==='rug'&&v844Rug.includes(id))return sprite844(id,[275,286,250,73],rugArt(id,bot));
+    if(slot==='bed'&&bot&&['basket','beanbag','tent','cabin'].includes(id))return sprite844('tech_'+id,[560,174,160,130],techBed(id),'p63-decor');
+    if(slot==='bed'&&id==='cabin')return sprite844(id,[565,173,150,131],cabinArt(),'p63-decor');
     if(!id&&slot==='bed')d=[bot?'dock':'bed',bot?640:210,304,145,127];
     else if(!id&&slot==='rug')return '';
     else if(slot==='bed'&&bot&&id!=='spacepod')return materialize(techBed(id));
@@ -225,10 +288,16 @@
   function shopPreview(it,bot,svg,paper){
     const slot=it.slot, id=it.id;
     let body='', box='';
-    if(slot==='toy'){body=floorToy(id,bot);box='-42 -64 84 75';}
+    if(slot==='food'){
+      const name=String(it.nm||'')+' '+String(it.ic||'')+' '+String(id||'');
+      const type=bot?(/油|oil|润滑/i.test(name)?'oil':/芯片|chip|零件|parts/i.test(name)?'chip':/充电宝|power.?bank|power.?pack/i.test(name)?'power':'battery'):
+        /罐头|canned|can food/i.test(name)?'can':/牛奶|milk|🥛/i.test(name)?'milk':/肉|鸡腿|meat|chicken|🍖|🍗/i.test(name)?'meat':/苹果|apple|🍎/i.test(name)?'apple':/鱼|fish|🐟/i.test(name)?'fish':/萝卜|carrot|🥕/i.test(name)?'carrot':/饼|cookie|biscuit|🍪|零食/i.test(name)?'biscuit':'kibble';
+      body=sprite844('food_'+type,[10,6,80,88]);box='0 0 100 100';
+    }
+    else if(slot==='toy'){body=floorToy(id,bot);box='-42 -64 84 75';}
     else if(['hat','face','neck','back'].includes(slot)){
       const f=window.IOTPET.accessory;body=equipmentArt(slot,id,f);
-      box={hat:'32 -15 144 100',face:'45 66 157 76',neck:'40 119 120 78',back:'0 65 200 135',toy:'115 100 85 101'}[slot];
+      box={hat:'30 -35 150 120',face:'45 63 160 86',neck:'40 119 120 78',back:'0 65 200 135',toy:'115 100 85 101'}[slot];
     }else if(slot==='paper'){body='<defs>'+(paper||'').replace('id="wp"','id="p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+'"')+'</defs><rect width="120" height="75" rx="8" fill="url(#p63-shop-wp-'+id.replace(/[^a-z0-9_]/gi,'')+')"/>';box='0 0 120 75';}
     else if(['wall','furn','bed','rug'].includes(slot)){
       body=decoration(svg,id,slot,bot);
@@ -388,9 +457,9 @@
     const [x1,y1,x2,y2]=a,dx=x2-x1,dy=y2-y1,gap=Math.hypot(dx,dy),angle=Math.atan2(dy,dx)*180/Math.PI;
     const n=v=>Number(v.toFixed(2)),s=gap/36,q=mechanical(id)?Math.min(1.12,s):Math.min(1,s);
     const head='data-wear-slot="face" data-eye-pair="'+a.join(',')+'"';
-    if(['glasses','visor','shades'].includes(item)){
+    if(v844Lens.includes(item)){
       const far=id==='drone'||(id==='mecha'&&frame===-1)?.92:.78;
-      return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')">'+lensArt(item,gap,far)+'</g>';
+      return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')">'+dynamicFace(item,gap,far)+'</g>';
     }
     let g=equipmentArt('face',item,factory);if(!g)return '';
     return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n(item==='visor'?s*.91:s)+' '+n(q)+') translate(-100 -99)">'+g+'</g>';
@@ -399,11 +468,10 @@
   function floorToy(id,bot){
     const factory=window.IOTPET&&window.IOTPET.accessory;if(!factory||!id)return '';
     const raw=materialize(coordinated(factory('toy',id),false));if(!raw)return '';
-    if(id==='ball')return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art"><circle cy="-13" r="13" fill="#dedbd6" stroke="#695c56" stroke-width="1.3"/><path d="M-10 -8 Q0 1 11 -9 Q7 0 0 0 Q-7 -1 -10 -8" fill="#b5b7b6"/><path d="M0 -19l6 4 -2 7h-8l-2 -7z" transform="translate(0 -1)" fill="#5a5656"/><path d="M-11 -17l5 2 M6 -16l5 0 M-4 -9l-2 7 M4 -9l3 6" fill="none" stroke="#66615f" stroke-width="1.2"/><ellipse cx="-5" cy="-21" rx="3" ry="1.6" fill="#fff" opacity=".85"/></g>';
-    if(id==='yarn')return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art"><path d="M-11 -4Q-24 5 -28 -2" fill="none" stroke="#b85869" stroke-width="1.7" stroke-linecap="round"/><circle cy="-13" r="13" fill="#ce788b" stroke="#965769" stroke-width="1.3"/><path d="M-10 -6 Q1 0 11 -8 M-11 -15Q2 -7 12 -16 M-7 -22Q6 -15 9 -7 M-3 -25Q-10 -13 -3 -2 M4 -24Q-1 -14 4 -3" fill="none" stroke="#efb3ba" stroke-width="1.5" stroke-linecap="round"/><path d="M-9 -20q4 -4 9 -4" fill="none" stroke="#f8d4cf" stroke-width="1.5" stroke-linecap="round"/></g>';
     const origins={balloon:[170,187],wau:[168,194],sat:[170,162],diya:[166,186],trophy:[166,190],wrench:[168,189],screwdriver:[168,192],remote:[168,187],arduino:[166,187],b_sword:[168,188],bone:[166,184]};
     const [x,y]=origins[id]||[166,185],s=bot?.85:.92;
-    return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art" transform="scale('+s+') translate('+(-x)+' '+(-y)+')">'+raw+'</g>';
+    const fallback='<g transform="scale('+s+') translate('+(-x)+' '+(-y)+')">'+raw+'</g>';
+    return '<ellipse cy="1" rx="16" ry="5" fill="#4e3a40" opacity=".16"/><g class="p631-toy-art">'+(Object.hasOwn(v844Toys,id)?sprite844(id,v844Toys[id],fallback):fallback)+'</g>';
   }
   function toySpot(blocks,actor){
     // Keep a generous margin from room edges and every furniture footprint.
@@ -425,9 +493,10 @@
       const q=geom.map(x*k,y*k),fit=s*(slot==='hat'?geom.head:geom.body);
       return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+') scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
     };
-    const back=layer('back',bx,by,100,150,scale*(away?1:1.31));
+    const wideBack=['wings','rainbow','jetwing','b_flame'].includes(w.back);
+    const back=layer('back',bx,by,100,150,scale*(away?1:wideBack?1.06:1.31));
     const quad=['cat','dog','rabbit','mechdog'].includes(id);
-    const fittedHat=id==='mechdog'&&frame===-1&&['helmet','cap'].includes(w.hat);
+    const fittedHat=id==='mechdog'&&frame===-1&&w.hat&&w.hat!=='flower';
     const belt=w.neck==='toolbelt';
     // A belt belongs on the torso, not the neck; four-legged species use
     // the torso anchors and a smaller band, including in the sleep pose.
