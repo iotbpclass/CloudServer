@@ -462,7 +462,8 @@
       return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')">'+dynamicFace(item,gap,far)+'</g>';
     }
     let g=equipmentArt('face',item,factory);if(!g)return '';
-    return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n(item==='visor'?s*.91:s)+' '+n(q)+') translate(-100 -99)">'+g+'</g>';
+    const fa=WEARFIX.face[item]||[0,0,1];
+    return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n((item==='visor'?s*.91:s)*fa[2])+' '+n(q*fa[2])+') translate('+(-100+fa[0])+' '+(-99+fa[1])+')">'+g+'</g>';
   }
   // The toy/robot tool is an independent floor prop, never part of the actor.
   function floorToy(id,bot){
@@ -483,6 +484,11 @@
     }
     return candidates.sort((a,b)=>Math.hypot(a.x-540,a.y-305)-Math.hypot(b.x-540,b.y-305))[0]||null;
   }
+  // V8.5.3: measured corrections on top of the anchor table.
+  // awayBack: back gear seen from behind starts at the shoulders.
+  // neck: per-species [dx,dy,scale]; belt: torso mix [bodyX,bodyY,dx,dy,scale];
+  // face: per-item [dx,dy,scale] in accessory space (eyepatch on the near eye).
+  const WEARFIX={awayBack:[0,-16,1],neck:{rabbit:[0,-12,1],mecha:[0,-12,1],dog:[0,-4,1]},belt:[.85,.75,0,0,.85],face:{eyepatch:[-34,4,.75],mustache:[14,12,.85]}};
   const backFit={cape:[-8,-9,.95],wings:[-4,-13,1],jetwing:[-4,-10,1],jetpack:[-9,-7,1],plasma:[-9,-7,1],solar:[-4,-11,1],b_flame:[-4,-10,1],rainbow:[-4,-13,1]};
   function wardrobe(p,frame=-1,away=false,rig=false){
     const id=species.includes(p.species)?p.species:'dog', w=p.wear||{}, factory=window.IOTPET.accessory;
@@ -499,13 +505,15 @@
     // V8.5.1: back gear starts at the shoulders and peeks out behind the body.
     // Side-view animals get the extra backward shift; front-facing bots only lift.
     const bf=away?null:backFit[w.back],nap=frame===6?.45:frame===-1?1.7:1,bdx=bf?(quad?bf[0]:bf[0]*.25)*nap:0,bdy=bf?bf[1]*nap:0;
-    const back=layer('back',bx+bdx,by+bdy,100,150,scale*(away?1:wideBack?1.06:1.31)*(bf?bf[2]*(frame===-1?1.12:1):1));
+    const WF=WEARFIX,ab=away?(WF.awayBack||[0,0,1]):[0,0,1];
+    const back=layer('back',bx+bdx+ab[0],by+bdy+ab[1],100,150,scale*(away?ab[2]:wideBack?1.06:1.31)*(bf?bf[2]*(frame===-1?1.12:1):1));
     const fittedHat=id==='mechdog'&&frame===-1&&w.hat&&w.hat!=='flower';
     const belt=w.neck==='toolbelt';
     // A belt belongs on the torso, not the neck; four-legged species use
     // the torso anchors and a smaller band, including in the sleep pose.
-    const neck=belt&&quad?layer('neck',bx*.60+nx*.40,by*.68+ny*.32,100,155,scale*.95):
-      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx,ny,100,140);
+    const nd=(WF.neck||{})[id]||[0,0,1],bm=WF.belt||[.60,.68,0,0,.95];
+    const neck=belt&&quad?layer('neck',bx*bm[0]+nx*(1-bm[0])+bm[2],by*bm[1]+ny*(1-bm[1])+bm[3],100,155,scale*bm[4]):
+      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx+nd[0],ny+nd[1],100,140,scale*nd[2]);
     const front=layer('hat',hx+(fittedHat?9:0),hy+(fittedHat?1:0),100,56,scale*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1))+
       (away?'':fittedFace(id,frame,rig,w.face,factory,stage)+neck);
     return {back:away?'':back,front:(away?back:'')+front};
