@@ -923,3 +923,117 @@ body:has(.pickbar) #app{padding-bottom:140px}
 .sch-row.k-lesson{border-left-color:#0f766e}.sch-row.k-extra{border-left-color:#7c3aed;opacity:1}.sch-row.k-mk5{border-left-color:#65a30d;opacity:1}
 .sch-row.k-cancel{border-left-color:#dc2626}.sch-row.k-fin{border-left-color:#c026d3}.sch-row.k-review{border-left-color:#2563eb}
 .sch-row.k-mk12{border-left-color:#ea580c;opacity:1}.sch-row.k-holiday{border-left-color:#f59e0b}
+
+/* V8.1 — Calm Gamification / Engineering Studio.
+   Visual tokens and shared components only. The existing p51 role and active
+   navigation markers scope this layer; no markup, route, event or data changes.
+   Login, print, projection, game/challenge and pet pages retain their old theme.
+   The detailed illustrated student workspace and pet art are later phases. */
+@media screen {
+  /* Teacher: restrained engineering workspace. */
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)) {
+    --bg:#f4f6fa; --panel:#ffffff; --panel2:#f1f4f8; --input:#ffffff;
+    --line:#dce3ec; --line2:#e5ebf2;
+    --ink:#172b4d; --ink2:#34465e; --ink3:#58677e;
+    --accent:#2459be; --accent-ink:#ffffff;
+    --accent-soft:rgba(36,89,190,.10); --glow:rgba(36,89,190,.10);
+    --blue:#2459be;
+    --shadow:0 2px 5px rgba(23,43,77,.035),0 8px 22px rgba(23,43,77,.035);
+    --p51-radius:14px;
+    --v81-card:14px; --v81-control:9px; --v81-small:7px;
+    --v81-hero:var(--panel);
+  }
+  html.dark body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)) {
+    --bg:#101722; --panel:#182231; --panel2:#222f40; --input:#131e2d;
+    --line:#34465c; --line2:#2c394d;
+    --ink:#e7edf8; --ink2:#c7d4e7; --ink3:#a8b6cb;
+    --accent:#9ab8ff; --accent-ink:#15243e;
+    --accent-soft:rgba(154,184,255,.12); --glow:rgba(154,184,255,.10);
+    --blue:#9ab8ff; --shadow:0 2px 5px rgba(0,0,0,.12);
+  }
+
+  /* Student: mostly neutral surfaces and one calm violet accent. Only the
+     learning routes are selected; the quiz can share the Today nav marker,
+     so it is explicitly excluded by its existing page class. */
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) {
+    --bg:#f3f2fa; --panel:#ffffff; --panel2:#f7f6fc; --input:#ffffff;
+    --line:#e2dfec; --line2:#ece9f3;
+    --ink:#211d3d; --ink2:#46425d; --ink3:#625e78;
+    --accent:#6554ba; --accent-ink:#ffffff;
+    --accent-soft:rgba(101,84,186,.10); --glow:rgba(101,84,186,.09);
+    --blue:#315fc0;
+    --shadow:0 2px 6px rgba(47,38,85,.045),0 8px 20px rgba(47,38,85,.035);
+    --v81-card:16px; --v81-control:11px; --v81-small:8px;
+    --v81-hero:#e9e4f8;
+  }
+  html.dark body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) {
+    --bg:#171622; --panel:#222131; --panel2:#2a293c; --input:#1e1d2c;
+    --line:#444057; --line2:#363347;
+    --ink:#f0edf9; --ink2:#d3cee6; --ink3:#b4aecb;
+    --accent:#b5a6f4; --accent-ink:#25203e;
+    --accent-soft:rgba(181,166,244,.13); --glow:rgba(181,166,244,.10);
+    --blue:#a2bbff; --shadow:0 2px 5px rgba(0,0,0,.13);
+    --v81-hero:#332c4c;
+  }
+
+  /* Shared component appearance on approved workspace routes only.
+     Do not change display, visibility, spacing geometry, event targets or
+     functional state classes. Existing status colours remain authoritative. */
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) {
+    background-color:var(--bg);
+    background-image:none;
+    color:var(--ink);
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) :is(.top,.nav) {
+    background:var(--panel);
+    box-shadow:none;
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) :is(#app,#modals) .btn:not(.red):not(.green):not(.wa) {
+    border-radius:var(--v81-control);
+    font-weight:700;
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) :is(#app,#modals) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]),select,textarea) {
+    border-radius:var(--v81-control);
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) #app :is(.card:not(.glow),.fold:not(.glow),.tc-center,.tc-review-launch,.st-growth,.st-lib-panel) {
+    border-radius:var(--v81-card);
+  }
+  :is(
+    body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on):not(:has(#nav a.on[href="#/t/quiz"],#app .quizpg,#app .petpg,#app .playbox,#projector)),
+    body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/s/submit"],[href="#/s/progress"],[href="#/s/files"],[href="#/s/take"],[href="#/s/more"])):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector))
+  ) #app :is(.seg button,.pill,.st-task-status) {
+    border-radius:var(--v81-small);
+  }
+  /* Student hero and task selection: calm, not a second colourful interface.
+     No illustration or task content is replaced in this phase. */
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-today {
+    background:var(--v81-hero);
+    border-radius:var(--v81-card);
+  }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-today::before {
+    background:none;
+  }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-task-body {
+    background:var(--panel);
+    border-radius:var(--v81-card);
+  }
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/s/submit"]):not(:has(#app .quizpg,#app .petpg,#app .chalpg,#app .playbox,#projector)) .st-task input:checked+.st-task-body {
+    background:var(--accent-soft);
+    border-color:var(--accent);
+  }
+}
