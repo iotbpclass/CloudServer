@@ -960,7 +960,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=98">
+<link rel="stylesheet" href="ui-refresh.css?v=99">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -2384,19 +2384,34 @@ function v821ManagementHTML(c, archived, isNow) {
   if (c) h += '<div class="v821-classdetail"><h3>当前班级资料</h3>'+classCardHTML(c,isNow,true)+'</div>';
   return h;
 }
+// V8.2.2: keep the existing contextual actions intact; only their placement changes.
+function v822ActionCard(icon, label, html, unavailable) {
+  return '<div class="v821-tile v822-action-card">'+uiIcon(icon)+'<b>'+esc(label)+'</b>'
+    +(html?'<div class="v822-action-buttons">'+html+'</div>':'<small>'+esc(unavailable)+'</small>')+'</div>';
+}
+function v822ReleaseCard(c, demo) {
+  var html=!demo&&typeof crsRelBtnHTML==="function"?crsRelBtnHTML(c):"";
+  var reason=html?"":demo?"体验班不适用":typeof crsRelBtnHTML!=="function"?"程序工具未载入":
+    crsAutoOpen(c,c.week)?"本周程序已自动开放":T.teacherDataStale?"资料可能未更新，请刷新确认":"本周没有可分段开放的程序";
+  return v822ActionCard("file","开放 / 收回程序",html,reason);
+}
 function v821ToolsHTML(c, demo, live) {
   var id = jsq(c.id), h='<div id="v821ToolGrid" class="v821-tile-grid">';
   h += v821Tile("monitor","投影","openProjector("+id+")")
     + v821Tile("upload","发 Code / 文件","teacherFilesFor("+id+",'code')")
     + v821Tile("file","全部 Code","teacherCodeFor("+id+",false,false)");
-  if (!demo) h += v821Tile("chart","学生进度","teacherTrackerFor("+id+")");
-  if (waitingHelp().length) h += v821Tile("help","查看举手队列（全班级 "+waitingHelp().length+"）","v821CloseLayer(false);teacherHelpFocus()");
-  if (!demo && typeof crsRelBtnHTML === "function") h += crsRelBtnHTML(c);
-  if (!demo && typeof pracBtnHTML === "function") h += pracBtnHTML(c);
-  if (!demo && typeof invAllocFor === "function") h += v821Tile("box","发专属零件","invAllocFor("+id+")", ' title="每个学生一份专属零件（UNO、面包板…），只扣可用、实物不变"');
+  h += !demo?v821Tile("chart","学生进度","teacherTrackerFor("+id+")"):
+    v821Tile("chart","学生进度<small>体验班不适用</small>","",' disabled');
+  var practice=!demo&&typeof pracBtnHTML==="function"?pracBtnHTML(c):"";
+  h += v822ActionCard("book","语法练习",practice,demo?"体验班不适用":typeof pracBtnHTML!=="function"?"练习工具未载入":"本周暂无语法练习");
+  h += !demo && typeof invAllocFor === "function" ? v821Tile("box","发专属零件","invAllocFor("+id+")", ' title="每个学生一份专属零件（UNO、面包板…），只扣可用、实物不变"'):
+    v821Tile("box","发专属零件<small>"+(demo?"体验班不适用":"工具未载入")+"</small>","",' disabled');
+  h += !demo&&live&&typeof quizRowHTML==="function"?
+    '<div class="v821-tile v822-quiz-card">'+uiIcon("clipboard")+quizRowHTML(c)+'</div>':
+    v821Tile("clipboard","当堂问答<small>"+(demo?"体验班不适用":!live?"需先开始课堂":"问答工具未载入")+"</small>","",' disabled');
   h += v821Tile("users","在线名单","v821ShowLayer('tools','online',true)",' id="v821OnlineButton" aria-expanded="false" aria-controls="v821Online"');
+  if (waitingHelp().length) h += v821Tile("help","查看举手队列（全班级 "+waitingHelp().length+"）","v821CloseLayer(false);teacherHelpFocus()");
   h += '</div>';
-  if (!demo && live && typeof quizRowHTML === "function") h += '<div class="tc-quiz v821-quiz">'+quizRowHTML(c)+'</div>';
   h += '<div id="v821Online" hidden><div class="v821-subhead"><b>在线名单</b><button type="button" class="btn ghost sm" onclick="v821ShowLayer(&quot;tools&quot;,&quot;&quot;,true)">返回教学工具</button></div>'+presBoxHTML(c)+'</div>';
   return h;
 }
@@ -2415,7 +2430,6 @@ function v821ShowLayer(which, panel, focus) {
   $("v821LayerTitle").textContent=which==="tools"?"教学工具":"班级管理";
   if ($("v821Online")) $("v821Online").hidden=panel!=="online";
   if ($("v821ToolGrid")) $("v821ToolGrid").hidden=panel==="online";
-  if ($("v821Tools")) { var quiz=$("v821Tools").querySelector(".v821-quiz"); if(quiz) quiz.hidden=panel==="online"; }
   $("v821Archived").hidden=panel!=="archived";
   var grid=$("v821Manage").querySelector(".v821-tile-grid"), danger=$("v821Manage").querySelector(".v821-danger-area"), detail=$("v821Manage").querySelector(".v821-classdetail");
   if(grid) grid.hidden=panel==="archived"; if(danger) danger.hidden=panel==="archived"; if(detail) detail.hidden=panel==="archived";
@@ -2423,14 +2437,29 @@ function v821ShowLayer(which, panel, focus) {
   if ($("v821ArchivedButton")) $("v821ArchivedButton").setAttribute("aria-expanded",String(panel==="archived"));
   ["manage","tools"].forEach(function(k){var b=$("v821-"+k);if(b)b.setAttribute("aria-expanded",String(k===which));});
   v821PositionLayer();
-  if(focus) { $("v821Layer").scrollTop=0; $("v821Close").focus({preventScroll:true}); }
+  if(focus) {
+    // On small viewports, reveal the layer entrance while keeping the toggle within reach.
+    if(which==="tools"&&$("v821Layer").getBoundingClientRect().top>window.innerHeight-110) {
+      $("v821-tools").scrollIntoView({block:"center",behavior:"auto"});
+    }
+    $("v821Layer").scrollTop=0; $("v821Close").focus({preventScroll:true});
+  }
 }
 function v821PositionLayer() {
-  var layer=$("v821Layer"), shade=$("v821Shade"), opener=$("v821-tools");
-  if(!layer||!shade||shade.hidden) return;
-  layer.style.maxHeight="";
-  if(opener&&matchMedia("(max-width:1100px)").matches) {
-    // Do not obscure the original tools tile; scroll the layer itself if needed.
+  var root=$("v821Workbench"), layer=$("v821Layer"), shade=$("v821Shade"), opener=$("v821-tools");
+  if(!root||!layer||!shade||shade.hidden) return;
+  layer.style.maxHeight=layer.style.top=layer.style.left=layer.style.width=layer.style.maxWidth="";
+  shade.style.minHeight="";
+  if(root.dataset.layer==="tools"&&opener) {
+    // Anchor directly below the original tool tile, aligned to the classroom panel.
+    var sr=shade.getBoundingClientRect(), br=opener.getBoundingClientRect(), pr=opener.closest(".v821-operations").getBoundingClientRect();
+    var top=Math.max(0,Math.round(br.bottom-sr.top)+8), left=Math.max(0,Math.round(pr.left-sr.left));
+    layer.style.top=top+"px"; layer.style.left=left+"px";
+    layer.style.width=Math.min(pr.width,sr.width-left)+"px"; layer.style.maxWidth="none";
+    layer.style.maxHeight=Math.max(160,Math.min(420,Math.floor(window.innerHeight*.65)))+"px";
+    // Let the document scroll to a layer that extends below the workbench, without moving the underlying cards.
+    shade.style.minHeight=Math.max(sr.height,top+layer.offsetHeight+10)+"px";
+  } else if(opener&&matchMedia("(max-width:1100px)").matches) {
     var room=Math.floor(opener.getBoundingClientRect().top-shade.getBoundingClientRect().top-16);
     if(room>100) layer.style.maxHeight=room+"px";
   }
@@ -2476,7 +2505,7 @@ function teacherCenterHTML(list, archived, tasks) {
   h += '<div class="v821-columns"><section class="v821-panel v821-operations"><div class="v821-panelhead"><h2>课堂操作</h2><span class="muted">'+esc(c.name)+'</span></div><div class="v821-tile-grid">';
   h += v821Tile(c.open?"settings":"play",c.open?"课堂设置 / 换周":"开始上课","openClass("+id+")");
   h += v821Tile("clipboard","Code 检查"+(m.pending?' <span class="p52-count">'+m.pending+'</span>':""),"teacherCodeFor("+id+",true,true)",(c.date?"":" disabled")+(m.pending&&!T.teacherDataStale?' data-attention="true"':""));
-  h += v821Tile("monitor","投影","openProjector("+id+")")+v821Tile("upload","发 Code / 文件","teacherFilesFor("+id+",'code')");
+  h += v822ReleaseCard(c,demo)+v821Tile("upload","发 Code / 文件","teacherFilesFor("+id+",'code')");
   if(!demo) h += v821Tile("chart","学生进度","teacherTrackerFor("+id+")");
   h += v821Tile("more","更多教学工具","v821ToggleLayer('tools')",' id="v821-tools" aria-expanded="false" aria-controls="v821Tools"');
   h += '</div>';
