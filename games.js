@@ -622,13 +622,13 @@ function petDraw(){
      '<div><small>'+PetRoom4B.icon('heart')+cT('健康','Health')+'</small><div class="hp">'+hpStr(p)+'</div><small>'+cT('每天自然饿 −3%｜吃东西、过 Boss 关会回来','−3% hunger each day | food and Boss wins bring it back')+'</small></div>'+
      '<div><small>'+PetRoom4B.icon('energy')+cT('能量','Energy')+'</small><b>⚡ '+p.bones+'</b><small>'+cT('1 颗星 = 10 ⚡','1 star = 10 ⚡')+'</small></div></div>';
   if(splitLayout) h+='<div class="v841-shop">';
-  var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['hat','📡 '+cT('头部零件','Head')],['neck','⚙️ '+cT('胸口','Chest')],['face','🥽 '+cT('面罩','Visor')],['toy','🔧 '+cT('工具','Tools')]]
-              :[['food','🍖 '+cT('食物','Food')],['hat','🎩 '+cT('帽子','Hats')],['neck','🎀 '+cT('脖子','Neck')],['face','👓 '+cT('脸','Face')],['toy','⚽ '+cT('玩具','Toys')]];
+  var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['color','🎨 '+cT('涂装','Paint')],['toy','🔧 '+cT('工具','Tools')]]
+              :[['food','🍖 '+cT('食物','Food')],['color','🎨 '+cT('颜色','Colours')],['toy','⚽ '+cT('玩具','Toys')]];
   var rtabs=BOT?[['paper','🧱 '+cT('墙板','Wall panels')],['wall','🖥️ '+cT('墙上','On the wall')],['furn','⚙️ '+cT('设备','Equipment')],['bed','🔋 '+cT('充电舱','Charging pod')],['rug','▧ '+cT('地板','Floor')]]:[['paper','🧱 '+cT('墙纸','Wallpaper')],['wall','🖼️ '+cT('墙上','On the wall')],['furn','🪴 '+cT('家具','Furniture')],['bed','🛏️ '+cT('小窝','Bed')],['rug','🟫 '+cT('地毯','Rugs')]];
   function tabBtn(x){
     var key=x[0],glyph=key==='food'&&BOT?'power':key==='toy'&&BOT?'tool':key==='bed'&&BOT?'power':key,label=x[1].replace(/^\S+\s+/,'');
     var sample=IOTPET.ITEMS.find(function(it){return it.slot===key&&(!it.fam||it.fam===FAM)&&!it.season&&!it.earn;});
-    var art=sample&&key!=='paper'&&key!=='wall'&&PetRoom4B.shopPreview(sample,BOT,ROOMFREE[key]?rmItem(sample.id,!PetRoom4B.nightDefault(hr),p.name):'',key==='paper'?rmPaper(sample.id):'');
+    var art=sample&&key!=='paper'&&key!=='wall'&&PetRoom4B.shopPreview(sample,BOT,ROOMFREE[key]?rmItem(sample.id,!PetRoom4B.nightDefault(hr),p.name):'',key==='paper'?rmPaper(sample.id):'',p);
     if(key==='food'&&!BOT)art='<span class="v84-cat-art" aria-hidden="true"><svg viewBox="270 290 70 48">'+PetRoom4B.bowl()+'</svg></span>';
     return '<button class="'+(PTAB===key?'on':'')+'" onclick="PTAB=\''+key+'\';petDraw()">'+(art||PetRoom4B.icon(glyph))+'<span>'+label+'</span></button>';
   }
@@ -645,13 +645,13 @@ function petDraw(){
     if(ROOMFREE[it.slot] && wearing) btn='<button class="wear" onclick="petRoomPut(\''+it.id+'\',false)">'+cT('✓ 在房间里，按一下收起来','✓ In the room — tap to put away')+'</button>';
     else if(ROOMFREE[it.slot] && own) btn='<button onclick="petRoomPut(\''+it.id+'\',true)">'+cT('摆进房间','Put in room')+'</button>';
     else if(it.slot==='food') btn='<button '+(p.bones<salePrice(it)||p.hospital||p.hp>=p.max_hp?'class="off" disabled':'')+' onclick="petBuy(\''+it.id+'\')">'+(BOT?cT('充电','Charge'):cT('喂它','Feed'))+cT('（',' (')+priceTxt(it)+cT(' ⚡）',' ⚡)')+'</button>';
-    else if(wearing) btn='<button class="wear" onclick="petWear(\''+it.slot+'\',null)">'+(ROOMSLOT[it.slot]?cT('✓ 摆着，按一下收起来','✓ Placed — tap to put away'):cT('✓ 穿着，按一下脱掉','✓ Wearing — tap to take off'))+'</button>';
-    else if(own) btn='<button onclick="petWear(\''+it.slot+'\',\''+it.id+'\')">'+(ROOMSLOT[it.slot]?cT('摆上','Place'):cT('穿上','Wear'))+'</button>';
+    else if(wearing) btn='<button class="wear" onclick="petWear(\''+it.slot+'\',null)">'+(ROOMSLOT[it.slot]?cT('✓ 摆着，按一下收起来','✓ Placed — tap to put away'):it.slot==='color'?cT('✓ 用着，按一下换回原色','✓ On — tap for the original colour'):cT('✓ 穿着，按一下脱掉','✓ Wearing — tap to take off'))+'</button>';
+    else if(own) btn='<button onclick="petWear(\''+it.slot+'\',\''+it.id+'\')">'+(ROOMSLOT[it.slot]?cT('摆上','Place'):it.slot==='color'?cT('换上','Use'):cT('穿上','Wear'))+'</button>';
     else if(it.stage) btn='<button class="off">'+cT((BOT?'升到':'长到')+'「'+IOTPET.stageName(p,it.stage)+'」送你','Unlocks at "'+IOTPET.stageName(p,it.stage)+'"')+'</button>';
     else if(it.earn) btn='<button class="off">🏅 '+cT('买不到，只能赚','Earn only, not for sale')+'</button>';
     else btn='<button '+(p.bones<salePrice(it)?'class="off" disabled':'')+' onclick="petBuy(\''+it.id+'\')">'+cT('买（','Buy (')+priceTxt(it)+cT(' ⚡）',' ⚡)')+'</button>';
     var tag=it.earn?cT('🏅 专属 · ','🏅 Exclusive · '):(it.season?cT('🎊 限定 · ','🎊 Limited · '):'');
-    var preview=PetRoom4B.shopPreview(it,BOT,ROOMFREE[it.slot]?rmItem(it.id,!PetRoom4B.nightDefault(hr),p.name):'',it.slot==='paper'?rmPaper(it.id):'');
+    var preview=PetRoom4B.shopPreview(it,BOT,ROOMFREE[it.slot]?rmItem(it.id,!PetRoom4B.nightDefault(hr),p.name):'',it.slot==='paper'?rmPaper(it.id):'',p);
     h+='<div class="item'+(wearing?' wearing':'')+'"'+psItemAttrs(it,own,wearing)+(it.earn&&!own?' style="opacity:.75;border-style:dashed"':'')+'>'+(PTAB==='all'?'<span class="ps-cat">'+esc(psCatName(it.slot,BOT))+'</span>':'')+(preview||'<span class="ic">'+it.ic+'</span>')+'<b>'+esc(it.nm)+'</b><small>'+esc(tag+(it.tip||(own?cT('已经有了','Owned'):'')))+'</small>'+btn+petTryBtn(it,own,wearing)+'</div>';
   });
   h+='</div>';
