@@ -483,6 +483,7 @@
     }
     return candidates.sort((a,b)=>Math.hypot(a.x-540,a.y-305)-Math.hypot(b.x-540,b.y-305))[0]||null;
   }
+  const backFit={cape:[-8,-9,.95],wings:[-4,-13,1],jetwing:[-4,-10,1],jetpack:[-9,-7,1],plasma:[-9,-7,1],solar:[-4,-11,1],b_flame:[-4,-10,1],rainbow:[-4,-13,1]};
   function wardrobe(p,frame=-1,away=false,rig=false){
     const id=species.includes(p.species)?p.species:'dog', w=p.wear||{}, factory=window.IOTPET.accessory;
     if(!factory)return {back:'',front:''};
@@ -494,8 +495,11 @@
       return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+') scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
     };
     const wideBack=['wings','rainbow','jetwing','b_flame'].includes(w.back);
-    const back=layer('back',bx,by,100,150,scale*(away?1:wideBack?1.06:1.31));
     const quad=['cat','dog','rabbit','mechdog'].includes(id);
+    // V8.5.1: back gear starts at the shoulders and peeks out behind the body.
+    // Side-view animals get the extra backward shift; front-facing bots only lift.
+    const bf=away?null:backFit[w.back],nap=frame===6?.45:frame===-1?1.7:1,bdx=bf?(quad?bf[0]:bf[0]*.25)*nap:0,bdy=bf?bf[1]*nap:0;
+    const back=layer('back',bx+bdx,by+bdy,100,150,scale*(away?1:wideBack?1.06:1.31)*(bf?bf[2]*(frame===-1?1.12:1):1));
     const fittedHat=id==='mechdog'&&frame===-1&&w.hat&&w.hat!=='flower';
     const belt=w.neck==='toolbelt';
     // A belt belongs on the torso, not the neck; four-legged species use
