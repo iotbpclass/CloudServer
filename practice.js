@@ -84,11 +84,13 @@ async function refreshPracBanner(where) {
   if (!el || !ME || ME.role !== "student") return;
   var epoch = typeof SESSION_EPOCH !== "undefined" ? SESSION_EPOCH : 0;
   var d = await prLoad();
-  el = $("pracBanner");
-  if (!el || (typeof sessionAlive === "function" && !sessionAlive(epoch))) return;
+  if ($("pracBanner")!==el || (typeof sessionAlive === "function" && !sessionAlive(epoch))) return;
   var ws = (d && d.weeks) || [], todo = 0, todoW = [];
   ws.forEach(function (w) { var n = prTodo(w); if (n) { todo += n; todoW.push(w.week); } });
-  if (!ws.length || (where !== "chal" && !todo)) el.innerHTML = "";
+  if(el.closest("#v861Page")){
+    var detail=!d?v861Text("暂时无法载入","Status unavailable"):!ws.length?v861Text("老师尚未开放","Not open yet"):todo?v861Text("还有 "+todo+" 题没做",todo+" to do"):v861Text("已完成 · 可以再练","Done · practise again");
+    el.innerHTML=v861ActivityHTML("prac","practice",v861Text("语法练习","Syntax practice"),detail,!d||!ws.length?"idle":todo?"open":"done");
+  } else if (!ws.length || (where !== "chal" && !todo)) el.innerHTML = "";
   else el.innerHTML = '<div class="card qbanner pr-ban" role="button" tabindex="0" onclick="go(\'#/s/prac\')" onkeydown="if(event.key===\'Enter\')go(\'#/s/prac\')"><span class="ic">✏️</span><div class="sp"><b>'
     + esc(prT("语法练习", "Syntax practice")) + '</b><div class="muted">'
     + esc(todo ? prT(todoW.join("、") + " 还有 " + todo + " 题没做", todo + " to do · " + todoW.join(", ")) : prT("都做过了 ✓ 可以再练", "All done ✓ practise again any time"))

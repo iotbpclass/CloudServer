@@ -172,11 +172,19 @@ async function refreshQuizBanner() {
   clearTimeout(_qbTimer);
   var el = $("quizBanner");
   if (!el || !ME || ME.role !== "student") return;
-  var r = await sb.rpc("quiz_status");
-  el = $("quizBanner");
-  if (!el) return;
+  var epoch=SESSION_EPOCH, r;
+  try { r=await sb.rpc("quiz_status"); } catch(e) { r={error:e}; }
+  if (!sessionAlive(epoch) || $("quizBanner")!==el) return;
   var s = (r && r.data) || {};
-  if (!s.open) el.innerHTML = "";
+  if (el.closest("#v861Page")) {
+    var title=v861Text("当堂问答","Class quiz"), detail, state="idle";
+    if(!r||r.error||!r.data) detail=v861Text("暂时无法载入","Status unavailable");
+    else if(!s.open) detail=v861Text("老师尚未开放 · 可查看补做","Not open · view past quizzes");
+    else if(s.battle==="lobby"||s.battle==="live"){title="Boss "+v861Text("战","battle");detail=v861Text("已开放 · 点此进入","Open · join now");state="open";}
+    else if(s.done){detail=v861Text("已完成 · 查看答案","Done · view answers");state="done";}
+    else {detail=(s.week||"")+" · "+v861Text("已开放","Open");state="open";}
+    el.innerHTML=v861ActivityHTML("quiz","quiz",title,detail,state);
+  } else if (!s.open) el.innerHTML = "";
   else if (s.battle === "lobby" || s.battle === "live") el.innerHTML = '<div class="card qbanner boss" onclick="go(\'#/s/quiz\')"><span class="ic">👾</span><div class="sp"><b>' + esc(LANG === "en" ? "Boss battle! Tap to join" : "Boss 战" + (s.battle === "live" ? "开始了！快进来" : "等候室开了！快进来")) + '</b><div class="muted">' + esc(s.week) + "</div></div><span>›</span></div>";
   else el.innerHTML = '<div class="card qbanner" onclick="go(\'#/s/quiz\')"><span class="ic">📝</span><div class="sp"><b>' + esc(LANG === "en" ? "Quiz is open" : "当堂问答开着") + '</b><div class="muted">' + esc(s.week) + " · " + esc(s.done ? (LANG === "en" ? "done — see answers" : "交了，看答案") : (LANG === "en" ? "tap to start" : "点这里开始")) + "</div></div><span>›</span></div>";
   _qbTimer = setTimeout(function () { if (location.hash === "#/s/submit") refreshQuizBanner(); }, 6000);
@@ -988,9 +996,16 @@ async function dailySubmit(){
 async function refreshDailyBanner(onPet) {
   var el = $("dailyBanner");
   if (!el || !ME || ME.role !== "student") return;
-  var r = await sb.rpc("daily_status");
-  el = $("dailyBanner"); if (!el) return;
+  var epoch=SESSION_EPOCH,r;
+  try { r=await sb.rpc("daily_status"); } catch(e) { r={error:e}; }
+  if (!sessionAlive(epoch) || $("dailyBanner")!==el) return;
   var s = (r && r.data) || {};
+  if(el.closest("#v861Page")){
+    var detail=!s.ok||r.error?v861Text("暂时无法载入","Status unavailable"):s.done?v861Text("今天已完成","Completed today"):v861Text("今天还没做 · 答对有能量","Not done today · earn energy");
+    if(s.ok&&!r.error&&s.streak)detail+=" · "+v861Text("连续 "+s.streak+" 天",s.streak+"-day streak");
+    if(s.ok&&!r.error&&!s.done&&s.due)detail+=" · "+v861Text(s.due+" 题复习",s.due+" to review");
+    el.innerHTML=v861ActivityHTML("daily","daily",v861Text("每日 3 题","Daily 3"),detail,!s.ok||r.error?"idle":s.done?"done":"open");return;
+  }
   if (!s.ok) { el.innerHTML = ""; return; }
   if (s.done) { el.innerHTML = onPet ? '<div class="card qbanner done" onclick="go(\'#/s/daily\')"><span class="ic">✅</span><div class="sp"><b>' + dT("今天的 3 题做完了", "Today's 3 done") + '</b><div class="muted">' + (s.streak ? "🔥 " + dT("连续 " + s.streak + " 天", s.streak + "-day streak") : "") + '</div></div><span>›</span></div>' : ""; return; }
   el.innerHTML = '<div class="card qbanner daily" onclick="go(\'#/s/daily\')"><span class="ic">📝</span><div class="sp"><b>' + dT("今天的 3 题还没做", "Today's 3 questions are waiting") + '</b><div class="muted">' + dT("答对有 ⚡", "Right answers = ⚡") + (s.due ? " · 🔁 " + dT(s.due + " 题复习", s.due + " to review") : "") + (s.streak ? " · 🔥 " + dT("连续 " + s.streak + " 天", s.streak + "-day streak") : "") + "</div></div><span>›</span></div>";

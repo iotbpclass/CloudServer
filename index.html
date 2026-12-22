@@ -960,7 +960,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=108">
+<link rel="stylesheet" href="ui-refresh.css?v=109">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1275,6 +1275,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="bulk.js"></script>
 <script src="gsearch.js"></script>
 <script src="sync.js"></script>
+<script src="student-workspace.js"></script>
 <script>
 "use strict";
 /* =================================================================
@@ -1754,6 +1755,7 @@ function paintTop() {
   if (role === "teacher") h += '<span class="save" id="saveState"></span><button class="ibtn" onclick="toggleSound()" title="有人交 Code、举手时响一声" aria-label="提示声" aria-pressed="' + soundOn() + '">' + uiIcon(soundOn() ? "bell" : "bell-off") + "</button>";
   if (role !== "teacher") h += '<button class="ibtn" onclick="setLang(LANG===\'zh\'?\'en\':\'zh\')">' + (LANG === "zh" ? "EN" : "中") + "</button>";
   h += '<button class="ibtn" onclick="toggleTheme()" title="深色 / 浅色" aria-label="' + (LANG === "en" && role !== "teacher" ? "Toggle dark theme" : "切换深色主题") + '" aria-pressed="' + dark + '">' + uiIcon(dark ? "sun" : "moon") + "</button>";
+  if (role === "student" || role === "demo") h += '<button type="button" class="ibtn v861-logout" onclick="studentLogoutAsk()" aria-label="' + esc(tx("not_me")) + '">' + esc(tx("not_me")) + '</button>';
   $("topbar").innerHTML = h;
 }
 var TEACHER_NAV = [["classes", "🏫", "课堂"], ["sched", "📅", "时间表"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["quiz", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
@@ -2073,7 +2075,8 @@ async function logout(msg, target) {
   }
 }
 async function studentLogoutAsk() {
-  if (await ask({ title: tx("logout_q"), yes: tx("yes"), no: tx("cancel") })) logout();
+  if (STU.busy || STU.todayBusy || STU.confirmTask || STU.helpBusy) { toast(studentText("请等操作完成再退出。","Please wait for the operation to finish before signing out.")); return; }
+  if (await ask({ title: tx("logout_q"), yes: tx("yes"), no: tx("cancel") }) && !STU.busy && !STU.todayBusy && !STU.confirmTask && !STU.helpBusy) logout();
 }
 
 /* ---------- 学生闲置 1 小时自动登出 ---------- */
@@ -4628,12 +4631,11 @@ function studentTaskSummaryHTML(total,checked,pending) { return '<div><b>' + che
 function studentTaskSwapCode() {
   var input = document.querySelector('input[name="task"]:checked'), box = $("sCode");
   var newT = input ? input.value : "", oldT = STU.draftTask;
-  if (box && oldT && newT && newT !== oldT) {
+  if ((box || $("v861Page")) && oldT && newT && newT !== oldT) {
     try {
       var d = loadDraft(); d.codes = d.codes || {};
-      d.codes[oldT] = box.value;
-      box.value = d.codes[newT] || "";
-      d.code = box.value; d.task = newT;
+      if(box) d.codes[oldT] = box.value;
+      d.code = d.codes[newT] || ""; if(box) box.value = d.code; d.task = newT;
       localStorage.setItem(draftKey(), JSON.stringify(d));
     } catch (e) {}
   }
@@ -4651,7 +4653,8 @@ function studentRefreshTaskStatus() {
   if (!$("stTaskSummary")) return;
   var tasks=studentTasks(ME.role==="demo"), states=studentTaskStates(tasks,STU.week);
   $("stTaskSummary").innerHTML=studentTaskSummaryHTML(tasks.length,tasks.filter(function(t){return states[t.id]===2;}).length,tasks.filter(function(t){return states[t.id]===1;}).length);
-  document.querySelectorAll("[data-task-status]").forEach(function(el){var st=states[el.dataset.taskStatus]||0;el.className="st-task-status s"+st;el.textContent=studentTaskStateLabel(st);});
+  if($("v861Page")) v861SyncTaskRows();
+  else document.querySelectorAll("[data-task-status]").forEach(function(el){var st=states[el.dataset.taskStatus]||0;el.className="st-task-status s"+st;el.textContent=studentTaskStateLabel(st);});
   studentUpdateTaskHint(false);
 }
 async function studentRefreshToday() {
@@ -4691,17 +4694,15 @@ async function stuSubmit(force) {
   if (!STU.mates || STU.dataStale) { if (!await loadStudentP2()) { if (sessionAlive(epoch) && location.hash === "#/s/submit") submissionLoadError(app); return; } }
   if (!sessionAlive(epoch) || location.hash !== "#/s/submit") return;
   var d = loadDraft(), tasks = studentTasks(false), subd = studentTaskStates(tasks,STU.week), curTask = studentTaskChoice(tasks,subd,d);
-  var h = whoHTML() + studentTodayHTML(false) + '<div id="quizBanner"></div><div id="pracBanner"></div><div id="dailyBanner"></div>';
-  if (typeof trTodayBanner === "function") h += trTodayBanner();   // 成品化作品：还没选 → 提醒
-  if (!ME.class_id) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_noclass")) + "</div></div>"; return; }
-  if (ME.archived) { app.innerHTML = h + "<h1>📤 " + esc(t2("submit_h")) + '</h1><div class="card"><div class="err">' + esc(t2("st_arch")) + "</div></div>"; return; }
-  var ip = infoPair(esc(t2("st_home")));
-  h += '<div id="stTasks" class="card st-submit ' + (ME.in_class ? "glow" : "") + '" style="margin-top:8px"><div class="st-kicker">01 · ' + studentText("选择任务","CHOOSE TASK") + '</div><h2>' + esc(t2("task")) + '</h2>'
-    + '<div class="row" style="gap:8px">' + (ME.in_class ? '<span class="pill ok">' + esc(t2("st_in")) + "</span>" : '<span class="pill warn">' + esc(t2("st_home_s")) + "</span>" + ip.btn)
-    + "</div>" + (ME.in_class ? "" : ip.box)
-    + studentTodayTaskHTML(tasks,subd,curTask)
-    + '<div id="tkDesc" class="muted" style="display:none"></div><div class="st-kicker st-step">02 · ' + studentText("准备作品","PREPARE WORK") + '</div>'
-    + '<div id="sKindBox">' + subKindHTML(d) + "</div>"
+  var openLayer=v861CurrentLayer(), restoreLayer=(!force&&!STU.busy&&STU.renderContext===submissionContext()&&openLayer)?openLayer.id:"";
+  var h = '<div id="v861Page">' + v861TodayHead(tasks,subd);
+  if (typeof trTodayBanner === "function") h += trTodayBanner();
+  if (!ME.class_id || ME.archived) { app.innerHTML = h + '<div class="card"><div class="err">' + esc(t2(ME.archived?"st_arch":"st_noclass")) + "</div></div></div>"; return; }
+  h += '<div id="v861HelpNotice" role="status" class="v861-helpnotice" hidden></div><div id="v861Notice" role="status"></div><div class="v861-layout">'+v861TaskList(tasks,subd,curTask)+'<aside class="v861-aside">'+v861Activities()+(!ME.in_class&&typeof stuNextFill==="function"?'<div id="stNextClass"></div>':"")+'</aside></div></div>';
+  var ip=infoPair(esc(t2("st_home")));
+  h += '<div class="v861-layer" id="v861-submit-layer" hidden onclick="v861Backdrop(event)"><section class="v861-drawer" role="dialog" aria-modal="true" aria-labelledby="v861-submit-title">' + v861LayerHead("submit",studentText("提交作品","Submit work")) + '<div class="v861-drawerbody">'
+    + '<div class="row" style="gap:8px">' + (ME.in_class ? '<span class="pill ok">' + esc(t2("st_in")) + "</span>" : '<span class="pill warn">' + esc(t2("st_home_s")) + "</span>" + ip.btn) + '</div>' + (ME.in_class ? "" : ip.box)
+    + '<div id="stTaskHint" class="st-task-hint" role="status"></div><div id="tkDesc" hidden></div><div id="sKindBox">' + subKindHTML(d) + "</div>"
     + '<label class="keepck"><input type="checkbox" id="sKeep"' + (d.keep ? " checked" : "") + ' onchange="saveDraft()"> ' + esc(t4("keep")) + "</label>" + tipI(esc(t4("keep_tip")));
   // 不常用的收起来：板子、串口 Log、同组
   var board = d.board === "ESP32" ? "ESP32" : "Arduino Uno";
@@ -4711,19 +4712,19 @@ async function stuSubmit(force) {
     + (STU.mates.length ? STU.mates.map(function (n) { var on = STU.partners.indexOf(n) >= 0; return '<button class="chip' + (on ? " on" : "") + '" onclick="togglePartner(' + jsq(n) + ')">' + (on ? "✅ " : "") + esc(n) + "</button>"; }).join("") : '<span class="muted">' + esc(t2("pt_none")) + "</span>") + "</div>"
     + "<label>" + esc(t2("log")) + '</label><textarea class="code" id="sLog" style="min-height:90px" spellcheck="false" placeholder="' + esc(t2("log_ph")) + '" oninput="saveDraft()">' + esc(d.log || "") + "</textarea>";
   h += '<div style="margin:12px 0">' + foldHTML("sub:opts", false, head, body, "", STU.partners.length > 0) + "</div>";
-  h += '<div class="st-kicker st-step">03 · ' + studentText("检查并提交","CHECK AND SUBMIT") + '</div><button class="btn wide" style="margin-top:12px;padding:15px;font-size:16px" id="sSend" onclick="studentSubmitSelected(false)">' + esc(t2("send")) + '</button><div id="sMsg"></div></div>';
-  // 举手（问题写在这里）
-  h += '<div id="stHelp" class="card st-help" style="border-style:dashed;border-color:var(--warn)"><div class="row"><h2 style="margin:0">' + esc(t2("help_t")) + " " + tipI(esc(t2("help_hint2"))) + "</h2></div>"
-    + "<label>" + esc(t2("problem")) + '</label><input id="sProb" value="' + esc(d.problem || "") + '" placeholder="' + esc(t2("problem_ph")) + '" oninput="saveDraft()">'
-    + '<div id="helpBox"></div></div>';
+  h += '</div><div class="v861-drawerfoot"><div id="sMsg"></div><button class="btn wide" id="sSend" onclick="studentSubmitSelected(false)">' + esc(t2("send")) + '</button></div></section></div>';
+  // Keep the original problem field mounted for payload/draft and help RPCs.
+  h += '<div class="v861-layer v861-help-layer" id="v861-help-layer" hidden onclick="v861Backdrop(event)"><section class="v861-drawer" role="dialog" aria-modal="true" aria-labelledby="v861-help-title">' + v861LayerHead("help",t2("help_t")) + '<div class="v861-drawerbody" id="stHelp"><div id="v861HelpPet" class="v861-help-pet" aria-hidden="true">'+v861PetHTML(null)+'</div><div class="muted">'+esc(t2("help_hint2"))+'</div><label>' + esc(t2("problem")) + '</label><input id="sProb" value="' + esc(d.problem || "") + '" placeholder="' + esc(t2("problem_ph")) + '" oninput="saveDraft()"><div id="helpBox"></div></div></section></div>';
   if(STU.renderContext && STU.renderContext!==submissionContext() && (d.code || STU.mb.file)) STU.taskChanged=true;
   STU.renderContext=submissionContext();
   app.innerHTML = h;
+  if(openLayer&&!restoreLayer&&!force&&$("v861Notice")) $("v861Notice").textContent=studentText("课堂状态已更新，请重新选择任务并核对草稿。","Classroom status updated. Select your task again and check the draft.");
   if(d.task && d.task!==curTask)STU.taskChanged=true;
   STU.draftTask = (document.querySelector('input[name="task"]:checked') || {}).value || "";
-  pickTask(true); studentUpdateTaskHint(false);
+  pickTask(true); studentUpdateTaskHint(false); v861DrawerTitle();
   refreshQuizBanner(); refreshDailyBanner(false); if (typeof refreshPracBanner === "function") refreshPracBanner();
-  paintHelp();
+  if (!ME.in_class && typeof stuNextFill === "function") stuNextFill();
+  paintHelp(); v861LoadPet(); if(restoreLayer)v861RestorePanel(restoreLayer);
   clearInterval(STU.meTimer);
   STU.meTimer = setInterval(async function () {
     if (STU.busy || STU.todayBusy || STU.confirmTask || location.hash !== "#/s/submit" || !ME || ME.role !== "student" || document.visibilityState !== "visible") return;
@@ -4746,7 +4747,8 @@ function stuSubmitHeadRefresh() {
 function sentFx(sub, title, icon) {
   var el = document.createElement("div");
   el.className = "sentfx";
-  el.innerHTML = "<div><i>" + (icon || "✅") + "</i><b>" + esc(title || t2("sent_fx")) + "</b><small>" + esc(sub) + "</small></div>";
+  var art=ME&&ME.role==="student"&&location.hash==="#/s/submit"?'<span class="v861-feedback-pet v861-pet-react">'+v861PetHTML(v861PetData())+(icon?'<span class="v861-feedback-badge" aria-hidden="true"></span>':'')+'</span>':"<i>"+(icon||"✅")+"</i>";
+  el.innerHTML = "<div>"+art+"<b>" + esc(title || t2("sent_fx")) + "</b><small>" + esc(sub) + "</small></div>";
   el.onclick = function () { el.remove(); };
   document.body.appendChild(el);
   var ms = icon ? 2600 : 1400;
@@ -4777,6 +4779,8 @@ function submissionUncertain(key, value) {
 }
 function submissionMessage(text, bad) {
   var msg = $("sMsg");
+  var panel=$("v861-submit-layer"), notice=$("v861Notice");
+  if (location.hash === "#/s/submit" && panel && panel.hidden && notice) msg=notice;
   if (location.hash === "#/s/submit" && msg) msg.innerHTML = '<div role="status" class="' + (bad ? "err" : "okbox") + '" style="white-space:pre-line">' + esc(text) + '</div>';
   else toast(text, bad);
 }
@@ -4881,6 +4885,7 @@ async function submitWork(demo) {
 }
 function paintHelp() {
   var box = $("helpBox"); if (!box) return;
+  v861HelpStatus();
   var hs = STU.help || { status: "none" };
   clearTimeout(STU.helpTimer);
   if(STU.helpBusy) { box.innerHTML='<div role="status" class="muted">'+ studentText("正在确认举手状态…","Updating help status…") +'</div>'; return; }
@@ -5489,7 +5494,7 @@ function beepStu() {
     o.frequency.setValueAtTime(1320, ac.currentTime + 0.12); o.stop(ac.currentTime + 0.25); } catch (e) {}
 }
 function whoHTML() {
-  return '<div class="who p53-who"><span class="p53-avatar" aria-hidden="true"><span class="ui-glyph" data-ui-icon="users"></span></span><div class="p53-who-main"><div class="muted">' + esc(tx("you_are")) + "</div><b>" + esc(ME.name) + '</b> <span class="lvl">' + esc(ME.level) + '</span><div class="muted">' + esc(ME.class_name || tx("no_class")) + "</div>" + whoWeekHTML() + '</div><span class="sp"></span><button class="btn ghost sm" onclick="studentLogoutAsk()">' + esc(tx("not_me")) + "</button></div>";
+  return '<div class="who p53-who"><span class="p53-avatar" aria-hidden="true"><span class="ui-glyph" data-ui-icon="users"></span></span><div class="p53-who-main"><div class="muted">' + esc(tx("you_are")) + "</div><b>" + esc(ME.name) + '</b> <span class="lvl">' + esc(ME.level) + '</span><div class="muted">' + esc(ME.class_name || tx("no_class")) + "</div>" + whoWeekHTML() + '</div></div>';
 }
 // 「你是 XXX」卡里的「这周上第几周」：交 Code、进度、文件、更多、挑战页都看得到
 function whoWeekHTML() {
