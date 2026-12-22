@@ -462,8 +462,8 @@
       return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')">'+dynamicFace(item,gap,far)+'</g>';
     }
     let g=equipmentArt('face',item,factory);if(!g)return '';
-    const fa=WEARFIX.face[item]||[0,0,1];
-    return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n((item==='visor'?s*.91:s)*fa[2])+' '+n(q*fa[2])+') translate('+(-100+fa[0])+' '+(-99+fa[1])+')">'+g+'</g>';
+    const fa=((WEARFIX.faceSp||{})[id]||{})[item]||WEARFIX.face[item]||[0,0,1],qq=fa[3]?s:q;
+    return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n((item==='visor'?s*.91:s)*fa[2])+' '+n(qq*fa[2])+') translate('+(-100+fa[0])+' '+(-99+fa[1])+')">'+g+'</g>';
   }
   // The toy/robot tool is an independent floor prop, never part of the actor.
   function floorToy(id,bot){
@@ -488,7 +488,7 @@
   // awayBack: back gear seen from behind starts at the shoulders.
   // neck: per-species [dx,dy,scale]; belt: torso mix [bodyX,bodyY,dx,dy,scale];
   // face: per-item [dx,dy,scale] in accessory space (eyepatch on the near eye).
-  const WEARFIX={awayBack:[0,-6,1.2,.6],awaySp:{cat:[0,-4,1],dog:[0,-4,1],rabbit:[0,-14,1.05],mecha:[0,-18,1]},awayBaby:[0,-10,1.15],neck:{rabbit:[0,-12,1],mecha:[0,-12,1],dog:[0,-4,1]},belt:[.85,.75,0,0,.85],beltStatic:[.45,.6,0,0,.8],face:{eyepatch:[-46,2,.58],mustache:[20,4,.7]}};
+  const WEARFIX={"awayBack":[0,-6,1.2,0.6],"awaySp":{"cat":[0,-4,1],"dog":[0,-4,1],"rabbit":[0,-14,1.05],"mecha":[0,-18,1]},"awayBaby":[0,-10,1.15],"belt":[0.85,0.75,0,0,0.85],"hatSp":{"cat":[0,6,1],"rabbit":[0,6,1]},"hatItem":{"flower":[2,5,1.2]},"neckItem":{"tie":[0,7,1,1],"medal":[0,7,1,1],"mentor":[0,7,1,1],"garland":[0,6,1,1],"b_diamond":[0,2,1,1.35]},"beltStatic":[0.45,0.45,0,0,0.8],"face":{"eyepatch":[-46,2,0.58],"mustache":[18,0,0.95,1],"armor":[0,0,1]},"neck":{"rabbit":[0,-12,1],"mecha":[0,-12,1],"dog":[0,-4,1],"mechdog":[8,0,1],"robot":[3,0,1],"tank":[4,2,1]},"neckSkew":{"robot":[-6,0.88],"mechdog":[-10,0.75],"tank":[-4,0.85],"mecha":[0,0.95]},"faceSp":{"robot":{"armor":[0,22,0.8]},"tank":{"armor":[0,22,0.8]},"mecha":{"armor":[0,14,0.85]},"mechdog":{"armor":[6,22,0.75]}}};
   const backFit={cape:[-8,-9,.95],wings:[-4,-13,1],jetwing:[-4,-10,1],jetpack:[-9,-7,1],plasma:[-9,-7,1],solar:[-4,-11,1],b_flame:[-4,-10,1],rainbow:[-4,-13,1]};
   function wardrobe(p,frame=-1,away=false,rig=false){
     // V8.5.5: the back slot is retired; ignore any stale back item still in wear.
@@ -496,10 +496,10 @@
     if(!factory)return {back:'',front:''};
     const stage=formStage(p),a=anchorRow(id,frame,rig,away),geom=evolutionGeometry(id,stage,frame,rig,away);
     const [hx,hy,fx,fy,nx,ny,bx,by,scale]=a, k=192/132;
-    const layer=(slot,x,y,ox,oy,s=scale)=>{
+    const layer=(slot,x,y,ox,oy,s=scale,sk=null)=>{
       const g=equipmentArt(slot,w[slot],factory);if(!g)return '';
       const q=geom.map(x*k,y*k),fit=s*(slot==='hat'?geom.head:geom.body);
-      return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+') scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
+      return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+')'+(sk?' skewY('+sk[0]+') scale('+sk[1]+' 1)':'')+' scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
     };
     const wideBack=['wings','rainbow','jetwing','b_flame'].includes(w.back);
     const quad=['cat','dog','rabbit','mechdog'].includes(id);
@@ -515,10 +515,11 @@
     const belt=w.neck==='toolbelt';
     // A belt belongs on the torso, not the neck; four-legged species use
     // the torso anchors and a smaller band, including in the sleep pose.
-    const nd=(WF.neck||{})[id]||[0,0,1],bm=(frame===-1&&WF.beltStatic)||WF.belt;
+    const nd=(WF.neck||{})[id]||[0,0,1],ni=(['cat','dog','rabbit'].includes(id)&&(WF.neckItem||{})[w.neck])||[0,0,1,1],ns0=(WF.neckSkew||{})[id]||[0,1],ns=(ns0[0]||ns0[1]!==1||(ni[3]||1)!==1)?[ns0[0],ns0[1]*(ni[3]||1)]:null,bm=(frame===-1&&WF.beltStatic)||WF.belt;
     const neck=belt&&quad?layer('neck',bx*bm[0]+nx*(1-bm[0])+bm[2],by*bm[1]+ny*(1-bm[1])+bm[3],100,155,scale*bm[4]):
-      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx+nd[0],ny+nd[1],100,140,scale*nd[2]);
-    const hatG=layer('hat',hx+(fittedHat?9:0),hy+(fittedHat?1:0),100,56,scale*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1));
+      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx+nd[0]+ni[0],ny+nd[1]+ni[1],100,140,scale*nd[2]*ni[2],ns);
+    const hs=(WF.hatSp||{})[id]||[0,0,1],hi=(['cat','dog','rabbit'].includes(id)&&(WF.hatItem||{})[w.hat])||[0,0,1];
+    const hatG=layer('hat',hx+(fittedHat?9:0)+hs[0]+hi[0],hy+(fittedHat?1:0)+hs[1]+hi[1],100,56,scale*hs[2]*hi[2]*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1));
     const front=hatG+
       (away?'':fittedFace(id,frame,rig,w.face,factory,stage)+neck);
     // Curled sleep pose: neck and back gear are tucked away; hat and face stay.
