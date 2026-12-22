@@ -488,7 +488,7 @@
   // awayBack: back gear seen from behind starts at the shoulders.
   // neck: per-species [dx,dy,scale]; belt: torso mix [bodyX,bodyY,dx,dy,scale];
   // face: per-item [dx,dy,scale] in accessory space (eyepatch on the near eye).
-  const WEARFIX={awayBack:[0,-16,1],neck:{rabbit:[0,-12,1],mecha:[0,-12,1],dog:[0,-4,1]},belt:[.85,.75,0,0,.85],face:{eyepatch:[-34,4,.75],mustache:[14,12,.85]}};
+  const WEARFIX={awayBack:[0,-6,1.2,.6],awaySp:{cat:[0,-4,1],dog:[0,-4,1],rabbit:[0,-14,1.05],mecha:[0,-18,1]},awayBaby:[0,-10,1.15],neck:{rabbit:[0,-12,1],mecha:[0,-12,1],dog:[0,-4,1]},belt:[.85,.75,0,0,.85],face:{eyepatch:[-34,4,.75],mustache:[14,12,.85]}};
   const backFit={cape:[-8,-9,.95],wings:[-4,-13,1],jetwing:[-4,-10,1],jetpack:[-9,-7,1],plasma:[-9,-7,1],solar:[-4,-11,1],b_flame:[-4,-10,1],rainbow:[-4,-13,1]};
   function wardrobe(p,frame=-1,away=false,rig=false){
     const id=species.includes(p.species)?p.species:'dog', w=p.wear||{}, factory=window.IOTPET.accessory;
@@ -505,8 +505,11 @@
     // V8.5.1: back gear starts at the shoulders and peeks out behind the body.
     // Side-view animals get the extra backward shift; front-facing bots only lift.
     const bf=away?null:backFit[w.back],nap=frame===6?.45:frame===-1?1.7:1,bdx=bf?(quad?bf[0]:bf[0]*.25)*nap:0,bdy=bf?bf[1]*nap:0;
-    const WF=WEARFIX,ab=away?(WF.awayBack||[0,0,1]):[0,0,1];
-    const back=layer('back',bx+bdx+ab[0],by+bdy+ab[1],100,150,scale*(away?ab[2]:wideBack?1.06:1.31)*(bf?bf[2]*(frame===-1?1.12:1):1));
+    const WF=WEARFIX,AW=WF.awayBack,ab=away?AW:[0,0,1,0];
+    // From behind, hang the gear from the neck line (mix toward the neck anchor).
+    const ax=away?bx*(1-ab[3])+nx*ab[3]:bx,ay=away?by*(1-ab[3])+ny*ab[3]:by;
+    const asp=away?(WF.awaySp[id]||[0,0,1]):[0,0,1],ase=away&&stage<2?WF.awayBaby:[0,0,1];
+    const back=layer('back',ax+bdx+ab[0]+asp[0]+ase[0],ay+bdy+ab[1]+asp[1]+ase[1],100,150,scale*(away?ab[2]*asp[2]*ase[2]:wideBack?1.06:1.31)*(bf?bf[2]*(frame===-1?1.12:1):1));
     const fittedHat=id==='mechdog'&&frame===-1&&w.hat&&w.hat!=='flower';
     const belt=w.neck==='toolbelt';
     // A belt belongs on the torso, not the neck; four-legged species use
@@ -514,8 +517,11 @@
     const nd=(WF.neck||{})[id]||[0,0,1],bm=WF.belt||[.60,.68,0,0,.95];
     const neck=belt&&quad?layer('neck',bx*bm[0]+nx*(1-bm[0])+bm[2],by*bm[1]+ny*(1-bm[1])+bm[3],100,155,scale*bm[4]):
       belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx+nd[0],ny+nd[1],100,140,scale*nd[2]);
-    const front=layer('hat',hx+(fittedHat?9:0),hy+(fittedHat?1:0),100,56,scale*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1))+
+    const hatG=layer('hat',hx+(fittedHat?9:0),hy+(fittedHat?1:0),100,56,scale*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1));
+    const front=hatG+
       (away?'':fittedFace(id,frame,rig,w.face,factory,stage)+neck);
+    // Curled sleep pose: neck and back gear are tucked away; hat and face stay.
+    if(frame===6)return {back:'',front:hatG+fittedFace(id,frame,rig,w.face,factory,stage)};
     return {back:away?'':back,front:(away?back:'')+front};
   }
   function wearSVG(name,g){return '<svg class="p63-wear p63-wear-'+name+'" viewBox="0 0 192 192" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">'+g+'</svg>';}
