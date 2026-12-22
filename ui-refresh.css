@@ -1980,3 +1980,11 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 @media(min-width:720px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1250px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:340px){.v862-weekly-materials .v862-resource-link{gap:5px;padding:7px 6px;font-size:12px}}
+
+/* V9：宠物来问（每日 3 题）+ 技能状态 */
+.v9-ask{display:flex;gap:10px;align-items:flex-end;margin:6px 0 8px}
+.v9-ask-pet{width:48px;height:48px;object-fit:contain;flex:none}
+.v9-ask-emoji{display:grid;place-items:center;font-size:30px}
+.v9-bub{position:relative;background:var(--accent-soft,#eef2ff);border:1px solid var(--line,#e5e7eb);border-radius:14px 14px 14px 4px;padding:8px 12px;line-height:1.5;font-size:14px}
+.v9-skillsum{margin-top:8px;font-size:13px;color:var(--ink2,#475569)}
+.v9-skillsum a{margin-left:6px;font-weight:600}

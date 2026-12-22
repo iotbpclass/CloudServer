@@ -121,10 +121,12 @@
     return '<g class="p64-lighting" aria-hidden="true" pointer-events="none">'+defs+'<g clip-path="url(#p64-floor)">'+lights+'</g></g>';
   }
   function growth(p){
-    const stages=window.IOTPET.STAGES.map(s=>s[0]),n=clamp(Math.floor(Number(p.stage)||0),0,4);
-    const value=Number(p.xp),xp=Number.isFinite(value)?Math.max(0,value):0,bot=mechanical(p.species);
+    // V9: real students grow by skills learned (server sends p.skills); demo pets keep the star thresholds.
+    const sk=p.skills&&typeof p.skills==='object'?p.skills:null;
+    const stages=sk?[0,3,8,16,28]:window.IOTPET.STAGES.map(s=>s[0]),n=clamp(Math.floor(Number(p.stage)||0),0,4);
+    const value=Number(sk?sk.learned:p.xp),xp=Number.isFinite(value)?Math.max(0,value):0,bot=mechanical(p.species);
     const names=bot?['Parts','Prototype','Test model','Production','Ultimate']:['Baby','Junior','Young','Adult','IoT engineer'];
-    return {stage:n,xp,thresholds:stages,scales:[.86,.9,.9,.96,1],names:stages.map((_,i)=>L(window.IOTPET.stageName(p,i),names[i])),progress:n===4?100:clamp(Math.round((xp-stages[n])/(stages[n+1]-stages[n])*100),0,100),image:formAsset(species.includes(p.species)?p.species:'dog',n),images:stages.map((_,i)=>formAsset(species.includes(p.species)?p.species:'dog',i))};
+    return {stage:n,xp,unit:sk?'skill':'star',skills:sk,thresholds:stages,scales:[.86,.9,.9,.96,1],names:stages.map((_,i)=>L(window.IOTPET.stageName(p,i),names[i])),progress:n===4?100:clamp(Math.round((xp-stages[n])/(stages[n+1]-stages[n])*100),0,100),image:formAsset(species.includes(p.species)?p.species:'dog',n),images:stages.map((_,i)=>formAsset(species.includes(p.species)?p.species:'dog',i))};
   }
   function bowl(){
     return '<g class="p5-bowl" transform="translate(305 320)" pointer-events="none"><ellipse cy="3" rx="28" ry="9" fill="#5b413c" opacity=".15"/><path d="M-24 -12Q-22 6-15 8Q0 13 15 8Q22 6 24-12Z" fill="#91b9a0" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="24" ry="10" fill="#f9e5c6" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="17" ry="6" fill="#9e7759"/><g fill="#b98b62"><circle cx="-8" cy="-14" r="3"/><circle cx="3" cy="-10" r="3"/><circle cx="10" cy="-14" r="3"/><circle cx="-2" cy="-15" r="3"/></g></g>';

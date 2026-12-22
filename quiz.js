@@ -934,9 +934,35 @@ async function dailyLoad() {
   DD = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
   dailyDraw();
 }
+/* V9：每日 3 题 = 宠物来问你（学生是宠物的老师） */
+function dailyPetImg() {
+  var p = DD && DD.pet;
+  if (p && window.PetRoom4B && PetRoom4B.formAsset) return '<img class="v9-ask-pet" alt="" src="' + esc(PetRoom4B.formAsset(p.species, p.stage || 0)) + '">';
+  return '<span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span>';
+}
+function dailyAskText(q) {
+  var t = q.topic || q.week, s = q.skill;
+  if (q.src === "技能" && s === "gone") return dT("主人，「" + t + "」我忘光了……再教我一次！", "I totally forgot \"" + t + "\"… teach me again!");
+  if (q.src === "技能") return dT("主人，「" + t + "」我快忘了……", "I'm forgetting \"" + t + "\"…");
+  if (q.src === "复习") return dT("上次这题我学歪了，再教我一次？（「" + t + "」）", "I got this one wrong last time — teach me again? (\"" + t + "\")");
+  if (q.src === "新技能" || s === "new") return dT("主人，教我「" + t + "」！", "Teach me \"" + t + "\"!");
+  return dT("考考你「" + t + "」～", "Quiz time: \"" + t + "\"~");
+}
+function dailyReact(res, t) {
+  var m = {
+    learned: dT("学会了「" + t + "」！明天再问你", "I learned \"" + t + "\"! I'll ask again tomorrow"),
+    up: dT("记得更牢了！过几天再复习", "Locked in! Let's review in a few days"),
+    early: dT("嗯嗯，我还记得～", "Yep, I still remember~"),
+    reset: dT("啊……我学歪了，明天再问你", "Oops… I learned it wrong. Again tomorrow"),
+    none: dT("我还是不懂，下次再教我", "Still don't get it — teach me next time"),
+    same: dT("今天已经教过这个了～", "We already did this one today~")
+  };
+  return m[res] || "";
+}
+function dailyAskHTML(text) { return '<div class="v9-ask">' + dailyPetImg() + '<div class="v9-bub">' + esc(text) + "</div></div>"; }
 function dailyHead() {
-  return '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">📝 ' + dT("每日 3 题", "Daily 3") + "</h1>"
-    + tipI(esc(dT("每天从你上过的周抽 3 题。每答对 1 题 +3 ⚡，全对宠物长大一点。答错的题过两天会再考你一次。", "3 questions a day from weeks you've had. +3 ⚡ per right answer, all right = your pet grows. Missed ones come back in 2 days.")))
+  return '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">📝 ' + dT("每日 3 题 · 教宠物", "Daily 3 · Teach your pet") + "</h1>"
+    + tipI(esc(dT("宠物每天来问你 3 题：它快忘了的先问，再来是你上次答错的，然后是它还没学会的周。答对就教会它（同一周答对一半以上），每对 1 题 +3 ⚡。", "Your pet asks 3 questions a day: things it's forgetting first, then ones you missed, then weeks it hasn't learned. Right answers teach it (half or more for a week). +3 ⚡ per right answer.")))
     + '<span class="sp"></span>' + (DD && DD.streak ? '<span class="pill warn">🔥 ' + dT("连续 " + DD.streak + " 天", DD.streak + "-day streak") + "</span>" : "") + "</div>";
 }
 function dailyDraw(keep) {
@@ -944,12 +970,19 @@ function dailyDraw(keep) {
   if (!DD || !DD.ok) { v.innerHTML = dailyHead() + '<div class="bad" style="margin-top:12px">' + esc((DD && DD.error) || dT("读不到，请重新整理。", "Couldn't load. Please refresh.")) + "</div>"; return; }
   var h = dailyHead();
   if (DD.done) {
-    h += '<div class="score"><b>' + DD.score + " / " + DD.total + "</b><span>" + (DD.bones ? "🐾 +" + DD.bones + " ⚡" : dT("这次没拿到能量，明天加油", "No bones this time — try again tomorrow")) + (DD.xp ? dT("　🎉 全对！宠物长大一点", "　🎉 All right! Your pet grew") : "") + "</span></div>";
+    h += '<div class="score"><b>' + DD.score + " / " + DD.total + "</b><span>" + (DD.bones ? "🐾 +" + DD.bones + " ⚡" : dT("这次没拿到能量，明天加油", "No bones this time — try again tomorrow")) + (DD.xp ? dT("　🎉 全对！", "　🎉 All right!") : "") + "</span></div>";
+    var SK = {}, nNew = 0, nRev = 0; (DD.skills || []).forEach(function (s) { SK[s.week] = s; if (s.res === "learned") nNew++; else if (s.res === "up" || s.res === "reset" || s.res === "early") nRev++; });
+    var sum = [];
+    if (nNew) sum.push(dT("教会我 " + nNew + " 个新技能", "taught me " + nNew + " new skill(s)"));
+    if (nRev) sum.push(dT("帮我复习了 " + nRev + " 个", "reviewed " + nRev + " with me"));
+    if (sum.length) h += dailyAskHTML(dT("今天", "Today you ") + sum.join(dT("，", " and ")) + dT("！谢谢主人～", "! Thanks~"));
+    var shown = {};
     (DD.review || []).forEach(function (q, i) {
-      h += '<div class="q ' + (q.right ? "ok" : "bad") + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.src === "复习" ? dT("复习", "Review") : dT("每日", "Daily")) + "（" + esc(q.week) + "）</b></div><div class=\"qt\">" + esc(q.q) + "</div>"
+      var sk = SK[q.week], react = sk && !shown[q.week] ? dailyReact(sk.res, q.topic || q.week) : ""; if (sk) shown[q.week] = 1;
+      h += '<div class="q ' + (q.right ? "ok" : "bad") + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b></div>" + (react ? dailyAskHTML(react) : "") + "<div class=\"qt\">" + esc(q.q) + "</div>"
         + '<div class="res ' + (q.right ? "ok" : "bad") + '">' + (q.right ? dT("✅ 答对了", "✅ Correct") : dT("❌ 你的答案：", "❌ Your answer: ") + esc(q.answer || dT("（没答）", "(blank)"))) + "</div>"
         + (q.right ? "" : '<div class="res ok">' + dT("正确答案：", "Answer: ") + esc(q.correct) + "</div>")
-        + (q.right ? "" : '<div class="muted" style="margin-top:4px">🔁 ' + dT("这题两天后会再考你一次", "This one comes back in 2 days") + "</div>")
+
         + (q.why ? '<div class="why">💡 ' + esc(q.why) + "</div>" : "") + "</div>";
     });
     h += '<div class="empty" style="margin-top:10px">' + dT("今天的做完了，明天再来！", "Done for today — see you tomorrow!") + '</div><button class="btn wide ghost" onclick="go(\'#/s/pet\')">🐾 ' + dT("去看宠物", "Go to my pet") + "</button>";
@@ -959,7 +992,7 @@ function dailyDraw(keep) {
   h+='<div class="g4-wire-progress" id="g4DailyProgress" role="status">'+dT("已答 ","Answered ")+count+" / "+(DD.qs||[]).length+'<div class="g4-meter"><i style="width:'+((DD.qs||[]).length?count/DD.qs.length*100:0)+'%"></i></div></div>';
   (DD.qs || []).forEach(function (q, i) {
     var has = DANS[i] != null && String(DANS[i]).trim();
-    h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.src === "复习" ? dT("复习", "Review") : dT("每日", "Daily")) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div><div class="qt">' + esc(q.q) + "</div>";
+    h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div>' + dailyAskHTML(dailyAskText(q)) + '<div class="qt">' + esc(q.q) + "</div>";
     if (q.type === "mc") h += '<div class="ch">' + q.choices.map(function (c) { return '<button class="' + (DANS[i] === c ? "on" : "") + '"  '+(DBUSY?"disabled":"")+' onclick="dailyPick(' + i + "," + esc(JSON.stringify(c)) + ')">' + esc(c) + "</button>"; }).join("") + "</div>";
     else h += '<input '+(DBUSY?"disabled":"")+' value="' + esc(DANS[i] || "") + '" placeholder="' + dT("打你的答案", "Type your answer") + '" oninput="DANS[' + i + ']=this.value;var e=$(\'dq' + i + '\');if(e)e.classList.toggle(\'answered\',!!this.value.trim());dailyProgress()">';
     h += "</div>";
