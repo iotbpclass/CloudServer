@@ -961,10 +961,11 @@ function dailyDraw(keep) {
   var h = dailyHead();
   if (DD.done) {
     h += '<div class="score"><b>' + DD.score + " / " + DD.total + "</b><span>" + (DD.bones ? "🐾 +" + DD.bones + " ⚡" : dT("这次没拿到能量，明天加油", "No bones this time — try again tomorrow")) + (DD.xp ? dT("　🎉 全对！", "　🎉 All right!") : "") + "</span></div>";
-    var SK = {}, nNew = 0, nRev = 0; (DD.skills || []).forEach(function (s) { SK[s.week] = s; if (s.res === "learned") nNew++; else if (s.res === "up" || s.res === "reset" || s.res === "early") nRev++; });
+    var SK = {}, nNew = 0, nRev = 0, nBad = 0; (DD.skills || []).forEach(function (s) { SK[s.week] = s; if (s.res === "learned") nNew++; else if (s.res === "up" || s.res === "early") nRev++; else if (s.res === "reset") nBad++; });
     var sum = [];
     if (nNew) sum.push(dT("教会我 " + nNew + " 个新技能", "taught me " + nNew + " new skill(s)"));
     if (nRev) sum.push(dT("帮我复习了 " + nRev + " 个", "reviewed " + nRev + " with me"));
+    if (nBad) sum.push(dT("有 " + nBad + " 个我学歪了", nBad + " I got mixed up"));
     if (sum.length) h += dailyAskHTML(dailySay("summary", "", "sum", sum.join(dT("，", " and "))));
     var shown = {};
     (DD.review || []).forEach(function (q, i) {
