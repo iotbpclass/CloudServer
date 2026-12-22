@@ -1962,3 +1962,21 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
   #v861Page .v861-pet-slot{width:58px;height:58px}
 }
 @media(prefers-reduced-motion:reduce){#v861Page .v861-hero-art,.v861-pet-react{animation:none!important}}
+
+/* V8.6.2 — weekly classroom resources (student only).
+   Same rounded, low-saturation action tiles as the V8.6.1 learning workspace. */
+.v862-weekly-materials .p52-sectionhead h2{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.v862-weekly-materials .p52-sectionhead h2>.ui-glyph{color:var(--accent);width:20px;height:20px;flex:none}
+.v862-weekly-materials .crs-wk{min-width:0;padding:13px;border-radius:16px}
+.v862-weekly-materials .crs-hd{align-items:baseline}
+.v862-weekly-materials .crs-hd .t b{overflow-wrap:anywhere}
+.v862-weekly-materials .v862-resource-label{margin:12px 0 0;font-size:12px;font-weight:700;color:var(--ink2)}
+.v862-weekly-materials .v862-resource-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.v862-weekly-materials .v862-resource-link{display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;padding:8px 10px;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--ink);font-size:13px;font-weight:700;line-height:1.3;text-decoration:none;transition:border-color .15s,background .15s}
+.v862-weekly-materials .v862-resource-link>.ui-glyph{width:19px;height:19px;color:var(--accent);flex:none}
+.v862-weekly-materials .v862-resource-link>span:last-child{min-width:0;overflow-wrap:anywhere}
+.v862-weekly-materials .v862-resource-link:hover,.v862-weekly-materials .v862-resource-link:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+.v862-weekly-materials .v862-resource-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(min-width:720px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1250px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:340px){.v862-weekly-materials .v862-resource-link{gap:5px;padding:7px 6px;font-size:12px}}
