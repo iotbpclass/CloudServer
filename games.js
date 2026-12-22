@@ -606,7 +606,7 @@ function petDraw(){
   if(PD.sale){ var zhe=(10-PD.sale.pct/10).toFixed(PD.sale.pct%10?1:0).replace(/\.0$/,''), left=PD.sale.until?Math.floor((new Date(PD.sale.until+'T23:59:59+08:00')-new Date())/86400000):null;
     h+='<div class="salebn" onclick="PTAB=\'hat\';petDraw();setTimeout(function(){var e=document.querySelector(\'.shop\');if(e)e.scrollIntoView({behavior:\'smooth\'});},50)"><div class="sb-l">🎉</div><div class="sb-m"><b>'+cT('全场 '+zhe+' 折！',PD.sale.pct+'% off everything!')+'</b><span>'+cT('所有装扮、家具便宜 '+PD.sale.pct+'%','All outfits and furniture '+PD.sale.pct+'% off')+(PD.sale.food?cT('，连食物也打折',', food too'):'')+(PD.sale.until?'　·　'+cT('有效期至 ','Until ')+esc(PD.sale.until):'')+'</span></div><div class="sb-r">'+cT('去逛 ›','Shop ›')+'</div></div>'; }
   var splitLayout=!PEDIT||p.hospital;
-  if(splitLayout) h+='<div class="v841-layout"><section class="v841-scene">';
+  if(splitLayout) h+='<div class="v841-layout"><div class="v842-shopping"><section class="v841-scene">';
   h+='<div class="p4b-room-heading"><div><small>'+cT('学习伙伴空间','Companion space')+'</small><b>'+(BOT?cT('科技实验室','Tech lab'):cT('温馨小屋','Pet cottage'))+'</b></div><span class="pill">'+(PetRoom4B.icon(BOT?'energy':'pet')+esc(IOTPET.stageName(p,s)))+'</span></div>'+ '<div class="room'+(p.hospital?' hosp':' p4b-room '+(BOT?'p4b-tech':'p4b-cottage'))+(PEDIT?' editing':'')+(!p.hospital&&PetRoom4B.nightDefault(hr)?' p4b-night':'')+((p.bond_lv||1)>=5?' neon':'')+'" data-night="'+PetRoom4B.nightDefault(hr)+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT,BOT,PetRoom4B.nightDefault(hr))+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" '+(p.hospital?'onclick="petPoke()"':'')+' id="petEl">'+(p.hospital?IOTPET.svg(p,{size:300}):PetRoom4B.character(p,false))+'</div></div>'+(!p.hospital?'<svg class="p6-foreground" aria-hidden="true" viewBox="0 '+PetRoom4B.top+' 800 '+PetRoom4B.height+'"></svg>':'')+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
   if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
   // E06：常用的（走动 / 休息 / 互动 / 布置）放外面；夜晚、原装扮、说明收进「⋯ 更多」。按钮还是同一组 data-control，pet-room.js 照样认得到
@@ -619,9 +619,7 @@ function petDraw(){
   h+='<div class="pbar v84-pbar">'+
      '<div><small>'+PetRoom4B.icon('heart')+cT('健康','Health')+'</small><div class="hp">'+hpStr(p)+'</div><small>'+cT('每天自然饿 −3%｜吃东西、过 Boss 关会回来','−3% hunger each day | food and Boss wins bring it back')+'</small></div>'+
      '<div><small>'+PetRoom4B.icon('energy')+cT('能量','Energy')+'</small><b>⚡ '+p.bones+'</b><small>'+cT('1 颗星 = 10 ⚡','1 star = 10 ⚡')+'</small></div></div>';
-  h+=petGrowthHTML(p);
-  if(typeof bondBar==='function') h+=bondBar(p);
-  if(splitLayout) h+='</section><section class="v841-shop">';
+  if(splitLayout) h+='<div class="v841-shop">';
   var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['hat','📡 '+cT('头部零件','Head')],['neck','⚙️ '+cT('胸口','Chest')],['face','🥽 '+cT('面罩','Visor')],['back','🚀 '+cT('推进器','Thrusters')],['toy','🔧 '+cT('工具','Tools')]]
               :[['food','🍖 '+cT('食物','Food')],['hat','🎩 '+cT('帽子','Hats')],['neck','🎀 '+cT('脖子','Neck')],['face','👓 '+cT('脸','Face')],['back','🦸 '+cT('背后','Back')],['toy','⚽ '+cT('玩具','Toys')]];
   var rtabs=BOT?[['paper','🧱 '+cT('墙板','Wall panels')],['wall','🖥️ '+cT('墙上','On the wall')],['furn','⚙️ '+cT('设备','Equipment')],['bed','🔋 '+cT('充电舱','Charging pod')],['rug','▧ '+cT('地板','Floor')]]:[['paper','🧱 '+cT('墙纸','Wallpaper')],['wall','🖼️ '+cT('墙上','On the wall')],['furn','🪴 '+cT('家具','Furniture')],['bed','🛏️ '+cT('小窝','Bed')],['rug','🟫 '+cT('地毯','Rugs')]];
@@ -656,6 +654,9 @@ function petDraw(){
   });
   h+='</div>';
   if(PTAB!=='food') h+='<div class="rules" id="psEmpty" hidden>'+cT('没有符合的东西。换个名字，或按「全部」。','Nothing matches. Try another name or tap "All".')+'</div>';
+  if(splitLayout) h+='</div></section></div><section class="v842-records">';
+  h+=petGrowthHTML(p);
+  if(typeof bondBar==='function') h+=bondBar(p);
   h+='<div class="log"><b>📖 '+cT(esc(p.name)+' 的日记',esc(p.name)+"'s diary")+'</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(petLogText(x.msg))+'</div>'; }).join('')+'</div>';
   h+='<div class="rules">'+cT('<b>怎样照顾它？</b><br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！','<b>How to look after it</b><br>⚡ <b>Earn energy</b>: 📝 Daily 3 (+3 per right answer), 🕵️ detective / 🔌 wiring (+20 on first try), ✅ project check (basic +30, each challenge +20), 📝 class quiz (+3 per right answer), ⭐ mini games (1 star = 10)<br>❤️ <b>Health</b>: −3% hunger each day; food brings it back; beating a mini-game Boss +10%, passing a project challenge +10%<br>💔 Losing a mini-game Boss −10%; each wrong answer in a class Boss battle −3%, a Boss explosion −10%<br>🏥 At 0% health it goes to hospital: get 2 right in Daily 3, pass one detective / wiring challenge, or beat a mini-game Boss to bring it home<br>🏠 Energy also buys wallpaper, furniture, beds and rugs — decorate the room your way<br>😊 Mistakes in Daily 3, detective, wiring and practice never cost health — try freely!')+'</div>';
   if(splitLayout) h+='</section></div>';
