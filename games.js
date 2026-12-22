@@ -87,13 +87,15 @@ async function stuGames() {
     : '<span class="pv" style="font-size:44px">🥚</span><div class="sp"><b>' + esc(gx("g_adopt")) + "</b>" + (pd.stars ? '<div class="muted">⭐ ' + pd.stars + " → " + (pd.stars * 10) + " ⚡</div>" : "") + "</div><span>›</span>") + "</div>";
   if (!MYGAMES.has_class) h += '<div class="card"><div class="err">' + esc(gx("g_noclass")) + "</div></div>";
   else if (!list.length) h += '<div class="card"><div class="empty">' + esc(gx("g_none")) + "</div></div>";
+  h += '<div class="v85-game-grid">';
   list.forEach(function (g) {
     var stars = g.total ? "⭐ " + g.stars + " / " + g.total : "⭐ " + g.stars;
-    h += '<div class="card gamerow"><div class="gno">' + order[g.id] + '</div><div class="sp"><div class="gtitle">' + esc(g.title) + '</div><div class="muted">' + esc(g.syntax) + "</div></div>"
+    var pct = Number.isFinite(Number(g.total)) && Number(g.total)>0 && g.stars!=null && Number.isFinite(Number(g.stars)) ? Math.max(0,Math.min(100,Number(g.stars)/Number(g.total)*100)) : null;
+    h += '<div class="card gamerow"><div class="gno">' + order[g.id] + '</div><div class="sp"><div class="gtitle">' + esc(g.title) + '</div><div class="muted">' + esc(g.syntax) + "</div>" + (pct===null ? "" : '<div class="v85-game-meter" aria-hidden="true"><i style="width:'+pct+'%"></i></div>') + "</div>"
       + '<div class="gstar">' + esc(gx("g_saved")) + " " + stars + "</div>"
       + (g.ready ? '<button class="btn" onclick="go(\'#/s/play/' + encodeURIComponent(g.id) + '\')">' + esc(gx("g_play")) + "</button>" : '<span class="muted">' + esc(gx("g_missing")) + "</span>") + "</div>";
   });
-  app.innerHTML = h;
+  app.innerHTML = '<section class="v85-games">' + h + "</div></section>";
 }
 
 /* =====================================================================

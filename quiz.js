@@ -51,7 +51,7 @@ function battleDraw(){
     QPOLL=setTimeout(quizLoad, 2000); return;
   }
   // 结束了：先显示胜负，下面照常显示成绩和正确答案
-  var end=b.result==='win'?'<div class="bt-end win"><b>🎉 全班打倒了 '+esc(nm)+'！</b>'+(b.bonus?'你的宠物 +'+b.bonus+' ⚡'+(b.half?'（减半）':''):'')+'</div>'
+  var end=b.result==='win'?'<div class="bt-end win'+(BT_WONCHK!==b.bid?' v85-once':'')+'"><b>🎉 全班打倒了 '+esc(nm)+'！</b>'+(b.bonus?'你的宠物 +'+b.bonus+' ⚡'+(b.half?'（减半）':''):'')+'</div>'
     :'<div class="bt-end lose"><b>💥 大爆炸！'+esc(nm)+' 还剩 '+Math.round(b.hp)+'%</b>等老师按「重新开始」再打一次（成绩只算第一次作答）</div>';
   BTQ=null; quizDraw(); v.insertAdjacentHTML('afterbegin', end);
   if(b.result==='lose' && BT_BOOMED!==b.bid){ BT_BOOMED=b.bid; btBoomFx(); }
@@ -73,7 +73,7 @@ async function btAnswer(ans){
   if(!j||!j.ok||j.stale){ BTQ=null; quizLoad(); return; }
   BT_RES=j;
   var v=document.getElementById('quizView');
-  v.innerHTML='<div class="bt"><div class="bt-res '+(j.right?'ok':'bad')+(j.shield_hit?' hit':'')+'"><b>'+(j.right?'✔ 答对了！':(j.late||ans===null?'⏰ 时间到！':'✘ 答错了'))+'</b>'
+  v.innerHTML='<div class="bt"><div class="bt-res '+(j.right?'ok':'bad')+(j.shield_hit?' hit':'')+(j.right && j.pct>0?' v85-strike':'')+'"><b>'+(j.right?'✔ 答对了！':(j.late||ans===null?'⏰ 时间到！':'✘ 答错了'))+'</b>'
     +(j.shield_hit?'<div class="dmg">💥 Boss 打中护盾了！</div>':'')
     +(j.right?'<div class="dmg">'+(j.pct>0?'💥 打掉 Boss '+j.pct+'%':'')+'　'+j.secs+' 秒</div>':'<div class="cor">正确答案：'+esc(j.correct)+'</div>')
     +(j.why?'<div class="why">💡 '+esc(j.why)+'</div>':'')+'<div style="margin-top:12px;font-size:13px;opacity:.85">下一题马上来…（点一下跳过）</div></div></div>';
