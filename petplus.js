@@ -40,7 +40,7 @@ function psCatName(slot, bot) {
 }
 
 /* ---------- E02 试穿：临时副本，不扣能量、不写装备 ---------- */
-var PT_WEARABLE = { hat: 1, neck: 1, face: 1, back: 1 };
+var PT_WEARABLE = {};   // V9：身上不再穿任何装备，试穿停用
 function petTryBtn(it, own, wearing) {
   if (!PT_WEARABLE[it.slot] || wearing) return "";
   return '<button type="button" class="ps-try" onclick="petTry(' + jsq(it.id) + ')" aria-label="' + cT("试穿 ", "Try on ") + esc(it.nm) + '">👀 ' + cT("试穿", "Try on") + "</button>";

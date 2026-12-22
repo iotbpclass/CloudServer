@@ -243,7 +243,7 @@
     if(pet && pet.bond_lv>=10 && opt.halo!==false && m!=="hospital") extra += '<g class="ip-halo"><ellipse cx="100" cy="'+(bot?34:40)+'" rx="30" ry="7" fill="none" stroke="#FFD54F" stroke-width="5"/><ellipse cx="100" cy="'+(bot?34:40)+'" rx="30" ry="7" fill="none" stroke="#FFF59D" stroke-width="1.5"/></g>';
     var badge = st>=4 && !bot ? '<g transform="translate(84 150)"><circle r="8" fill="#FFD54F" stroke="#F9A825" stroke-width="2"/><text y="4" text-anchor="middle" font-size="9" font-weight="900" fill="#6D4C00" font-family="sans-serif">&#9733;</text></g>' : "";
     var inner = '<ellipse cx="100" cy="186" rx="'+(46*sc)+'" ry="7" fill="#000" opacity=".14"/>'+
-      '<g class="ip-all"><g transform="translate(100 186) scale('+sc+') translate(-100 -186)">'+back(w.back)+(bot?botTail(sp,c):tail(sp))+body+badge+
+      '<g class="ip-all"><g transform="translate(100 186) scale('+sc+') translate(-100 -186)">'+(bot?botTail(sp,c):tail(sp))+body+badge+
       '<g transform="translate(0 '+headY+')"><g class="ip-bob">'+(bot?botEars(sp,c):ears(sp,m))+head+nose+face(w.face)+(m==="hospital"?"":hat(w.hat))+extra+'</g></g>'+neck(w.neck)+'</g></g>'+toy(w.toy);
     var size = opt.size || 200;
     return '<svg class="ipet m-'+m+(opt.cls?' '+opt.cls:'')+'" viewBox="0 0 200 200" width="'+size+'" height="'+size+'" role="img" aria-label="'+((pet&&pet.name)||c.nm)+'">'+inner+'</svg>';

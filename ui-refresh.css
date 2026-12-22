@@ -1656,3 +1656,344 @@ body:has(.pickbar) #app{padding-bottom:140px}
 /* V8.4.4: subtle glow; existing movement controls and reduced-motion remain. */
 .petpg .v844-glow{filter:drop-shadow(0 0 2px #86d6d7aa)}
 @media(prefers-reduced-motion:reduce){.petpg .v844-sprite.ip-wing{animation:none!important}}
+
+/* V8.5 — student challenges, answers, games and collections. Presentation only. */
+body[data-p51-role=s]:not(.playing,.proj,.printpage) #app .chalpg .ccard[class*=v85-]{
+  min-height:100px;padding:13px 16px;gap:12px;background:var(--panel);border:1px solid var(--line);
+  box-shadow:0 3px 10px #17132a09;border-radius:18px;opacity:1
+}
+body[data-p51-role=s] #app .chalpg .ccard.todo{border-left:3px solid var(--accent)}
+body[data-p51-role=s] #app .chalpg .ccard.ok{border-left:3px solid var(--ok)}
+body[data-p51-role=s] #app .chalpg .ccard[class*=v85-]>.ic{
+  width:78px;height:78px;flex:0 0 78px;display:flex;align-items:flex-end;justify-content:flex-end;
+  padding:4px;font-size:18px;background-color:var(--accent-soft);border-radius:15px;
+  background-repeat:no-repeat;background-size:64px;background-position:center
+}
+body[data-p51-role=s] #app .chalpg .v85-det>.ic{background-image:url("assets/student-v85/detective.svg")}
+body[data-p51-role=s] #app .chalpg .v85-wire>.ic{background-image:url("assets/student-v85/wiring.svg")}
+body[data-p51-role=s] #app .chalpg .v85-game-card>.ic{background-image:url("assets/student-v85/game.svg")}
+body[data-p51-role=s] #app .chalpg .ccard .sp{overflow-wrap:anywhere}
+body[data-p51-role=s] #app .chalpg .wk button{min-height:42px}
+body[data-p51-role=s] #app :is(#detView,#wireView) .win::before{
+  content:"";display:block;width:70px;height:70px;margin:0 auto 5px;
+  background:url("assets/isometric/v844/trophy.svg") center/contain no-repeat
+}
+body[data-p51-role=s] #app #detView .opts button{min-height:44px;overflow-wrap:anywhere}
+body[data-p51-role=s] #app :is(#detView,#wireView) .win{background:var(--accent-soft)}
+/* Question layout: illustrations only in headers and results, never alongside answers. */
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) h1{color:var(--ink);overflow-wrap:anywhere}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .score{
+  display:flex;align-items:center;gap:12px;padding:16px;border:1px solid var(--line);border-radius:18px;
+  background:var(--accent-soft);color:var(--ink);box-shadow:none
+}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .score::after{
+  content:"";flex:none;width:66px;height:66px;margin-left:auto;background:url("assets/isometric/v844/trophy.svg") center/contain no-repeat
+}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .q{
+  border-radius:16px;box-shadow:none;background:var(--panel);border:1px solid var(--line);min-width:0
+}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .q.answered{border-left:3px solid var(--accent)}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .q.ok{border-left:3px solid var(--ok)}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .q.bad{border-left:3px solid var(--bad)}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) :is(.qt,.no,.why,.res){overflow-wrap:anywhere;color:var(--ink)}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .no{color:var(--ink3)}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .ch button{
+  background:var(--panel2);color:var(--ink);border:1px solid var(--line);min-height:46px;border-radius:12px;overflow-wrap:anywhere
+}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .ch button.on{
+  background:var(--accent-soft);border-color:var(--accent);color:var(--ink);box-shadow:inset 3px 0 var(--accent)
+}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .res.ok{background:var(--ok-soft);color:var(--ok)}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .res.bad{background:var(--bad-soft);color:var(--bad)}
+body[data-p51-role=s] #app .quizpg #quizView :is(.wait,.past button,.mkbar){background:var(--panel2);border-color:var(--line);color:var(--ink)}
+body[data-p51-role=s] #app .quizpg #quizView .past span{color:var(--ink)}
+/* Boss: keep the answer shape palette intact; effects follow confirmed answers. */
+body[data-p51-role=s] #app #quizView :is(.bt-q,.bt-wait,.bt-big,.bt-nm){color:var(--ink)}
+body[data-p51-role=s] #app #quizView :is(.bt-no){color:var(--ink3)}
+body[data-p51-role=s] #app #quizView .bt-sec:not(.warn){color:var(--accent)}
+body[data-p51-role=s] #app #quizView :is(.bt-hp,.bt-timer){background:var(--line2)}
+body[data-p51-role=s] #app #quizView .bt-sh span{flex-wrap:wrap}
+body[data-p51-role=s] #app #quizView .bt-fill input{min-width:0;color:var(--ink);background:var(--input)}
+body[data-p51-role=s] #app #quizView .bt-ch button{min-width:0;overflow-wrap:anywhere}
+body[data-p51-role=s] #app #quizView .bt-res{color:var(--ink);border:1px solid var(--line);background:var(--panel2)}
+body[data-p51-role=s] #app #quizView .bt-res.ok{border-color:var(--ok);background:var(--ok-soft)}
+body[data-p51-role=s] #app #quizView .bt-res.bad{border-color:var(--bad);background:var(--bad-soft)}
+body[data-p51-role=s] #app #quizView .bt-res .why{color:var(--ink)}
+body[data-p51-role=s] #app #quizView .bt-res.ok::before,body[data-p51-role=s] #app #quizView .bt-end.win::before{
+  content:"";display:block;width:72px;height:72px;margin:0 auto 8px;
+  background:url("assets/isometric/v844/trophy.svg") center/contain no-repeat
+}
+body[data-p51-role=s] #app #quizView .bt-res.ok:not(.hit)::before,body[data-p51-role=s] #app #quizView .bt-end.win.v85-once::before{animation:v85-success .55s ease-out both}
+body[data-p51-role=s] #app #quizView .bt-res.hit{animation:v85-hit .35s ease-out both}
+body[data-p51-role=s] #app #quizView .bt-end.win{color:var(--ink);background:var(--accent-soft);border:1px solid var(--accent)}
+body[data-p51-role=s] #app #quizView .bt-end.lose{color:var(--ink);background:var(--bad-soft);border:1px solid var(--bad)}
+@keyframes v85-success{0%{transform:translateY(8px) scale(.86);opacity:.5}65%{transform:translateY(-4px) scale(1.04)}100%{transform:none;opacity:1}}
+@keyframes v85-hit{35%{transform:translateX(-4px)}70%{transform:translateX(3px)}100%{transform:none}}
+/* Games catalogue: only the outer list, never the game iframe. */
+body[data-p51-role=s] #app .v85-games .petstrip{background:var(--accent-soft);border-color:var(--line)}
+body[data-p51-role=s] #app .v85-game-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px;margin-top:12px}
+body[data-p51-role=s] #app .v85-game-grid .gamerow{
+  display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px;margin:0;align-items:center;border-radius:18px;padding:14px
+}
+body[data-p51-role=s] #app .v85-game-grid .gno{
+  background:var(--accent-soft) url("assets/student-v85/game.svg") center 5px/55px no-repeat;color:var(--ink);
+  width:72px;height:76px;grid-row:span 2;align-items:end;padding-bottom:4px;font-size:12px
+}
+body[data-p51-role=s] #app .v85-game-grid .sp{grid-column:2/-1;overflow-wrap:anywhere}
+body[data-p51-role=s] #app .v85-game-grid .gstar{grid-column:2;font-size:12px;white-space:normal;order:0;overflow-wrap:anywhere}
+body[data-p51-role=s] #app .v85-game-grid .gamerow>.btn{width:auto;min-height:40px;margin:0}
+body[data-p51-role=s] #app .v85-game-grid .gamerow>.muted{font-size:12px;overflow-wrap:anywhere}
+.v85-game-meter{height:5px;background:var(--line2);border-radius:8px;margin-top:8px;overflow:hidden}
+.v85-game-meter i{display:block;height:100%;background:var(--accent);border-radius:8px}
+/* Achievements and catalogue: preserve the real badge and part identity. */
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,144px),1fr));gap:10px}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg{
+  border:1px solid var(--line);border-radius:16px;background:var(--panel2);padding:23px 9px 12px;box-shadow:none;min-width:0;overflow-wrap:anywhere
+}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg.on{background:var(--panel);border-color:var(--line)}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg.off{opacity:.82}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg .ic{
+  display:grid;place-items:center;width:76px;height:80px;margin:0 auto 4px;padding-bottom:10px;font-size:30px;
+  background:url("assets/student-v85/medal-bronze.svg") center/contain no-repeat;filter:none
+}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg.t2 .ic{background-image:url("assets/student-v85/medal-silver.svg")}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg.t3 .ic{background-image:url("assets/student-v85/medal-gold.svg")}
+body[data-p51-role=s] #app :is(#bdgView,#visitView) .bdg.off .ic{background-image:url("assets/student-v85/medal-locked.svg");filter:grayscale(1)}
+body[data-p51-role=s] #app #partView .pgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr));gap:10px}
+body[data-p51-role=s] #app #partView .pcard{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:12px 8px;min-width:0;overflow-wrap:anywhere}
+body[data-p51-role=s] #app #partView .pcard:is(.made,.ready){border-color:var(--rc);box-shadow:inset 0 3px var(--rc)}
+body[data-p51-role=s] #app #partView .pcard .ic{
+  display:grid;place-items:center;width:64px;height:64px;max-width:100%;margin:0 auto 6px;border-radius:15px;
+  background:var(--panel2);border:1px solid var(--line);font-size:34px
+}
+body[data-p51-role=s] #app #partView .pcard.lock .ic{background:transparent;filter:grayscale(1) brightness(.25)}
+body[data-p51-role=s] #app #partView .pcard.lock{background:var(--panel2);opacity:.75}
+body[data-p51-role=s] #app #partView .pbar2{background:var(--line2)}
+/* Friends: compact cards with the original pet preview, controls and title data. */
+body[data-p51-role=s] #app #palView .v85-friends-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr));gap:12px;margin-top:12px}
+body[data-p51-role=s] #app #palView .fcard{margin:0;border-radius:17px;min-width:0;background:var(--panel);border:1px solid var(--line);box-shadow:none}
+body[data-p51-role=s] #app #palView .fmain{min-width:0;overflow-wrap:anywhere}
+body[data-p51-role=s] #app #palView .fpet{background:var(--accent-soft)}
+body[data-p51-role=s] #app :is(#palView,#visitView) .ftitle{background:var(--accent-soft);color:var(--ink);border:1px solid var(--line);animation:none;box-shadow:none}
+body[data-p51-role=s] #app :is(#palView,#visitView) .fquick button{min-height:42px;flex:1 1 auto;min-width:0;border-radius:12px;overflow-wrap:anywhere}
+body[data-p51-role=s] #app #visitView .visit-hd h1{color:var(--ink)!important;overflow-wrap:anywhere}
+body[data-p51-role=s] #app #palView .fcode{color:var(--accent)}
+@media(max-width:440px){
+  body[data-p51-role=s] #app .chalpg .ccard[class*=v85-]>.ic{width:62px;height:62px;flex-basis:62px;background-size:52px}
+  body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .score{flex-wrap:wrap}
+  body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .score::after{width:48px;height:48px}
+  body[data-p51-role=s] #app #palView .ftop{flex-wrap:wrap}
+  body[data-p51-role=s] #app #palView .fmain{flex:1 1 120px}
+  body[data-p51-role=s] #app #quizView .bt-ch{grid-template-columns:minmax(0,1fr)}
+  body[data-p51-role=s] #app .v85-game-grid .gamerow{grid-template-columns:54px minmax(0,1fr) auto;padding:10px;gap:8px}
+  body[data-p51-role=s] #app .v85-game-grid .gno{width:54px;height:65px;background-size:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  body[data-p51-role=s] #app :is(#quizView,#dailyView,#detView,#wireView,#bdgView,#partView,#palView,#visitView) :is(.bt-res,.bt-end,.q,.win,.ln,.ftitle,.bdg,.pcard){animation:none!important;transition:none!important}
+  body[data-p51-role=s] .bt-boom,body[data-p51-role=s] .bt-boom b,body[data-p51-role=s]:has(.bt-boom) #app{animation:none!important}
+  body[data-p51-role=s] .bt-boom{display:none}
+}
+/* Also cover direct links to these student subpages, which don't always select
+   a bottom navigation item. The actual game/projection stay outside the palette. */
+@media screen{
+  body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#app :is(.quizpg,.v85-games,#detView,#wireView,#bdgView,#partView,#palView,#visitView)){
+    --bg:#f3f2fa;--panel:#fff;--panel2:#f7f6fc;--input:#fff;--line:#e2dfec;--line2:#ece9f3;
+    --ink:#211d3d;--ink2:#46425d;--ink3:#625e78;--accent:#6554ba;--accent-ink:#fff;
+    --accent-soft:rgba(101,84,186,.10);--glow:rgba(101,84,186,.09);--v81-hero:#e9e4f8;
+    background-color:var(--bg);background-image:none;color:var(--ink)
+  }
+  html.dark body[data-p51-role=s]:not(.playing,.proj,.printpage):has(#app :is(.quizpg,.v85-games,#detView,#wireView,#bdgView,#partView,#palView,#visitView)){
+    --bg:#171622;--panel:#222131;--panel2:#2a293c;--input:#1e1d2c;--line:#444057;--line2:#363347;
+    --ink:#f0edf9;--ink2:#d3cee6;--ink3:#b4aecb;--accent:#b5a6f4;--accent-ink:#25203e;
+    --accent-soft:rgba(181,166,244,.13);--glow:rgba(181,166,244,.10);--v81-hero:#332c4c
+  }
+}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .score :is(b,span){color:var(--ink)}
+body[data-p51-role=s] #app .quizpg #quizView .past b{color:var(--accent)}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .no b{color:var(--accent)}
+body[data-p51-role=s] #app .quizpg #dailyView>div.row:first-child{min-height:62px;padding:8px;background:var(--accent-soft);border-radius:14px}
+body[data-p51-role=s] #app .quizpg #dailyView>div.row:first-child::after{
+  content:"";width:56px;height:56px;flex:none;background:url("assets/student-v832/logo-mascots.webp") 0 100%/300% 200% no-repeat
+}
+body[data-p51-role=s] #app .quizpg #quizView .wait .big{height:86px;font-size:0}
+body[data-p51-role=s] #app .quizpg #quizView .wait .big::after{
+  content:"";display:block;width:86px;height:86px;margin:auto;background:url("assets/student-v832/logo-mascots.webp") 0 100%/300% 200% no-repeat
+}
+body[data-p51-role=s] #app :is(#palView,#visitView) .ftitle::after{display:none}
+body[data-p51-role=s] #app #palView .fcard.titled{animation:none;border-color:var(--accent);background:var(--panel)}
+
+@media(prefers-reduced-motion:reduce){body[data-p51-role=s] #app #quizView .bt-res::before,body[data-p51-role=s] #app #quizView .bt-end::before{animation:none!important;transition:none!important}}
+body[data-p51-role=s] #app .quizpg :is(#quizView,#dailyView) .score::after{
+  background:url("assets/student-v832/logo-mascots.webp") 50% 0/300% 200% no-repeat
+}
+body[data-p51-role=s] #modals .bdg-new .bdg{background:var(--panel);border:1px solid var(--line);box-shadow:none;min-width:0}
+body[data-p51-role=s] #modals .bdg-new .bdg .ic{
+  flex:0 0 76px;width:76px;height:80px;display:grid;place-items:center;padding-bottom:10px;font-size:30px;
+  background:url("assets/student-v85/medal-bronze.svg") center/contain no-repeat
+}
+body[data-p51-role=s] #modals .bdg-new .bdg.t2 .ic{background-image:url("assets/student-v85/medal-silver.svg")}
+body[data-p51-role=s] #modals .bdg-new .bdg.t3 .ic{background-image:url("assets/student-v85/medal-gold.svg")}
+body[data-p51-role=s] #app #visitView .pchips .pchip{background:var(--panel2);border-radius:10px;padding:6px 10px}
+/* Attack effect only when the server actually reports positive Boss damage. */
+body[data-p51-role=s] #app #quizView .bt-res.v85-strike:not(.hit)::before{
+  background-image:url("assets/isometric/v844/b_sword.svg");animation:v85-strike .48s ease-out both
+}
+body[data-p51-role=s] #app #quizView .bt-res.hit::before{
+  content:"";display:block;width:64px;height:64px;margin:0 auto 8px;
+  background:url("assets/isometric/v844/armor.svg") center/contain no-repeat
+}
+@keyframes v85-strike{0%{transform:translate(-7px,-5px) rotate(-22deg);opacity:.4}65%{transform:translate(5px,3px) rotate(8deg);opacity:1}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){
+ body[data-p51-role=s] #app #quizView .bt-res.v85-strike::before{animation:none!important}
+}
+
+/* V8.6.1 — formal student Today only. Reuse the approved purple palette and artwork. */
+#topbar:has(.v861-logout) .v861-logout{width:auto;min-width:0;min-height:32px;height:32px;padding:0 9px;font-size:12px;white-space:nowrap;color:var(--ink2);flex:none}
+#topbar:has(.v861-logout) .brand{min-width:0;flex-shrink:1}
+#topbar:has(.v861-logout) .brand>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v861Page{display:grid;gap:14px;min-width:0}
+#v861Page :is(h1,h2,h3,p){margin:0;overflow-wrap:anywhere}
+#v861Page .v861-greeting{display:flex;align-items:baseline;gap:8px 16px;flex-wrap:wrap;justify-content:space-between}
+#v861Page .v861-greeting b{font-size:clamp(18px,2.2vw,25px)}
+#v861Page .v861-greeting>span{font-size:13px;color:var(--ink2)}
+#v861Page .v861-hero{display:grid;grid-template-columns:minmax(0,1fr) clamp(90px,19vw,184px);align-items:center;gap:8px 16px;padding:18px 20px;background:var(--v81-hero,var(--accent-soft));border:1px solid var(--line);border-radius:20px}
+#v861Page .v861-coursechips{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+#v861Page .v861-hero h1{font-size:clamp(22px,3vw,32px);line-height:1.25}
+#v861Page .v861-next{margin:9px 0;display:flex;gap:8px;align-items:center}
+#v861Page .v861-next .p53-next-icon{display:none}
+#v861Page .v861-next b{display:block;font-size:15px}
+#v861Page .v861-next small,#v861Page .v861-next p{font-size:12px;color:var(--ink2);line-height:1.5}
+#v861Page .v861-progress{font-size:12px}
+#v861Page .v861-progress b{font-size:17px}
+#v861Page .v861-hero-art,.v861-pet-mascot{display:block;aspect-ratio:1;background:url("assets/student-v832/logo-mascots.webp") 0 0/300% 200% no-repeat;pointer-events:none}
+#v861Page .v861-hero-art{width:100%;max-width:184px;justify-self:center;animation:v832-wave .8s ease-out 1}
+#v861Page .v861-refresh{grid-column:2;grid-row:2;justify-self:end}
+#v861Page .v861-fresh{grid-column:1;grid-row:2;color:var(--ink2);font-size:12px}
+#v861Page .v861-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#v861Page .v861-quick .btn{min-height:48px;gap:7px;justify-content:center;background:var(--panel);border:1px solid var(--line);border-radius:13px;text-align:center;white-space:normal;font-size:13px;min-width:0}
+#v861Page .v861-quick .ui-glyph{width:20px;height:20px;flex:none;color:var(--accent)}
+#v861Page .v861-quick .v861-help-wait{border-color:var(--warn);color:var(--warn)}
+#v861Notice:empty,#v861HelpNotice[hidden],#v861Page #stNextClass:empty{display:none}
+#v861Notice:not(:empty),#v861Page .v861-helpnotice{padding:9px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:13px}
+#v861Page .v861-helpnotice{border-color:var(--warn)}
+#v861Page .v861-layout{display:grid;gap:14px;align-items:start;min-width:0}
+#v861Page .v861-aside{display:grid;gap:12px;min-width:0}
+#v861Page .v861-panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;min-width:0}
+#v861Page .v861-panelhead{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 2px 8px}
+#v861Page .v861-panelhead h2{font-size:17px;line-height:1.4}
+#v861Page .v861-taskrow{display:grid;grid-template-columns:62px minmax(0,1fr) auto;align-items:center;gap:10px;padding:13px 0;border-top:1px solid var(--line2)}
+#v861Page .v861-taskrow input[hidden]{display:none}
+#v861Page .v861-task-art{width:62px;height:62px;border-radius:12px;background:var(--accent-soft) url("assets/student-v832/logo-mascots.webp") 100% 100%/300% 200% no-repeat;pointer-events:none}
+#v861Page .v861-task-art.v861-art-1{background-position:0 100%}
+#v861Page .v861-task-art.v861-art-2{background-position:50% 100%}
+#v861Page .v861-taskcopy h3{font-size:15px;margin-bottom:4px}
+#v861Page .v861-taskcopy small{display:block;font-size:13px;color:var(--ink2);line-height:1.5;overflow-wrap:anywhere}
+#v861Page .v861-taskactions{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+#v861Page .v861-taskstate{color:var(--ink2);font-size:11px;font-weight:700;text-align:right}
+#v861Page .v861-taskstate.ok{color:var(--ok)}
+#v861Page .v861-taskstate.warn{color:var(--ink2)}
+#v861Page .v861-taskbuttons{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+#v861Page .v861-taskbuttons .btn{min-height:34px;white-space:nowrap;font-size:12px}
+#v861Page .v861-activity{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 2px;background:transparent;color:var(--ink);border:0;border-top:1px solid var(--line2);text-align:left;cursor:pointer}
+#v861Page .v861-activity:hover{background:var(--panel2)}
+#v861Page .v861-activity:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+#v861Page .v861-activity-copy{display:grid;gap:4px;min-width:0}
+#v861Page .v861-activity-copy b{font-size:14px}
+#v861Page .v861-activity-copy small{font-size:12px;color:var(--ink2);line-height:1.35;overflow-wrap:anywhere}
+#v861Page .v861-open .v861-activity-copy small{color:var(--accent)}
+#v861Page .v861-done .v861-activity-copy small{color:var(--ok)}
+#v861Page .v861-activity-art{width:44px;height:44px;border-radius:10px;background:var(--accent-soft) center/80% no-repeat}
+#v861Page .v861-art-daily{background-image:url("assets/isometric/v844/clock.svg")}
+#v861Page .v861-art-quiz{background-image:url("assets/student-v85/detective.svg")}
+#v861Page .v861-art-practice{background-image:url("assets/isometric/v844/arduino.svg")}
+#v861Page .v861-art-games{background-image:url("assets/student-v85/game.svg")}
+#v861Page .v861-secondary{display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line2);padding-top:10px}
+#v861Page .v861-secondary .btn{flex:1;justify-content:center;font-size:12px}
+#v861Page .v861-pet-slot{display:block;width:70px;height:70px;flex:none}
+.v861-layer[hidden]{display:none!important}
+.v861-layer{position:fixed;inset:0;z-index:50;background:#15142d66;display:flex;justify-content:flex-end;align-items:stretch}
+body:has(#app .v861-layer:not([hidden])){overflow:hidden}
+#app:has(.v861-layer:not([hidden])){animation:none!important;transform:none!important}
+.v861-drawer{display:flex;flex-direction:column;width:min(100%,540px);height:100dvh;box-sizing:border-box;min-width:0;overflow:hidden;background:var(--panel);box-shadow:-8px 0 40px #15142d33}
+.v861-layerhead{padding:18px 18px 12px;display:flex;gap:10px;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line);flex:none}
+.v861-layerhead>div{min-width:0}
+.v861-layerhead h2{margin:3px 0;font-size:22px;overflow-wrap:anywhere}
+.v861-layerhead p{margin:4px 0;color:var(--ink2);font-size:13px;overflow-wrap:anywhere}
+.v861-layerhead small{color:var(--ink2);font-size:12px}
+.v861-close{min-height:36px;min-width:36px;flex:none}
+.v861-drawerbody{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px 18px}
+.v861-drawerfoot{padding:10px 18px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none;background:var(--panel)}
+.v861-drawerfoot #sMsg{max-height:138px;overflow-y:auto}
+.v861-drawerfoot #sMsg:empty{display:none}
+.v861-help-layer{align-items:center;justify-content:center;padding:12px}
+.v861-help-layer .v861-drawer{width:min(100%,440px);height:auto;max-height:calc(100dvh - 24px);border-radius:20px}
+.v861-help-pet{width:104px;height:104px;margin:0 auto 10px}
+.v861-pet-mascot{width:100%;height:100%;background-position:50% 100%}
+.v861-pet-model{position:relative;display:grid;isolation:isolate;align-items:end;justify-items:center;width:100%;height:100%;pointer-events:none}
+.v861-pet-model *{animation:none!important}
+.v861-pet-model>svg,.v861-pet-model>.p5-art{grid-area:1/1;width:100%;height:100%;max-width:100%;max-height:100%}
+.v861-pet-model:has(.p5-art:not(.p5-missing))>svg{display:none}
+.v861-pet-model .p621-classic-standby,.v861-pet-model .p5-missing{display:none}
+.v861-pet-model .p5-art{position:relative;display:flex;isolation:isolate;align-items:flex-end;justify-content:center;transform-origin:bottom center;transform:scale(var(--growth,1))}
+.v861-pet-model .p5-sprite{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:contain}
+.v861-pet-model .p63-wear{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.v861-pet-model .p63-wear-back{z-index:0}
+.v861-pet-model .p63-wear-front{z-index:2}
+.sentfx .v861-feedback-pet{display:block;position:relative;width:108px;height:108px;margin:0 auto 8px}
+.v861-feedback-badge{position:absolute;bottom:0;right:0;width:36px;height:36px;background:url("assets/isometric/v844/trophy.svg") center/contain no-repeat}
+.v861-pet-react{animation:v861-reaction .65s ease-in-out 1 both}
+@keyframes v861-reaction{0%,100%{transform:translateY(0)}35%{transform:translateY(-7px) rotate(-4deg)}65%{transform:translateY(-2px) rotate(3deg)}}
+@media(min-width:1000px){#v861Page .v861-layout{grid-template-columns:minmax(0,1.5fr) minmax(270px,1fr)}}
+@media(max-width:600px){
+  #topbar:has(.v861-logout){gap:5px}
+  #topbar:has(.v861-logout) .brand small{display:none}
+  #topbar:has(.v861-logout) .v861-logout{padding:0 6px;font-size:11px}
+  #v861Page{gap:10px}
+  #v861Page .v861-hero{padding:13px;grid-template-columns:minmax(0,1fr) 84px;gap:6px}
+  #v861Page .v861-quick .btn{flex-direction:column;gap:4px;padding:7px 3px;font-size:12px}
+  #v861Page .v861-panel{padding:12px}
+  #v861Page .v861-taskrow{grid-template-columns:48px minmax(0,1fr) auto;gap:7px}
+  #v861Page .v861-task-art{width:48px;height:48px}
+  #v861Page .v861-taskbuttons{flex-direction:column;gap:4px}
+  #v861Page .v861-taskbuttons .btn{padding:6px 8px}
+  #v861Page .v861-taskcopy small{font-size:12px}
+  #v861Page .v861-taskstate{max-width:84px}
+  #v861Page .v861-pet-slot{width:58px;height:58px}
+}
+@media(prefers-reduced-motion:reduce){#v861Page .v861-hero-art,.v861-pet-react{animation:none!important}}
+
+/* V8.6.2 — weekly classroom resources (student only).
+   Same rounded, low-saturation action tiles as the V8.6.1 learning workspace. */
+.v862-weekly-materials .p52-sectionhead h2{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.v862-weekly-materials .p52-sectionhead h2>.ui-glyph{color:var(--accent);width:20px;height:20px;flex:none}
+.v862-weekly-materials .crs-wk{min-width:0;padding:13px;border-radius:16px}
+.v862-weekly-materials .crs-hd{align-items:baseline}
+.v862-weekly-materials .crs-hd .t b{overflow-wrap:anywhere}
+.v862-weekly-materials .v862-resource-label{margin:12px 0 0;font-size:12px;font-weight:700;color:var(--ink2)}
+.v862-weekly-materials .v862-resource-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.v862-weekly-materials .v862-resource-link{display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;padding:8px 10px;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--ink);font-size:13px;font-weight:700;line-height:1.3;text-decoration:none;transition:border-color .15s,background .15s}
+.v862-weekly-materials .v862-resource-link>.ui-glyph{width:19px;height:19px;color:var(--accent);flex:none}
+.v862-weekly-materials .v862-resource-link>span:last-child{min-width:0;overflow-wrap:anywhere}
+.v862-weekly-materials .v862-resource-link:hover,.v862-weekly-materials .v862-resource-link:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+.v862-weekly-materials .v862-resource-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(min-width:720px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1250px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:340px){.v862-weekly-materials .v862-resource-link{gap:5px;padding:7px 6px;font-size:12px}}
+
+/* V9：宠物来问（每日 3 题）+ 技能状态 */
+.v9-ask{display:flex;gap:10px;align-items:flex-end;margin:6px 0 8px}
+.v9-ask-pet{width:48px;height:48px;object-fit:contain;flex:none}
+.v9-ask-emoji{display:grid;place-items:center;font-size:30px}
+.v9-bub{position:relative;background:var(--accent-soft,#eef2ff);border:1px solid var(--line,#e5e7eb);border-radius:14px 14px 14px 4px;padding:8px 12px;line-height:1.5;font-size:14px}
+.v9-skillsum{margin-top:8px;font-size:13px;color:var(--ink2,#475569)}
+.v9-skillsum a{margin-left:6px;font-weight:600}
+
+.v9-skills{margin-top:12px}
+.v9-skill-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.v9-skill-list li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--panel,#fff)}
+.v9-skill-list li b{color:var(--ink2,#475569);font-size:12px}
+.v9-skill-list li small{grid-column:2 / 4;color:var(--ink2,#64748b)}
+.v9-sk-st{font-size:13px;white-space:nowrap}
+.v9-skill-list li.v9-sk-gone{opacity:.62;filter:grayscale(.6)}
+.v9-skill-list li.v9-sk-soon{border-color:#facc15;background:#fffbeb}

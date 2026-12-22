@@ -83,23 +83,47 @@ async function revFill(epoch) {
     var nm = k === "det" ? cT("代码侦探", "Code detective") : cT("接线挑战", "Wiring challenge"), ic = k === "det" ? "🕵️" : "🔌";
     var sub = x.done ? "✅ " + cT("复习过关", "Review cleared") + (x.bones ? " · +" + x.bones + " ⚡" : "")
       : (x.started ? (x.bad ? cT("你之前错过这题 · 一次就对 +15 ⚡", "You missed this before · first try +15 ⚡") : cT("答对 +10 ⚡", "Correct: +10 ⚡")) : cT("这个星期没上新课，来复习一题 · 答对 +10～15 ⚡", "No new class this week — review one · +10–15 ⚡"));
-    h += '<div class="card ccard ' + (x.done ? "ok" : "todo") + '" onclick="go(\'#/s/' + k + '/R\')"><span class="ic">🔁</span><div class="sp"><div class="muted">' + ic + " " + nm + " · " + cT("本周复习", "This week's review") + (x.week ? " · " + esc(x.week) : "") + "</div><b>" + esc(x.title || cT("复习案", "Review case")) + '</b><div class="muted">' + sub + "</div></div><span>›</span></div>";
+    h += '<div class="card ccard v85-' + k + ' v85-review ' + (x.done ? "ok" : "todo") + '" onclick="go(\'#/s/' + k + '/R\')"><span class="ic">🔁</span><div class="sp"><div class="muted">' + ic + " " + nm + " · " + cT("本周复习", "This week's review") + (x.week ? " · " + esc(x.week) : "") + "</div><b>" + esc(x.title || cT("复习案", "Review case")) + '</b><div class="muted">' + sub + "</div></div><span>›</span></div>";
   });
   box.innerHTML = h;
 }
 function chalRevParam() { return (location.hash.split("/")[3] || "") === "R"; }
 function chalGamesBtn() {
-  return '<div class="card ccard" onclick="go(\'#/s/games\')"><span class="ic">🎮</span><div class="sp"><b>' + cT("语法小游戏", "Syntax games") + '</b><div class="muted">' + cT("老师开给你班的游戏", "Games your teacher opened for your class") + "</div></div><span>›</span></div>";
+  return '<div class="card ccard v85-game-card" onclick="go(\'#/s/games\')"><span class="ic">🎮</span><div class="sp"><b>' + cT("语法小游戏", "Syntax games") + '</b><div class="muted">' + cT("老师开给你班的游戏", "Games your teacher opened for your class") + "</div></div><span>›</span></div>";
 }
 function chalCard(kind, week, x, isNow) {
   var nm = kind === "det" ? cT("代码侦探", "Code detective") : cT("接线挑战", "Wiring challenge");
   var ic = kind === "det" ? "🕵️" : "🔌";
   var sub = x.done ? "✅ " + cT("过关了", "Cleared") + (x.bones ? " · +" + x.bones + " ⚡" : "") : (x.started ? cT("做到一半", "In progress") : cT("一次就过 +20 ⚡ +1 经验", "First try: +20 ⚡ +1 XP"));
-  return '<div class="card ccard ' + (x.done ? "ok" : "todo") + '" onclick="go(\'#/s/' + kind + "/" + week + '\')"><span class="ic">' + (x.badge && kind === "det" ? x.badge : ic) + '</span><div class="sp"><div class="muted">' + ic + " " + nm + " · " + week + (isNow ? cT("（本周）", " (this week)") : "") + "</div><b>" + esc(x.title) + '</b><div class="muted">' + sub + "</div></div><span>›</span></div>";
+  return '<div class="card ccard v85-' + kind + ' ' + (x.done ? "ok" : "todo") + '" onclick="go(\'#/s/' + kind + "/" + week + '\')"><span class="ic">' + (x.badge && kind === "det" ? x.badge : ic) + '</span><div class="sp"><div class="muted">' + ic + " " + nm + " · " + week + (isNow ? cT("（本周）", " (this week)") : "") + "</div><b>" + esc(x.title) + '</b><div class="muted">' + sub + "</div></div><span>›</span></div>";
 }
 function chalMini(kind, week, x) {
   if (!x) return '<span class="none">—</span>';
   return '<button class="' + (x.done ? "done" : "") + '" onclick="go(\'#/s/' + kind + "/" + week + '\')">' + (kind === "det" ? "🕵️ " : "🔌 ") + esc(x.title) + (x.done ? " ✓" : "") + "</button>";
+}
+
+/* V9：侦探、接线 = 帮宠物除错。宠物资料用只读的 social_home（不会触发任何奖励），每个登入只抓一次 */
+var CHALPET = null;
+function chalPetGet(redraw) {
+  if (!window.ME || ME.role !== "student") return null;
+  if (CHALPET && CHALPET.ep === SESSION_EPOCH && CHALPET.id === ME.id) return CHALPET.pet;
+  if (CHALPET && CHALPET.loading === SESSION_EPOCH) return null;
+  var epoch = SESSION_EPOCH, id = ME.id;
+  CHALPET = { loading: epoch };
+  sb.rpc("social_home").then(function (r) {
+    if (!sessionAlive(epoch) || !ME || ME.id !== id) return;
+    CHALPET = { ep: epoch, id: id, pet: (!r.error && r.data && r.data.ok) ? r.data.my_pet || null : null };
+    if (typeof redraw === "function") redraw();
+  }, function () { if (sessionAlive(epoch)) CHALPET = { ep: epoch, id: id, pet: null }; });
+  return null;
+}
+function chalBot(p) { return !!(p && ["robot", "mechdog", "tank", "drone", "mecha"].indexOf(p.species) >= 0); }
+function chalSay(kind, d, redraw) {
+  if (!window.PetRoom4B || !PetRoom4B.say) return "";
+  var p = chalPetGet(redraw), bot = chalBot(p), seed = (d.level || "") + "|" + d.week + "|" + kind, key, topic = (d.paid && d.paid.skill && d.paid.skill.topic) || "";
+  if (!d.done) key = kind === "det" ? "det_ask" : "wire_ask";
+  else { var res = d.paid && d.paid.skill && d.paid.skill.res; key = res === "learned" ? "done_learned" : res === "up" ? "done_up" : "done_other"; }
+  return PetRoom4B.askHTML(p, PetRoom4B.say(key, { bot: bot, topic: topic, seed: seed }));
 }
 
 /* ---------------- 🕵️ 代码侦探 ---------------- */
@@ -129,6 +153,7 @@ function detDraw() {
   if (!DET || !DET.ok) { v.innerHTML = back + '<div class="bad" style="margin-top:12px">' + esc((DET && DET.error) || "?") + "</div>"; return; }
   var d = DET, st = d.step;
   var h = back + '<div class="row" style="gap:12px;align-items:flex-start;margin-top:10px"><div style="font-size:40px;line-height:1">' + esc(d.badge || "🕵️") + '</div><div class="sp"><div class="muted">' + (d.review ? "🔁 " + cT("复习", "Review") + " · " : "") + "🕵️ " + cT("代码侦探", "Code detective") + " · " + d.week + "</div><h1 style=\"margin:2px 0\">" + esc(d.title) + '</h1><div class="story">' + esc(d.story) + "</div></div></div>" + (d.pre ? '<div class="msg" style="background:var(--panel2);border:1px solid var(--line);margin-top:10px"><b>📋 ' + cT("前置条件", "Setup") + "</b><br>" + esc(d.pre) + "</div>" : "");
+  h += chalSay("det", d, detDraw);
   h += '<div class="steps"><i class="' + (st > 1 ? "done" : "on") + '"></i><i class="' + (st > 2 ? "done" : st === 2 ? "on" : "") + '"></i><i class="' + (d.done ? "done" : "") + '"></i></div>';
   h += '<div class="ask">' + (st === 1 ? cT("① 哪一行有问题？点它。", "① Which line is wrong? Tap it.") : (d.done ? cT("✅ 破案了", "✅ Case closed") : "② " + esc(d.ask))) + "</div>";
   h += '<div class="code">' + d.code.map(function (l, k) {
@@ -358,6 +383,7 @@ function wireDraw() {
   if (!WIRE || !WIRE.ok) { v.innerHTML = back + '<div class="bad" style="margin-top:12px">' + esc((WIRE && WIRE.error) || "?") + "</div>"; return; }
   var L = wLayout();
   var h = back + '<div class="muted" style="margin-top:10px">' + (WIRE.review ? "🔁 " + cT("复习", "Review") + " · " : "") + "🔌 " + cT("接线挑战", "Wiring challenge") + " · " + WIRE.week + (WIRE.review && WIRE.bad && !WIRE.done ? " · " + cT("你之前错过这题，一次就对 +15 ⚡", "You missed this before — first try +15 ⚡") : "") + '</div><h1 style="margin:2px 0">' + esc(WIRE.title) + '</h1>';
+  h += chalSay("wire", WIRE, wireDraw);
   var sp = String(WIRE.story || "").split("📋");
   h += '<div class="muted" style="font-size:15px">' + esc(sp[0].trim()) + "</div>";
   if (sp[1]) h += '<div class="msg hint" style="margin-top:8px;background:var(--panel2);border:1px solid var(--line)"><b>📋 ' + cT("任务单", "Task") + '</b><ul class="res" style="margin-top:4px">' + sp[1].replace(/。$/, "").split("；").map(function (t) { return "<li>" + esc(t.trim()) + "</li>"; }).join("") + "</ul></div>";

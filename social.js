@@ -346,6 +346,7 @@ function palDraw() {
   // 我的好友
   h += '<h2 style="margin:16px 2px 0">🤝 ' + sT("我的好友", "My friends") + ' <span class="muted">' + SF.friends.length + "</span> " + tipI(sT("<b>🤝 友情值</b>：同一对好友每天最多 +5，不会掉。<br>🎁 送礼 +3（用你的 ⚡ 买装扮 / 家具送他；你每天最多送 3 次，同一个人 1 次）<br>🍖 帮喂 +2（用你的 ⚡ 买食物喂他的宠物，同一个人每天 1 次；住院的不能喂）<br>💬 表情 / 短句 +1（同一个人每天只算 2 次）<br>友情值升级可以申请<b>称呼</b>（兄弟、闺蜜…），对方同意才生效，任何一方都可以解除。", "<b>🤝 Friendship</b>: max +5 per pair per day, never drops. 🎁 Gift +3 (3 a day, 1 per friend) · 🍖 Feed +2 (1 per friend a day) · 💬 Emoji/phrase +1 (counts twice per friend a day). Level up to unlock titles — both must agree.")) + "</h2>";
   if (!SF.friends.length) h += '<div class="card"><div class="empty">' + sT("还没有好友。把你的好友码给同学，或者点上面的同班同学 👆", "No friends yet. Share your code or tap a classmate above 👆") + "</div></div>";
+  h += '<div class="v85-friends-grid">';
   SF.friends.forEach(function (f) {
     var cur = FR_NEED[f.lv - 1], pct = f.next ? Math.round((f.pts - cur) / (f.next - cur) * 100) : 100, off = SF.off;
     var canT = !f.title && !f.title_req && !off && Object.keys(SF.titles).some(function (k) { return f.lv >= SF.titles[k][1]; });
@@ -363,6 +364,7 @@ function palDraw() {
       + '<button class="' + (off || !f.gift_ok || !SF.gifts_left ? "off" : "") + '" ' + (off ? "disabled" : "") + ' onclick="palGiftSheet(' + jsq(f.fid) + ')">🎁 ' + sT("送礼", "Gift") + (f.gift_ok ? "" : " ✓") + "</button>"
       + '<button class="' + (off || !f.feed_ok ? "off" : "") + '" ' + (off ? "disabled" : "") + ' onclick="palFeedSheet(' + jsq(f.fid) + ')">🍖 ' + sT("帮喂", "Feed") + (f.feed_ok ? "" : " ✓") + "</button></div></div>";
   });
+  h += "</div>";
   if (SF.sent.length) h += '<div class="card" style="margin-top:10px"><div class="muted">⏳ ' + sT("等对方同意", "Waiting for reply") + "</div>" + SF.sent.map(function (q) { return '<div class="row" style="justify-content:space-between;padding:5px 0"><b>' + esc(q.name) + '</b><button class="btn ghost sm" onclick="palRemove(' + jsq(q.fid) + ',true)">' + sT("取消", "Cancel") + "</button></div>"; }).join("") + "</div>";
   // 动态
   var evs = SF.events.filter(function (e) { return evText(e, SF.titles); });

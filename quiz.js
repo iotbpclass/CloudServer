@@ -51,7 +51,7 @@ function battleDraw(){
     QPOLL=setTimeout(quizLoad, 2000); return;
   }
   // 结束了：先显示胜负，下面照常显示成绩和正确答案
-  var end=b.result==='win'?'<div class="bt-end win"><b>🎉 全班打倒了 '+esc(nm)+'！</b>'+(b.bonus?'你的宠物 +'+b.bonus+' ⚡'+(b.half?'（减半）':''):'')+'</div>'
+  var end=b.result==='win'?'<div class="bt-end win'+(BT_WONCHK!==b.bid?' v85-once':'')+'"><b>🎉 全班打倒了 '+esc(nm)+'！</b>'+(b.bonus?'你的宠物 +'+b.bonus+' ⚡'+(b.half?'（减半）':''):'')+'</div>'
     :'<div class="bt-end lose"><b>💥 大爆炸！'+esc(nm)+' 还剩 '+Math.round(b.hp)+'%</b>等老师按「重新开始」再打一次（成绩只算第一次作答）</div>';
   BTQ=null; quizDraw(); v.insertAdjacentHTML('afterbegin', end);
   if(b.result==='lose' && BT_BOOMED!==b.bid){ BT_BOOMED=b.bid; btBoomFx(); }
@@ -73,7 +73,7 @@ async function btAnswer(ans){
   if(!j||!j.ok||j.stale){ BTQ=null; quizLoad(); return; }
   BT_RES=j;
   var v=document.getElementById('quizView');
-  v.innerHTML='<div class="bt"><div class="bt-res '+(j.right?'ok':'bad')+(j.shield_hit?' hit':'')+'"><b>'+(j.right?'✔ 答对了！':(j.late||ans===null?'⏰ 时间到！':'✘ 答错了'))+'</b>'
+  v.innerHTML='<div class="bt"><div class="bt-res '+(j.right?'ok':'bad')+(j.shield_hit?' hit':'')+(j.right && j.pct>0?' v85-strike':'')+'"><b>'+(j.right?'✔ 答对了！':(j.late||ans===null?'⏰ 时间到！':'✘ 答错了'))+'</b>'
     +(j.shield_hit?'<div class="dmg">💥 Boss 打中护盾了！</div>':'')
     +(j.right?'<div class="dmg">'+(j.pct>0?'💥 打掉 Boss '+j.pct+'%':'')+'　'+j.secs+' 秒</div>':'<div class="cor">正确答案：'+esc(j.correct)+'</div>')
     +(j.why?'<div class="why">💡 '+esc(j.why)+'</div>':'')+'<div style="margin-top:12px;font-size:13px;opacity:.85">下一题马上来…（点一下跳过）</div></div></div>';
@@ -172,11 +172,19 @@ async function refreshQuizBanner() {
   clearTimeout(_qbTimer);
   var el = $("quizBanner");
   if (!el || !ME || ME.role !== "student") return;
-  var r = await sb.rpc("quiz_status");
-  el = $("quizBanner");
-  if (!el) return;
+  var epoch=SESSION_EPOCH, r;
+  try { r=await sb.rpc("quiz_status"); } catch(e) { r={error:e}; }
+  if (!sessionAlive(epoch) || $("quizBanner")!==el) return;
   var s = (r && r.data) || {};
-  if (!s.open) el.innerHTML = "";
+  if (el.closest("#v861Page")) {
+    var title=v861Text("当堂问答","Class quiz"), detail, state="idle";
+    if(!r||r.error||!r.data) detail=v861Text("暂时无法载入","Status unavailable");
+    else if(!s.open) detail=v861Text("老师尚未开放 · 可查看补做","Not open · view past quizzes");
+    else if(s.battle==="lobby"||s.battle==="live"){title="Boss "+v861Text("战","battle");detail=v861Text("已开放 · 点此进入","Open · join now");state="open";}
+    else if(s.done){detail=v861Text("已完成 · 查看答案","Done · view answers");state="done";}
+    else {detail=(s.week||"")+" · "+v861Text("已开放","Open");state="open";}
+    el.innerHTML=v861ActivityHTML("quiz","quiz",title,detail,state);
+  } else if (!s.open) el.innerHTML = "";
   else if (s.battle === "lobby" || s.battle === "live") el.innerHTML = '<div class="card qbanner boss" onclick="go(\'#/s/quiz\')"><span class="ic">👾</span><div class="sp"><b>' + esc(LANG === "en" ? "Boss battle! Tap to join" : "Boss 战" + (s.battle === "live" ? "开始了！快进来" : "等候室开了！快进来")) + '</b><div class="muted">' + esc(s.week) + "</div></div><span>›</span></div>";
   else el.innerHTML = '<div class="card qbanner" onclick="go(\'#/s/quiz\')"><span class="ic">📝</span><div class="sp"><b>' + esc(LANG === "en" ? "Quiz is open" : "当堂问答开着") + '</b><div class="muted">' + esc(s.week) + " · " + esc(s.done ? (LANG === "en" ? "done — see answers" : "交了，看答案") : (LANG === "en" ? "tap to start" : "点这里开始")) + "</div></div><span>›</span></div>";
   _qbTimer = setTimeout(function () { if (location.hash === "#/s/submit") refreshQuizBanner(); }, 6000);
@@ -926,9 +934,25 @@ async function dailyLoad() {
   DD = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
   dailyDraw();
 }
+/* V9：每日 3 题 = 宠物来问你（学生是宠物的老师）。说的话在 pet-room.js 的 PetRoom4B.say */
+function dailyBot() { var p = DD && DD.pet; return !!(p && ["robot", "mechdog", "tank", "drone", "mecha"].indexOf(p.species) >= 0); }
+function dailySay(key, topic, seed, sum) {
+  if (window.PetRoom4B && PetRoom4B.say) return PetRoom4B.say(key, { bot: dailyBot(), topic: topic, seed: (DD && DD.day || "") + "|" + seed, sum: sum });
+  return topic || "";
+}
+function dailyAskText(q) {
+  var t = q.topic || q.week, s = q.skill;
+  var key = q.src === "技能" ? (s === "gone" ? "ask_gone" : "ask_soon") : q.src === "复习" ? "ask_retry" : (q.src === "新技能" || s === "new") ? "ask_new" : "ask_quiz";
+  return dailySay(key, t, q.id || t);
+}
+function dailyReact(res, t) { return res ? dailySay(res, t, "r" + t + res) : ""; }
+function dailyAskHTML(text) {
+  if (window.PetRoom4B && PetRoom4B.askHTML) return PetRoom4B.askHTML(DD && DD.pet, text);
+  return '<div class="v9-ask"><span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span><div class="v9-bub">' + esc(text) + "</div></div>";
+}
 function dailyHead() {
-  return '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">📝 ' + dT("每日 3 题", "Daily 3") + "</h1>"
-    + tipI(esc(dT("每天从你上过的周抽 3 题。每答对 1 题 +3 ⚡，全对宠物长大一点。答错的题过两天会再考你一次。", "3 questions a day from weeks you've had. +3 ⚡ per right answer, all right = your pet grows. Missed ones come back in 2 days.")))
+  return '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">📝 ' + dT("每日 3 题 · 教宠物", "Daily 3 · Teach your pet") + "</h1>"
+    + tipI(esc(dT("宠物每天来问你 3 题：它快忘了的先问，再来是你上次答错的，然后是它还没学会的周。答对就教会它（同一周答对一半以上），每对 1 题 +3 ⚡。", "Your pet asks 3 questions a day: things it's forgetting first, then ones you missed, then weeks it hasn't learned. Right answers teach it (half or more for a week). +3 ⚡ per right answer.")))
     + '<span class="sp"></span>' + (DD && DD.streak ? '<span class="pill warn">🔥 ' + dT("连续 " + DD.streak + " 天", DD.streak + "-day streak") + "</span>" : "") + "</div>";
 }
 function dailyDraw(keep) {
@@ -936,12 +960,20 @@ function dailyDraw(keep) {
   if (!DD || !DD.ok) { v.innerHTML = dailyHead() + '<div class="bad" style="margin-top:12px">' + esc((DD && DD.error) || dT("读不到，请重新整理。", "Couldn't load. Please refresh.")) + "</div>"; return; }
   var h = dailyHead();
   if (DD.done) {
-    h += '<div class="score"><b>' + DD.score + " / " + DD.total + "</b><span>" + (DD.bones ? "🐾 +" + DD.bones + " ⚡" : dT("这次没拿到能量，明天加油", "No bones this time — try again tomorrow")) + (DD.xp ? dT("　🎉 全对！宠物长大一点", "　🎉 All right! Your pet grew") : "") + "</span></div>";
+    h += '<div class="score"><b>' + DD.score + " / " + DD.total + "</b><span>" + (DD.bones ? "🐾 +" + DD.bones + " ⚡" : dT("这次没拿到能量，明天加油", "No bones this time — try again tomorrow")) + (DD.xp ? dT("　🎉 全对！", "　🎉 All right!") : "") + "</span></div>";
+    var SK = {}, nNew = 0, nRev = 0, nBad = 0; (DD.skills || []).forEach(function (s) { SK[s.week] = s; if (s.res === "learned") nNew++; else if (s.res === "up" || s.res === "early") nRev++; else if (s.res === "reset") nBad++; });
+    var sum = [];
+    if (nNew) sum.push(dT("教会我 " + nNew + " 个新技能", "taught me " + nNew + " new skill(s)"));
+    if (nRev) sum.push(dT("帮我复习了 " + nRev + " 个", "reviewed " + nRev + " with me"));
+    if (nBad) sum.push(dT("有 " + nBad + " 个我学歪了", nBad + " I got mixed up"));
+    if (sum.length) h += dailyAskHTML(dailySay("summary", "", "sum", sum.join(dT("，", " and "))));
+    var shown = {};
     (DD.review || []).forEach(function (q, i) {
-      h += '<div class="q ' + (q.right ? "ok" : "bad") + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.src === "复习" ? dT("复习", "Review") : dT("每日", "Daily")) + "（" + esc(q.week) + "）</b></div><div class=\"qt\">" + esc(q.q) + "</div>"
+      var sk = SK[q.week], react = sk && !shown[q.week] ? dailyReact(sk.res, q.topic || q.week) : ""; if (sk) shown[q.week] = 1;
+      h += '<div class="q ' + (q.right ? "ok" : "bad") + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b></div>" + (react ? dailyAskHTML(react) : "") + "<div class=\"qt\">" + esc(q.q) + "</div>"
         + '<div class="res ' + (q.right ? "ok" : "bad") + '">' + (q.right ? dT("✅ 答对了", "✅ Correct") : dT("❌ 你的答案：", "❌ Your answer: ") + esc(q.answer || dT("（没答）", "(blank)"))) + "</div>"
         + (q.right ? "" : '<div class="res ok">' + dT("正确答案：", "Answer: ") + esc(q.correct) + "</div>")
-        + (q.right ? "" : '<div class="muted" style="margin-top:4px">🔁 ' + dT("这题两天后会再考你一次", "This one comes back in 2 days") + "</div>")
+
         + (q.why ? '<div class="why">💡 ' + esc(q.why) + "</div>" : "") + "</div>";
     });
     h += '<div class="empty" style="margin-top:10px">' + dT("今天的做完了，明天再来！", "Done for today — see you tomorrow!") + '</div><button class="btn wide ghost" onclick="go(\'#/s/pet\')">🐾 ' + dT("去看宠物", "Go to my pet") + "</button>";
@@ -951,7 +983,7 @@ function dailyDraw(keep) {
   h+='<div class="g4-wire-progress" id="g4DailyProgress" role="status">'+dT("已答 ","Answered ")+count+" / "+(DD.qs||[]).length+'<div class="g4-meter"><i style="width:'+((DD.qs||[]).length?count/DD.qs.length*100:0)+'%"></i></div></div>';
   (DD.qs || []).forEach(function (q, i) {
     var has = DANS[i] != null && String(DANS[i]).trim();
-    h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.src === "复习" ? dT("复习", "Review") : dT("每日", "Daily")) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div><div class="qt">' + esc(q.q) + "</div>";
+    h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div>' + dailyAskHTML(dailyAskText(q)) + '<div class="qt">' + esc(q.q) + "</div>";
     if (q.type === "mc") h += '<div class="ch">' + q.choices.map(function (c) { return '<button class="' + (DANS[i] === c ? "on" : "") + '"  '+(DBUSY?"disabled":"")+' onclick="dailyPick(' + i + "," + esc(JSON.stringify(c)) + ')">' + esc(c) + "</button>"; }).join("") + "</div>";
     else h += '<input '+(DBUSY?"disabled":"")+' value="' + esc(DANS[i] || "") + '" placeholder="' + dT("打你的答案", "Type your answer") + '" oninput="DANS[' + i + ']=this.value;var e=$(\'dq' + i + '\');if(e)e.classList.toggle(\'answered\',!!this.value.trim());dailyProgress()">';
     h += "</div>";
@@ -988,9 +1020,16 @@ async function dailySubmit(){
 async function refreshDailyBanner(onPet) {
   var el = $("dailyBanner");
   if (!el || !ME || ME.role !== "student") return;
-  var r = await sb.rpc("daily_status");
-  el = $("dailyBanner"); if (!el) return;
+  var epoch=SESSION_EPOCH,r;
+  try { r=await sb.rpc("daily_status"); } catch(e) { r={error:e}; }
+  if (!sessionAlive(epoch) || $("dailyBanner")!==el) return;
   var s = (r && r.data) || {};
+  if(el.closest("#v861Page")){
+    var detail=!s.ok||r.error?v861Text("暂时无法载入","Status unavailable"):s.done?v861Text("今天已完成","Completed today"):v861Text("今天还没做 · 答对有能量","Not done today · earn energy");
+    if(s.ok&&!r.error&&s.streak)detail+=" · "+v861Text("连续 "+s.streak+" 天",s.streak+"-day streak");
+    if(s.ok&&!r.error&&!s.done&&s.due)detail+=" · "+v861Text(s.due+" 题复习",s.due+" to review");
+    el.innerHTML=v861ActivityHTML("daily","daily",v861Text("每日 3 题","Daily 3"),detail,!s.ok||r.error?"idle":s.done?"done":"open");return;
+  }
   if (!s.ok) { el.innerHTML = ""; return; }
   if (s.done) { el.innerHTML = onPet ? '<div class="card qbanner done" onclick="go(\'#/s/daily\')"><span class="ic">✅</span><div class="sp"><b>' + dT("今天的 3 题做完了", "Today's 3 done") + '</b><div class="muted">' + (s.streak ? "🔥 " + dT("连续 " + s.streak + " 天", s.streak + "-day streak") : "") + '</div></div><span>›</span></div>' : ""; return; }
   el.innerHTML = '<div class="card qbanner daily" onclick="go(\'#/s/daily\')"><span class="ic">📝</span><div class="sp"><b>' + dT("今天的 3 题还没做", "Today's 3 questions are waiting") + '</b><div class="muted">' + dT("答对有 ⚡", "Right answers = ⚡") + (s.due ? " · 🔁 " + dT(s.due + " 题复习", s.due + " to review") : "") + (s.streak ? " · 🔥 " + dT("连续 " + s.streak + " 天", s.streak + "-day streak") : "") + "</div></div><span>›</span></div>";

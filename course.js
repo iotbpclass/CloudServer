@@ -430,8 +430,12 @@ function stuCrsTask(t) {
   var m;
   if ((m = /^Task(\d+)$/.exec(t || ""))) return "Task " + m[1];
   if ((m = /^挑战(\d+)$/.exec(t || ""))) return studentText("挑战 " + m[1], "Challenge " + m[1]);
-  if (t === "完整版") return studentText("⭐ 作品版", "⭐ Project");
+  if (t === "完整版") return studentText("作品版", "Project");
   return t;
+}
+// Student-only: keep real link targets, use the existing line-icon language.
+function stuCrsResourceLink(l, icon, label) {
+  return '<a class="v862-resource-link" href="' + esc(l.url) + '" target="_blank" rel="noopener" title="' + esc(l.name || label) + '">' + uiIcon(icon) + '<span>' + esc(label) + '</span></a>';
 }
 function stuCourseHTML() {
   var L = (S && S.course) || [];
@@ -446,12 +450,12 @@ function stuCourseHTML() {
     var decks = its.filter(function (l) { return l.kind === "deck" || l.kind === "pdf"; });
     var codes = its.filter(function (l) { return l.kind === "code"; }).sort(function (a, b) { return crsTaskRank(a.task) - crsTaskRank(b.task) || String(a.task).localeCompare(String(b.task)); });
     return '<div class="crs-wk"><div class="crs-hd"><span class="w">' + esc(wk) + '</span><div class="t"><b>' + esc(topic || wk) + "</b></div></div>"
-      + (decks.length ? '<div class="crs-sec">' + decks.map(function (l) { return '<a class="crs-chip" href="' + esc(l.url) + '" target="_blank" rel="noopener"><span>' + (l.kind === "pdf" ? "📄 " + studentText("讲义", "Notes") : "📊 " + studentText("简报", "Slides")) + "</span></a>"; }).join("") + "</div>" : "")
-      + (codes.length ? '<div class="crs-sec"><small>' + studentText("程序", "Code") + "</small>" + codes.map(function (l) { return '<a class="crs-chip" href="' + esc(l.url) + '" target="_blank" rel="noopener" title="' + esc(l.name) + '"><span>' + esc(stuCrsTask(l.task) || l.title) + "</span></a>"; }).join("") + "</div>" : "")
+      + (decks.length ? '<div class="v862-resource-grid">' + decks.map(function (l) { return stuCrsResourceLink(l, l.kind === "pdf" ? "file" : "monitor", l.kind === "pdf" ? studentText("讲义", "Notes") : studentText("简报", "Slides")); }).join("") + "</div>" : "")
+      + (codes.length ? '<div class="v862-resource-label">' + studentText("程序", "Code") + '</div><div class="v862-resource-grid">' + codes.map(function (l) { return stuCrsResourceLink(l, l.task === "完整版" ? "box" : /^挑战(\d+)$/.test(l.task || "") ? "puzzle" : "file", stuCrsTask(l.task) || l.title); }).join("") + "</div>" : "")
       + "</div>";
   }
   var recent = weeks.slice(0, 2), older = weeks.slice(2);
-  return '<section class="card"><div class="p52-sectionhead"><h2>📘 ' + studentText("每周资料", "Weekly materials") + " " + tipI(studentText("上过的每一周的简报和范例程序，在 Google Drive 打开。程序打开后按右上角的下载，再用 Arduino IDE 打开。", "Slides and example code for every week you've had. They open in Google Drive — download the code and open it in Arduino IDE.")) + "</h2></div>"
+  return '<section class="card v862-weekly-materials"><div class="p52-sectionhead"><h2>' + uiIcon("book") + " " + studentText("每周资料", "Weekly materials") + " " + tipI(studentText("上过的每一周的简报和范例程序，在 Google Drive 打开。程序打开后按右上角的下载，再用 Arduino IDE 打开。", "Slides and example code for every week you've had. They open in Google Drive — download the code and open it in Arduino IDE.")) + "</h2></div>"
     + recent.map(wkHTML).join("")
     + (older.length ? '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-weight:700">' + studentText("以前的 " + older.length + " 周", older.length + " earlier weeks") + "</summary>" + older.map(wkHTML).join("") + "</details>" : "")
     + "</section>";

@@ -87,13 +87,15 @@ async function stuGames() {
     : '<span class="pv" style="font-size:44px">🥚</span><div class="sp"><b>' + esc(gx("g_adopt")) + "</b>" + (pd.stars ? '<div class="muted">⭐ ' + pd.stars + " → " + (pd.stars * 10) + " ⚡</div>" : "") + "</div><span>›</span>") + "</div>";
   if (!MYGAMES.has_class) h += '<div class="card"><div class="err">' + esc(gx("g_noclass")) + "</div></div>";
   else if (!list.length) h += '<div class="card"><div class="empty">' + esc(gx("g_none")) + "</div></div>";
+  h += '<div class="v85-game-grid">';
   list.forEach(function (g) {
     var stars = g.total ? "⭐ " + g.stars + " / " + g.total : "⭐ " + g.stars;
-    h += '<div class="card gamerow"><div class="gno">' + order[g.id] + '</div><div class="sp"><div class="gtitle">' + esc(g.title) + '</div><div class="muted">' + esc(g.syntax) + "</div></div>"
+    var pct = Number.isFinite(Number(g.total)) && Number(g.total)>0 && g.stars!=null && Number.isFinite(Number(g.stars)) ? Math.max(0,Math.min(100,Number(g.stars)/Number(g.total)*100)) : null;
+    h += '<div class="card gamerow"><div class="gno">' + order[g.id] + '</div><div class="sp"><div class="gtitle">' + esc(g.title) + '</div><div class="muted">' + esc(g.syntax) + "</div>" + (pct===null ? "" : '<div class="v85-game-meter" aria-hidden="true"><i style="width:'+pct+'%"></i></div>') + "</div>"
       + '<div class="gstar">' + esc(gx("g_saved")) + " " + stars + "</div>"
       + (g.ready ? '<button class="btn" onclick="go(\'#/s/play/' + encodeURIComponent(g.id) + '\')">' + esc(gx("g_play")) + "</button>" : '<span class="muted">' + esc(gx("g_missing")) + "</span>") + "</div>";
   });
-  app.innerHTML = h;
+  app.innerHTML = '<section class="v85-games">' + h + "</div></section>";
 }
 
 /* =====================================================================
@@ -483,11 +485,26 @@ function hpStr(p){ return hpHearts(p); }
 function saleOn(it){ var s=PD&&PD.sale; return !!(s && s.pct>0 && (it.slot!=='food' || s.food)); }
 function salePrice(it){ return saleOn(it) ? Math.round(it.price*(100-PD.sale.pct)/100) : it.price; }
 function priceTxt(it){ return saleOn(it) ? '<s style="opacity:.6">'+it.price+'</s> '+salePrice(it) : String(it.price); }
+/* V9：宠物学会的技能（快忘了、忘了的排前面） */
+function petSkillsHTML(p){
+  var sk=p&&p.skills; if(!sk||!sk.list)return '';
+  var lab={ok:cT('🟢 记得','🟢 Remembers'),soon:cT('🟡 快忘了','🟡 Fading'),gone:cT('⚪ 忘了','⚪ Forgot')}, ord={gone:0,soon:1,ok:2};
+  var today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+  function when(d){var n=Math.round((Date.parse(d)-Date.parse(today))/864e5);return n<=0?cT('今天要复习','Review today'):n===1?cT('明天复习','Review tomorrow'):cT(n+' 天后复习','Review in '+n+' days');}
+  var list=sk.list.slice().sort(function(a,b){return (ord[a.state]-ord[b.state])||(a.state==='ok'?String(a.due).localeCompare(String(b.due)):0)||(parseInt(String(a.week).slice(1),10)-parseInt(String(b.week).slice(1),10));});
+  var h='<section class="card v9-skills"><h3 style="margin:0">🧠 '+cT('宠物学会的技能','Skills your pet knows')+' <span class="muted" style="font-weight:400">('+list.length+')</span></h3>';
+  if(!list.length) return h+'<div class="muted" style="margin-top:6px">'+cT('还没学会任何技能。去做 📝 每日 3 题，或上课时的当堂问答，就能教它！','No skills yet. Do 📝 Daily 3 or a class quiz to teach it!')+'</div></section>';
+  h+='<div class="muted" style="margin:4px 0 8px">'+cT('一个上过的周 = 一个技能。复习答对就记得更久（1 → 3 → 7 → 14 → 30 天）；太久没复习会慢慢忘记。','Each week you have had = one skill. Right reviews keep it longer (1 → 3 → 7 → 14 → 30 days); skip reviews and it slowly fades.')+'</div><ul class="v9-skill-list">';
+  list.forEach(function(s){
+    h+='<li class="v9-sk-'+esc(s.state)+'"><b>'+esc(s.week)+'</b> '+esc(s.topic||s.week)+'<span class="v9-sk-st">'+lab[s.state]+'</span><small>'+(s.state==='ok'?when(s.due):cT('去 📝 每日 3 题复习','Review in 📝 Daily 3'))+'</small></li>';
+  });
+  return h+'</ul></section>';
+}
 function petGrowthHTML(p){
   var g=PetRoom4B.growth(p);
   return '<section class="p64-growth"><div class="p64-growth-head"><div><small>'+cT("成长记录","Growth journal")+'</small><b>'+esc(g.names[g.stage])+'</b></div><span class="pill">'+cT("阶段","Stage")+' '+(g.stage+1)+' / 5</span></div><div class="p64-stages">'+g.names.map(function(n,i){
-    return '<div class="p64-stage'+(i===g.stage?' current':i<g.stage?' reached':' future')+'"'+(i===g.stage?' aria-current="step"':'')+'><div class="p64-stage-art"><img alt="" src="'+g.images[i]+'" style="--stage-size:'+g.scales[i]+'"></div><b>'+esc(n)+'</b><small>☆ '+g.thresholds[i]+'</small></div>';
-  }).join('')+'</div><div class="p64-progress-label"><span>'+cT("学习星星","Learning stars")+'</span><b>'+esc(String(g.xp))+(g.stage<4?' / '+g.thresholds[g.stage+1]:'')+'</b></div><div class="p64-progress" role="progressbar" aria-label="'+cT("当前阶段进度","Current stage progress")+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.progress+'"><i style="width:'+g.progress+'%"></i></div></section>';
+    return '<div class="p64-stage'+(i===g.stage?' current':i<g.stage?' reached':' future')+'"'+(i===g.stage?' aria-current="step"':'')+'><div class="p64-stage-art"><img alt="" src="'+g.images[i]+'" style="--stage-size:'+g.scales[i]+'"></div><b>'+esc(n)+'</b><small>'+(g.unit==='skill'?'🧠 ':'☆ ')+g.thresholds[i]+'</small></div>';
+  }).join('')+'</div><div class="p64-progress-label"><span>'+(g.unit==='skill'?cT("学会的技能","Skills learned"):cT("学习星星","Learning stars"))+'</span><b>'+esc(String(g.xp))+(g.stage<4?' / '+g.thresholds[g.stage+1]:'')+'</b></div><div class="p64-progress" role="progressbar" aria-label="'+cT("当前阶段进度","Current stage progress")+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.progress+'"><i style="width:'+g.progress+'%"></i></div>'+(g.skills?'<div class="v9-skillsum">🟢 '+cT('记得 ','Remembers ')+g.skills.ok+' · 🟡 '+cT('快忘了 ','Fading ')+g.skills.soon+' · ⚪ '+cT('忘了 ','Forgot ')+g.skills.gone+(g.skills.soon||g.skills.gone?' <a href="#/s/daily">'+cT('去教它 →','Teach it →')+'</a>':'')+'</div>':'')+'</section>';
 }
 /* 6.1 J05：日记是服务器写的中文 → EN 模式逐句换成英文（课程名字先保留中文） */
 var PBADGE_EN = null, PBADGE_LOADING = false;
@@ -594,7 +611,7 @@ function petDraw(){
   var p=PD.pet;
   if(!p){
     v.innerHTML=(PD.actionUnconfirmed?'<div class="g4-notice">'+cT('请先刷新核对领养状态。','Refresh to check the adoption status.')+' <button class="btn ghost sm" onclick="petLoad()">↻ Refresh</button></div>':"")+'<h1>🐾 '+cT('领养你的宠物','Adopt your companion')+' '+tipI(cT('选一只，帮它取名字。作品验收、当堂问答、语法小游戏都会喂它：拿星星给它能量，过 Boss 关让它健康。','Pick one and give it a name. Project checks, class quizzes and syntax games all feed it: stars become energy, and beating Boss levels keeps it healthy.'))+'</h1><p class="sub">'+(PD.stars?cT('你已经有 '+PD.stars+' 颗星，领养后马上换成 '+(PD.stars*10)+' ⚡！','You already have '+PD.stars+' stars — they turn into '+(PD.stars*10)+' ⚡ right after adopting!'):'')+(PD.pending_bones?cT(' 老师还奖励了你 '+PD.pending_bones+' ⚡，领养后一起给你！',' Your teacher also gave you '+PD.pending_bones+' ⚡ — you get it after adopting!'):'')+((PD.pending_items||[]).length?cT(' 你还拿到 '+PD.pending_items.length+' 件专属装扮，领养后马上穿上！',' You also earned '+PD.pending_items.length+' exclusive outfit(s) — worn right after adopting!'):'')+'</p>'+
-      [['pet','🐾 '+cT('动物','Animals')],['bot','🤖 '+cT('机器人（商店卖的是零件，不是食物和衣服）','Robots (the shop sells parts, not food or clothes)')]].map(function(g){ return '<div class="adoptgrp">'+g[1]+'</div><div class="adopt">'+Object.keys(IOTPET.SP).filter(function(k){ return (IOTPET.SP[k].bot?'bot':'pet')===g[0]; }).map(function(k){ return '<button class="'+(PPICK===k?'on':'')+'" onclick="PPICK=\''+k+'\';petDraw()">'+'<span class="p5-adopt-art">'+PetRoom4B.character({species:k,xp:30,stage:2},false)+'</span>'+IOTPET.spName(k)+'</button>'; }).join('')+'</div>'; }).join('')+
+      [['pet','🐾 '+cT('动物','Animals')],['bot','🤖 '+cT('机器人（商店卖的是零件，不是食物和衣服）','Robots (the shop sells parts, not food or clothes)')]].map(function(g){ return '<div class="adoptgrp">'+g[1]+'</div><div class="adopt">'+Object.keys(IOTPET.SP).filter(function(k){ return k!=='drone'&&(IOTPET.SP[k].bot?'bot':'pet')===g[0]; }).map(function(k){ return '<button class="'+(PPICK===k?'on':'')+'" onclick="PPICK=\''+k+'\';petDraw()">'+'<span class="p5-adopt-art">'+PetRoom4B.character({species:k,xp:30,stage:2},false)+'</span>'+IOTPET.spName(k)+'</button>'; }).join('')+'</div>'; }).join('')+
       '<label>'+cT('帮它取名字（最多 12 个字）','Give it a name (up to 12 characters)')+'</label><div class="namebox"><input id="pname" maxlength="12" placeholder="'+cT('例如：豆豆','e.g. Bean')+'"><button class="btn" style="width:auto;margin:0" onclick="petAdopt()">'+cT('领养！','Adopt!')+'</button></div>';
     return;
   }
@@ -620,8 +637,8 @@ function petDraw(){
      '<div><small>'+PetRoom4B.icon('heart')+cT('健康','Health')+'</small><div class="hp">'+hpStr(p)+'</div><small>'+cT('每天自然饿 −3%｜吃东西、过 Boss 关会回来','−3% hunger each day | food and Boss wins bring it back')+'</small></div>'+
      '<div><small>'+PetRoom4B.icon('energy')+cT('能量','Energy')+'</small><b>⚡ '+p.bones+'</b><small>'+cT('1 颗星 = 10 ⚡','1 star = 10 ⚡')+'</small></div></div>';
   if(splitLayout) h+='<div class="v841-shop">';
-  var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['hat','📡 '+cT('头部零件','Head')],['neck','⚙️ '+cT('胸口','Chest')],['face','🥽 '+cT('面罩','Visor')],['back','🚀 '+cT('推进器','Thrusters')],['toy','🔧 '+cT('工具','Tools')]]
-              :[['food','🍖 '+cT('食物','Food')],['hat','🎩 '+cT('帽子','Hats')],['neck','🎀 '+cT('脖子','Neck')],['face','👓 '+cT('脸','Face')],['back','🦸 '+cT('背后','Back')],['toy','⚽ '+cT('玩具','Toys')]];
+  var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['toy','🔧 '+cT('工具','Tools')]]
+              :[['food','🍖 '+cT('食物','Food')],['toy','⚽ '+cT('玩具','Toys')]];
   var rtabs=BOT?[['paper','🧱 '+cT('墙板','Wall panels')],['wall','🖥️ '+cT('墙上','On the wall')],['furn','⚙️ '+cT('设备','Equipment')],['bed','🔋 '+cT('充电舱','Charging pod')],['rug','▧ '+cT('地板','Floor')]]:[['paper','🧱 '+cT('墙纸','Wallpaper')],['wall','🖼️ '+cT('墙上','On the wall')],['furn','🪴 '+cT('家具','Furniture')],['bed','🛏️ '+cT('小窝','Bed')],['rug','🟫 '+cT('地毯','Rugs')]];
   function tabBtn(x){
     var key=x[0],glyph=key==='food'&&BOT?'power':key==='toy'&&BOT?'tool':key==='bed'&&BOT?'power':key,label=x[1].replace(/^\S+\s+/,'');
@@ -655,10 +672,10 @@ function petDraw(){
   h+='</div>';
   if(PTAB!=='food') h+='<div class="rules" id="psEmpty" hidden>'+cT('没有符合的东西。换个名字，或按「全部」。','Nothing matches. Try another name or tap "All".')+'</div>';
   if(splitLayout) h+='</div></section></div><section class="v842-records">';
-  h+=petGrowthHTML(p);
+  h+=petGrowthHTML(p)+petSkillsHTML(p);
   if(typeof bondBar==='function') h+=bondBar(p);
   h+='<div class="log"><b>📖 '+cT(esc(p.name)+' 的日记',esc(p.name)+"'s diary")+'</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(petLogText(x.msg))+'</div>'; }).join('')+'</div>';
-  h+='<div class="rules">'+cT('<b>怎样照顾它？</b><br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！','<b>How to look after it</b><br>⚡ <b>Earn energy</b>: 📝 Daily 3 (+3 per right answer), 🕵️ detective / 🔌 wiring (+20 on first try), ✅ project check (basic +30, each challenge +20), 📝 class quiz (+3 per right answer), ⭐ mini games (1 star = 10)<br>❤️ <b>Health</b>: −3% hunger each day; food brings it back; beating a mini-game Boss +10%, passing a project challenge +10%<br>💔 Losing a mini-game Boss −10%; each wrong answer in a class Boss battle −3%, a Boss explosion −10%<br>🏥 At 0% health it goes to hospital: get 2 right in Daily 3, pass one detective / wiring challenge, or beat a mini-game Boss to bring it home<br>🏠 Energy also buys wallpaper, furniture, beds and rugs — decorate the room your way<br>😊 Mistakes in Daily 3, detective, wiring and practice never cost health — try freely!')+'</div>';
+  h+='<div class="rules">'+cT('<b>怎样照顾它？</b><br>🧠 <b>教它</b>：📝 每日 3 题、当堂问答答对，它就学会那一周的技能；学会 3 / 8 / 16 / 28 个就长大。学会的要复习，不然会慢慢忘记（不会扣健康）。<br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！','<b>How to look after it</b><br>🧠 <b>Teach it</b>: right answers in Daily 3 and class quizzes teach it that week\'s skill; it grows at 3 / 8 / 16 / 28 skills. Review them or it slowly forgets (no health loss).<br>⚡ <b>Earn energy</b>: 📝 Daily 3 (+3 per right answer), 🕵️ detective / 🔌 wiring (+20 on first try), ✅ project check (basic +30, each challenge +20), 📝 class quiz (+3 per right answer), ⭐ mini games (1 star = 10)<br>❤️ <b>Health</b>: −3% hunger each day; food brings it back; beating a mini-game Boss +10%, passing a project challenge +10%<br>💔 Losing a mini-game Boss −10%; each wrong answer in a class Boss battle −3%, a Boss explosion −10%<br>🏥 At 0% health it goes to hospital: get 2 right in Daily 3, pass one detective / wiring challenge, or beat a mini-game Boss to bring it home<br>🏠 Energy also buys wallpaper, furniture, beds and rugs — decorate the room your way<br>😊 Mistakes in Daily 3, detective, wiring and practice never cost health — try freely!')+'</div>';
   if(splitLayout) h+='</section></div>';
   v.innerHTML=h;
   if(PTAB!=='food')psApply();

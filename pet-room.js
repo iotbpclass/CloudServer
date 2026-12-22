@@ -121,10 +121,12 @@
     return '<g class="p64-lighting" aria-hidden="true" pointer-events="none">'+defs+'<g clip-path="url(#p64-floor)">'+lights+'</g></g>';
   }
   function growth(p){
-    const stages=window.IOTPET.STAGES.map(s=>s[0]),n=clamp(Math.floor(Number(p.stage)||0),0,4);
-    const value=Number(p.xp),xp=Number.isFinite(value)?Math.max(0,value):0,bot=mechanical(p.species);
+    // V9: real students grow by skills learned (server sends p.skills); demo pets keep the star thresholds.
+    const sk=p.skills&&typeof p.skills==='object'?p.skills:null;
+    const stages=sk?[0,3,8,16,28]:window.IOTPET.STAGES.map(s=>s[0]),n=clamp(Math.floor(Number(p.stage)||0),0,4);
+    const value=Number(sk?sk.learned:p.xp),xp=Number.isFinite(value)?Math.max(0,value):0,bot=mechanical(p.species);
     const names=bot?['Parts','Prototype','Test model','Production','Ultimate']:['Baby','Junior','Young','Adult','IoT engineer'];
-    return {stage:n,xp,thresholds:stages,scales:[.86,.9,.9,.96,1],names:stages.map((_,i)=>L(window.IOTPET.stageName(p,i),names[i])),progress:n===4?100:clamp(Math.round((xp-stages[n])/(stages[n+1]-stages[n])*100),0,100),image:formAsset(species.includes(p.species)?p.species:'dog',n),images:stages.map((_,i)=>formAsset(species.includes(p.species)?p.species:'dog',i))};
+    return {stage:n,xp,unit:sk?'skill':'star',skills:sk,thresholds:stages,scales:[.86,.9,.9,.96,1],names:stages.map((_,i)=>L(window.IOTPET.stageName(p,i),names[i])),progress:n===4?100:clamp(Math.round((xp-stages[n])/(stages[n+1]-stages[n])*100),0,100),image:formAsset(species.includes(p.species)?p.species:'dog',n),images:stages.map((_,i)=>formAsset(species.includes(p.species)?p.species:'dog',i))};
   }
   function bowl(){
     return '<g class="p5-bowl" transform="translate(305 320)" pointer-events="none"><ellipse cy="3" rx="28" ry="9" fill="#5b413c" opacity=".15"/><path d="M-24 -12Q-22 6-15 8Q0 13 15 8Q22 6 24-12Z" fill="#91b9a0" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="24" ry="10" fill="#f9e5c6" stroke="#665b4f" stroke-width="1.4"/><ellipse cy="-12" rx="17" ry="6" fill="#9e7759"/><g fill="#b98b62"><circle cx="-8" cy="-14" r="3"/><circle cx="3" cy="-10" r="3"/><circle cx="10" cy="-14" r="3"/><circle cx="-2" cy="-15" r="3"/></g></g>';
@@ -285,6 +287,57 @@
   }
   // Shop uses the actual renderer and crops to the item's native scene box;
   // no independent emoji substitute for known equipment or decorations.
+  // V9: what the pet says when the student teaches it (daily 3, class quiz, code detective, wiring).
+  // Several lines per situation, animal and bot voices; the pick is seeded so a redraw never changes the line.
+  const SAY={
+    pet:{
+      ask_new:['主人，教我「{t}」！','「{t}」是什么？我想学！','主人主人，今天教我「{t}」好不好？','我还不会「{t}」……你教我嘛～'],
+      ask_soon:['主人，「{t}」我快忘了……','咦，「{t}」是怎样来着？我有点记不清了','「{t}」在我脑袋里变模糊了……帮我复习一下？','主人，「{t}」我好像要忘了，再说一次？'],
+      ask_gone:['主人，「{t}」我忘光了……再教我一次！','「{t}」？完全想不起来了……呜','我把「{t}」忘得一干二净了，救命～','糟糕，「{t}」从我脑袋里溜走了！'],
+      ask_retry:['上次这题我学歪了，再教我一次？（「{t}」）','这题我上次搞错了……这次一定要学对！（「{t}」）','「{t}」这题我上次答错，再考我一次！'],
+      ask_quiz:['考考你「{t}」～','来！「{t}」的题目，看你记不记得','「{t}」这题，主人会吗？','我出一题「{t}」考你！'],
+      learned:['学会了「{t}」！明天再问你','哇！原来「{t}」是这样！我记住了','「{t}」我懂了！谢谢主人～','新技能「{t}」到手！明天再考我'],
+      up:['记得更牢了！过几天再复习','嘿嘿，「{t}」我还记得！','「{t}」又刻深一点了～','复习完毕，「{t}」稳了！'],
+      early:['嗯嗯，我还记得～','这个我会！','「{t}」？简单啦～'],
+      reset:['啊……我学歪了，明天再问你','原来是这样……我刚才记错了','呜，「{t}」我搞混了，明天再教我一次','我把「{t}」学错了……明天要再复习'],
+      none:['我还是不懂，下次再教我','嗯……「{t}」好难，下次再试试','「{t}」我还没学会，主人下次再教我'],
+      same:['今天已经教过这个了～','这个我们今天练过了！'],
+      summary:['今天{s}！谢谢主人～','{s}，我变聪明了！','今天{s}，明天再来教我哦～'],
+      det_ask:['主人，我写了这段代码，可是跑不动……帮我找找哪里错了？','呜，我的代码坏掉了……你能找到 bug 吗？','我照着写了，可是结果不对……是哪一行错了？'],
+      wire_ask:['主人，我接的线不会亮……帮我看看哪里接错了？','我把线接好了，可是不会动……是不是接错脚了？','这个电路我接不起来……你帮我接对好不好？'],
+      done_learned:['原来是这里错了！我学会了「{t}」！','哇，修好了！「{t}」我懂了～','谢谢主人！我学会「{t}」了！'],
+      done_up:['修好了！「{t}」记得更牢了','对对对，就是这样！「{t}」我又复习了一次','搞定！「{t}」稳了～'],
+      done_other:['修好了！谢谢主人～','哇，你好厉害！','原来是这样，我记住了！']
+    },
+    bot:{
+      ask_new:['主人，请上传「{t}」的资料。','检测到新模组「{t}」……等待主人教学。','「{t}」：未安装。请主人教我。','系统提示：尚未学会「{t}」。'],
+      ask_soon:['⚠️「{t}」记忆讯号变弱……请复习。','「{t}」资料快过期了，请主人更新。','警告：「{t}」记忆完整度下降。','主人，「{t}」的资料有点模糊了……'],
+      ask_gone:['⚠️ 检测到「{t}」记忆损坏……请主人重新输入！','错误 404：「{t}」找不到了。','「{t}」资料已遗失，请重新教学。','系统还原失败：「{t}」需要重新安装。'],
+      ask_retry:['上次「{t}」运算出错，请重新测试。','错误纪录：「{t}」。请主人再教一次。','「{t}」上次输出不正确，重新校正中……'],
+      ask_quiz:['随机测试：「{t}」。','执行「{t}」检测程序……','主人，来跑一次「{t}」测试？','「{t}」自我检测开始！'],
+      learned:['「{t}」安装完成！明天再检测','新模组「{t}」上线！','下载成功：「{t}」。谢谢主人！','「{t}」写入记忆体完成～'],
+      up:['「{t}」记忆强化完成！','资料校验通过：「{t}」。','「{t}」备份成功，过几天再检测','记忆体升级：「{t}」更稳定了'],
+      early:['「{t}」状态良好～','检测正常！','这个我会，系统一切正常'],
+      reset:['错误！「{t}」需要重新校正，明天再测试','运算出错……「{t}」资料被覆盖了','「{t}」读取失败，明天重新安装','呜，「{t}」写错位置了……明天再教我'],
+      none:['「{t}」尚未安装，下次再试','学习失败：「{t}」。请主人下次再教','「{t}」资料不足，等待下次教学'],
+      same:['今天已经校正过这个了～','「{t}」今天已经测试过了'],
+      summary:['今日更新：{s}！','{s}，系统升级中～','任务报告：{s}。谢谢主人！'],
+      det_ask:['主人，我的程序出错了……帮我找出 bug！','编译通过，但是动作不对……是哪一行出问题？','我执行这段代码会当机……请主人除错！'],
+      wire_ask:['主人，我的电路没有反应……帮我检查接线！','检测到接线异常……请主人修正。','供电正常，但是模组没动作……是不是接错脚了？'],
+      done_learned:['除错完成！新模组「{t}」安装成功！','修复成功！「{t}」写入记忆体～','谢谢主人！「{t}」已上线'],
+      done_up:['修复成功！「{t}」记忆强化完成','对！「{t}」资料再次校验通过','搞定，「{t}」更稳定了'],
+      done_other:['修复成功！谢谢主人～','系统恢复正常！','错误已排除，主人好厉害！']
+    }
+  };
+  function say(key,o){
+    o=o||{};const voice=SAY[o.bot?'bot':'pet'],list=voice[key]||SAY.pet[key]||[''];
+    let h=0;const s=String(o.seed||key);for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;
+    return list[h%list.length].replace(/\{t\}/g,o.topic||'').replace(/\{s\}/g,o.sum||'');
+  }
+  function askHTML(pet,text){
+    const img=pet&&species.includes(pet.species)?'<img class="v9-ask-pet" alt="" src="'+formAsset(pet.species,clamp(Number(pet.stage)||0,0,4))+'">':'<span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span>';
+    return '<div class="v9-ask">'+img+'<div class="v9-bub">'+String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div></div>';
+  }
   function shopPreview(it,bot,svg,paper){
     const slot=it.slot, id=it.id;
     let body='', box='';
@@ -462,7 +515,8 @@
       return '<g '+head+' transform="translate('+n(x1)+' '+n(y1)+') rotate('+n(angle)+')">'+dynamicFace(item,gap,far)+'</g>';
     }
     let g=equipmentArt('face',item,factory);if(!g)return '';
-    return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n(item==='visor'?s*.91:s)+' '+n(q)+') translate(-100 -99)">'+g+'</g>';
+    const fa=((WEARFIX.faceSp||{})[id]||{})[item]||WEARFIX.face[item]||[0,0,1],qq=fa[3]?s:q;
+    return '<g '+head+' transform="translate('+n((x1+x2)/2)+' '+n((y1+y2)/2)+') rotate('+n(angle)+') scale('+n((item==='visor'?s*.91:s)*fa[2])+' '+n(qq*fa[2])+') translate('+(-100+fa[0])+' '+(-99+fa[1])+')">'+g+'</g>';
   }
   // The toy/robot tool is an independent floor prop, never part of the actor.
   function floorToy(id,bot){
@@ -483,27 +537,46 @@
     }
     return candidates.sort((a,b)=>Math.hypot(a.x-540,a.y-305)-Math.hypot(b.x-540,b.y-305))[0]||null;
   }
+  // V8.5.3: measured corrections on top of the anchor table.
+  // awayBack: back gear seen from behind starts at the shoulders.
+  // neck: per-species [dx,dy,scale]; belt: torso mix [bodyX,bodyY,dx,dy,scale];
+  // face: per-item [dx,dy,scale] in accessory space (eyepatch on the near eye).
+  const WEARFIX={"awayBack":[0,-6,1.2,0.6],"awaySp":{"cat":[0,-4,1],"dog":[0,-4,1],"rabbit":[0,-14,1.05],"mecha":[0,-18,1]},"awayBaby":[0,-10,1.15],"belt":[0.85,0.75,0,0,0.85],"hatSp":{"cat":[0,6,1],"rabbit":[0,6,1]},"hatItem":{"flower":[2,5,1.2]},"neckItem":{"tie":[0,7,1,1],"medal":[0,7,1,1],"mentor":[0,7,1,1],"garland":[0,6,1,1],"b_diamond":[0,2,1,1.35]},"beltStatic":[0.45,0.45,0,0,0.8],"face":{"eyepatch":[-46,2,0.58],"mustache":[18,0,0.95,1],"armor":[0,0,1]},"neck":{"rabbit":[0,-12,1],"mecha":[0,-12,1],"dog":[0,-4,1],"mechdog":[8,0,1],"robot":[3,0,1],"tank":[4,2,1]},"neckSkew":{"robot":[-6,0.88],"mechdog":[-10,0.75],"tank":[-4,0.85],"mecha":[0,0.95]},"faceSp":{"robot":{"armor":[0,22,0.8]},"tank":{"armor":[0,22,0.8]},"mecha":{"armor":[0,14,0.85]},"mechdog":{"armor":[6,22,0.75]}}};
+  const backFit={cape:[-8,-9,.95],wings:[-4,-13,1],jetwing:[-4,-10,1],jetpack:[-9,-7,1],plasma:[-9,-7,1],solar:[-4,-11,1],b_flame:[-4,-10,1],rainbow:[-4,-13,1]};
   function wardrobe(p,frame=-1,away=false,rig=false){
-    const id=species.includes(p.species)?p.species:'dog', w=p.wear||{}, factory=window.IOTPET.accessory;
+    // V8.5.5: the back slot is retired; ignore any stale back item still in wear.
+    const id=species.includes(p.species)?p.species:'dog', w={toy:(p.wear||{}).toy}, factory=window.IOTPET.accessory;
     if(!factory)return {back:'',front:''};
     const stage=formStage(p),a=anchorRow(id,frame,rig,away),geom=evolutionGeometry(id,stage,frame,rig,away);
     const [hx,hy,fx,fy,nx,ny,bx,by,scale]=a, k=192/132;
-    const layer=(slot,x,y,ox,oy,s=scale)=>{
+    const layer=(slot,x,y,ox,oy,s=scale,sk=null)=>{
       const g=equipmentArt(slot,w[slot],factory);if(!g)return '';
       const q=geom.map(x*k,y*k),fit=s*(slot==='hat'?geom.head:geom.body);
-      return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+') scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
+      return '<g data-wear-slot="'+slot+'" transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+')'+(sk?' skewY('+sk[0]+') scale('+sk[1]+' 1)':'')+' scale('+fit.toFixed(3)+') translate('+(-ox)+' '+(-oy)+')">'+g+'</g>';
     };
     const wideBack=['wings','rainbow','jetwing','b_flame'].includes(w.back);
-    const back=layer('back',bx,by,100,150,scale*(away?1:wideBack?1.06:1.31));
     const quad=['cat','dog','rabbit','mechdog'].includes(id);
+    // V8.5.1: back gear starts at the shoulders and peeks out behind the body.
+    // Side-view animals get the extra backward shift; front-facing bots only lift.
+    const bf=away?null:backFit[w.back],nap=frame===6?.45:frame===-1?1.7:1,bdx=bf?(quad?bf[0]:bf[0]*.25)*nap:0,bdy=bf?bf[1]*nap:0;
+    const WF=WEARFIX,AW=WF.awayBack,ab=away?AW:[0,0,1,0];
+    // From behind, hang the gear from the neck line (mix toward the neck anchor).
+    const ax=away?bx*(1-ab[3])+nx*ab[3]:bx,ay=away?by*(1-ab[3])+ny*ab[3]:by;
+    const asp=away?(WF.awaySp[id]||[0,0,1]):[0,0,1],ase=away&&stage<2?WF.awayBaby:[0,0,1];
+    const back=layer('back',ax+bdx+ab[0]+asp[0]+ase[0],ay+bdy+ab[1]+asp[1]+ase[1],100,150,scale*(away?ab[2]*asp[2]*ase[2]:wideBack?1.06:1.31)*(bf?bf[2]*(frame===-1?1.12:1):1));
     const fittedHat=id==='mechdog'&&frame===-1&&w.hat&&w.hat!=='flower';
     const belt=w.neck==='toolbelt';
     // A belt belongs on the torso, not the neck; four-legged species use
     // the torso anchors and a smaller band, including in the sleep pose.
-    const neck=belt&&quad?layer('neck',bx*.60+nx*.40,by*.68+ny*.32,100,155,scale*.95):
-      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx,ny,100,140);
-    const front=layer('hat',hx+(fittedHat?9:0),hy+(fittedHat?1:0),100,56,scale*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1))+
+    const nd=(WF.neck||{})[id]||[0,0,1],ni=(['cat','dog','rabbit'].includes(id)&&(WF.neckItem||{})[w.neck])||[0,0,1,1],ns0=(WF.neckSkew||{})[id]||[0,1],ns=(ns0[0]||ns0[1]!==1||(ni[3]||1)!==1)?[ns0[0],ns0[1]*(ni[3]||1)]:null,bm=(frame===-1&&WF.beltStatic)||WF.belt;
+    const neck=belt&&quad?layer('neck',bx*bm[0]+nx*(1-bm[0])+bm[2],by*bm[1]+ny*(1-bm[1])+bm[3],100,155,scale*bm[4]):
+      belt?layer('neck',nx,ny+8,100,155,scale*.89):layer('neck',nx+nd[0]+ni[0],ny+nd[1]+ni[1],100,140,scale*nd[2]*ni[2],ns);
+    const hs=(WF.hatSp||{})[id]||[0,0,1],hi=(['cat','dog','rabbit'].includes(id)&&(WF.hatItem||{})[w.hat])||[0,0,1];
+    const hatG=layer('hat',hx+(fittedHat?9:0)+hs[0]+hi[0],hy+(fittedHat?1:0)+hs[1]+hi[1],100,56,scale*hs[2]*hi[2]*(['helmet','cap'].includes(w.hat)&&['rabbit','drone'].includes(id)?.82:1));
+    const front=hatG+
       (away?'':fittedFace(id,frame,rig,w.face,factory,stage)+neck);
+    // Curled sleep pose: neck and back gear are tucked away; hat and face stay.
+    if(frame===6)return {back:'',front:hatG+fittedFace(id,frame,rig,w.face,factory,stage)};
     return {back:away?'':back,front:(away?back:'')+front};
   }
   function wearSVG(name,g){return '<svg class="p63-wear p63-wear-'+name+'" viewBox="0 0 192 192" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">'+g+'</svg>';}
@@ -867,5 +940,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={icon,observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,say,askHTML,observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();
