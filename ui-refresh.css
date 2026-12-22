@@ -1988,3 +1988,12 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 .v9-bub{position:relative;background:var(--accent-soft,#eef2ff);border:1px solid var(--line,#e5e7eb);border-radius:14px 14px 14px 4px;padding:8px 12px;line-height:1.5;font-size:14px}
 .v9-skillsum{margin-top:8px;font-size:13px;color:var(--ink2,#475569)}
 .v9-skillsum a{margin-left:6px;font-weight:600}
+
+.v9-skills{margin-top:12px}
+.v9-skill-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.v9-skill-list li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--panel,#fff)}
+.v9-skill-list li b{color:var(--ink2,#475569);font-size:12px}
+.v9-skill-list li small{grid-column:2 / 4;color:var(--ink2,#64748b)}
+.v9-sk-st{font-size:13px;white-space:nowrap}
+.v9-skill-list li.v9-sk-gone{opacity:.62;filter:grayscale(.6)}
+.v9-skill-list li.v9-sk-soon{border-color:#facc15;background:#fffbeb}

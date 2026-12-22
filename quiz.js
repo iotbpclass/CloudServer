@@ -934,32 +934,22 @@ async function dailyLoad() {
   DD = r.error ? { ok: false, error: friendlyDbError(r.error) } : r.data;
   dailyDraw();
 }
-/* V9：每日 3 题 = 宠物来问你（学生是宠物的老师） */
-function dailyPetImg() {
-  var p = DD && DD.pet;
-  if (p && window.PetRoom4B && PetRoom4B.formAsset) return '<img class="v9-ask-pet" alt="" src="' + esc(PetRoom4B.formAsset(p.species, p.stage || 0)) + '">';
-  return '<span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span>';
+/* V9：每日 3 题 = 宠物来问你（学生是宠物的老师）。说的话在 pet-room.js 的 PetRoom4B.say */
+function dailyBot() { var p = DD && DD.pet; return !!(p && ["robot", "mechdog", "tank", "drone", "mecha"].indexOf(p.species) >= 0); }
+function dailySay(key, topic, seed, sum) {
+  if (window.PetRoom4B && PetRoom4B.say) return PetRoom4B.say(key, { bot: dailyBot(), topic: topic, seed: (DD && DD.day || "") + "|" + seed, sum: sum });
+  return topic || "";
 }
 function dailyAskText(q) {
   var t = q.topic || q.week, s = q.skill;
-  if (q.src === "技能" && s === "gone") return dT("主人，「" + t + "」我忘光了……再教我一次！", "I totally forgot \"" + t + "\"… teach me again!");
-  if (q.src === "技能") return dT("主人，「" + t + "」我快忘了……", "I'm forgetting \"" + t + "\"…");
-  if (q.src === "复习") return dT("上次这题我学歪了，再教我一次？（「" + t + "」）", "I got this one wrong last time — teach me again? (\"" + t + "\")");
-  if (q.src === "新技能" || s === "new") return dT("主人，教我「" + t + "」！", "Teach me \"" + t + "\"!");
-  return dT("考考你「" + t + "」～", "Quiz time: \"" + t + "\"~");
+  var key = q.src === "技能" ? (s === "gone" ? "ask_gone" : "ask_soon") : q.src === "复习" ? "ask_retry" : (q.src === "新技能" || s === "new") ? "ask_new" : "ask_quiz";
+  return dailySay(key, t, q.id || t);
 }
-function dailyReact(res, t) {
-  var m = {
-    learned: dT("学会了「" + t + "」！明天再问你", "I learned \"" + t + "\"! I'll ask again tomorrow"),
-    up: dT("记得更牢了！过几天再复习", "Locked in! Let's review in a few days"),
-    early: dT("嗯嗯，我还记得～", "Yep, I still remember~"),
-    reset: dT("啊……我学歪了，明天再问你", "Oops… I learned it wrong. Again tomorrow"),
-    none: dT("我还是不懂，下次再教我", "Still don't get it — teach me next time"),
-    same: dT("今天已经教过这个了～", "We already did this one today~")
-  };
-  return m[res] || "";
+function dailyReact(res, t) { return res ? dailySay(res, t, "r" + t + res) : ""; }
+function dailyAskHTML(text) {
+  if (window.PetRoom4B && PetRoom4B.askHTML) return PetRoom4B.askHTML(DD && DD.pet, text);
+  return '<div class="v9-ask"><span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span><div class="v9-bub">' + esc(text) + "</div></div>";
 }
-function dailyAskHTML(text) { return '<div class="v9-ask">' + dailyPetImg() + '<div class="v9-bub">' + esc(text) + "</div></div>"; }
 function dailyHead() {
   return '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">📝 ' + dT("每日 3 题 · 教宠物", "Daily 3 · Teach your pet") + "</h1>"
     + tipI(esc(dT("宠物每天来问你 3 题：它快忘了的先问，再来是你上次答错的，然后是它还没学会的周。答对就教会它（同一周答对一半以上），每对 1 题 +3 ⚡。", "Your pet asks 3 questions a day: things it's forgetting first, then ones you missed, then weeks it hasn't learned. Right answers teach it (half or more for a week). +3 ⚡ per right answer.")))
@@ -975,7 +965,7 @@ function dailyDraw(keep) {
     var sum = [];
     if (nNew) sum.push(dT("教会我 " + nNew + " 个新技能", "taught me " + nNew + " new skill(s)"));
     if (nRev) sum.push(dT("帮我复习了 " + nRev + " 个", "reviewed " + nRev + " with me"));
-    if (sum.length) h += dailyAskHTML(dT("今天", "Today you ") + sum.join(dT("，", " and ")) + dT("！谢谢主人～", "! Thanks~"));
+    if (sum.length) h += dailyAskHTML(dailySay("summary", "", "sum", sum.join(dT("，", " and "))));
     var shown = {};
     (DD.review || []).forEach(function (q, i) {
       var sk = SK[q.week], react = sk && !shown[q.week] ? dailyReact(sk.res, q.topic || q.week) : ""; if (sk) shown[q.week] = 1;
