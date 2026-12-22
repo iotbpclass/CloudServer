@@ -1037,3 +1037,149 @@ body:has(.pickbar) #app{padding-bottom:140px}
     border-color:var(--accent);
   }
 }
+
+/* V8.2 — Teacher workspace refinement. Only the existing teacher navigation
+   and Classroom / Code review pages. No routes, actions, text or data changes.
+   Metric buttons remain the original navMetric controls; the styling is scoped
+   to override jump.js's all:unset without altering that script. */
+@media screen {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/t/classes"],[href="#/t/sched"],[href="#/t/tracker"],[href="#/t/files"],[href="#/t/takehome"],[href="#/t/settings"])):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) .nav a.on {
+    font-weight:800;
+    box-shadow:inset 0 0 0 1px var(--line2);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/t/classes"],[href="#/t/sched"],[href="#/t/tracker"],[href="#/t/files"],[href="#/t/takehome"],[href="#/t/settings"])):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) .nav a.on i {
+    color:var(--accent);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on:is([href="#/t/classes"],[href="#/t/sched"],[href="#/t/tracker"],[href="#/t/files"],[href="#/t/takehome"],[href="#/t/settings"])):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) .nav a.on::before {
+    box-shadow:none;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app :is(.p52-pagehead) {
+    margin:14px 0 18px; padding:0 0 14px;
+    border-bottom:1px solid var(--line);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-pagehead h1 {
+    font-size:clamp(25px,2.8vw,34px); line-height:1.2;
+    font-weight:800; letter-spacing:-.025em;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-pagehead p {
+    font-size:13px; line-height:1.55;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-eyebrow {
+    font-size:11px; letter-spacing:.07em;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-center {
+    border:1px solid var(--line); border-radius:var(--v81-card);
+    background:var(--panel); box-shadow:var(--shadow);
+    padding:clamp(14px,2.2vw,24px); margin:12px 0 22px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-head {
+    gap:14px; padding-bottom:14px; border-bottom:1px solid var(--line2);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-head h2 {
+    font-size:clamp(23px,2.7vw,32px); line-height:1.22;
+    font-weight:800; letter-spacing:-.02em;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-select select {
+    min-height:40px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics {
+    gap:10px; margin:16px 0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button {
+    box-sizing:border-box; display:flex; flex-direction:column;
+    align-items:flex-start; gap:6px; min-width:0; min-height:106px;
+    padding:12px; border:1px solid var(--line); border-radius:12px;
+    background:var(--panel2); color:var(--ink); font:inherit; text-align:left;
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button small {
+    display:flex; gap:5px; align-items:center; font-size:12px; line-height:1.4;
+    font-weight:700; color:var(--ink2);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button small .ui-glyph {
+    flex-shrink:0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button b {
+    font-size:clamp(26px,3vw,36px); line-height:1.08; font-weight:800;
+    font-variant-numeric:tabular-nums;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button>span {
+    margin-top:auto; color:var(--ink3); font-size:11px; line-height:1.35;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button.p52-attention {
+    background:var(--warn-soft); border-color:color-mix(in srgb,var(--warn) 44%,var(--line));
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button.p52-attention b {
+    color:var(--warn);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button:hover {
+    border-color:var(--accent);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-center .pres.card {
+    margin:0 0 16px; padding:12px 14px;
+    border-radius:12px; box-shadow:none;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-groups {
+    gap:10px; padding-top:14px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-group {
+    padding:12px; background:var(--panel2);
+    border:1px solid var(--line2); border-radius:12px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-label {
+    font-size:12px; color:var(--ink2); font-weight:750;
+    letter-spacing:0; margin:0 0 10px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-group .btn {
+    min-height:40px; line-height:1.4; max-width:100%; overflow-wrap:anywhere;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-tasks {
+    margin:22px 0 24px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app :is(.p53-teacher-tasks,.p52-class-list)>.p52-sectionhead h2 {
+    font-size:19px; font-weight:800; letter-spacing:-.01em; margin:0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid>.p53-task-panel {
+    border-color:var(--line); border-radius:var(--v81-card);
+    padding:clamp(12px,1.5vw,17px); box-shadow:var(--shadow);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid .p52-sectionhead {
+    border-bottom:1px solid var(--line2); padding-bottom:10px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid .p521-item {
+    padding:12px 0;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p53-teacher-taskgrid .p521-item small {
+    line-height:1.5;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-class-list .flist {
+    gap:14px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-class-list .flist>.fold:not(.glow):not(.hot) {
+    border-color:var(--line); border-radius:var(--v81-card); box-shadow:var(--shadow);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app :is(.p52-filter.card,.p52-review) {
+    background:var(--panel); border-color:var(--line); border-radius:var(--v81-card);
+    padding:clamp(14px,2vw,20px);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-filtergrid label {
+    font-size:12px; color:var(--ink2); line-height:1.4;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-review h2 {
+    font-weight:800; letter-spacing:-.015em;
+  }
+}
+@media screen and (max-width:620px) {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics {
+    grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .tc-metrics>button {
+    min-height:98px; padding:10px;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app .p52-action-group {
+    padding:10px;
+  }
+}
