@@ -1980,12 +1980,3 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 @media(min-width:720px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1250px){.v862-weekly-materials .v862-resource-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:340px){.v862-weekly-materials .v862-resource-link{gap:5px;padding:7px 6px;font-size:12px}}
-
-/* V9: whole-pet colours */
-@keyframes v9-rainbow{from{filter:hue-rotate(0deg) saturate(1.3)}to{filter:hue-rotate(360deg) saturate(1.3)}}
-.v9-rainbow{animation:v9-rainbow 6s linear infinite}
-@keyframes v9-rainbow-bot{from{filter:sepia(.85) saturate(2.4) hue-rotate(0deg)}to{filter:sepia(.85) saturate(2.4) hue-rotate(360deg)}}
-.v9-rainbow.v9-bot{animation-name:v9-rainbow-bot}
-.v9-color-art{display:grid;place-items:center}
-.v9-color-art img{width:100%;height:100%;object-fit:contain}
-@media (prefers-reduced-motion:reduce){.v9-rainbow{animation:none;filter:hue-rotate(140deg) saturate(1.3)}}

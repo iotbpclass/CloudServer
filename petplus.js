@@ -34,13 +34,13 @@ function psItemAttrs(it, own, wearing) {
   return ' data-ps-nm="' + esc(nm) + '" data-ps-own="' + (own || wearing ? 1 : 0) + '" data-ps-wear="' + (wearing ? 1 : 0) + '"';
 }
 function psCatName(slot, bot) {
-  var m = bot ? { color: cT("涂装", "Paint"), hat: cT("头部零件", "Head"), neck: cT("胸口", "Chest"), face: cT("面罩", "Visor"), back: cT("推进器", "Thrusters"), toy: cT("工具", "Tools"), paper: cT("墙板", "Wall panels"), wall: cT("墙上", "Wall"), furn: cT("设备", "Equipment"), bed: cT("充电舱", "Pod"), rug: cT("地板", "Floor") }
-    : { color: cT("颜色", "Colours"), hat: cT("帽子", "Hats"), neck: cT("脖子", "Neck"), face: cT("脸", "Face"), back: cT("背后", "Back"), toy: cT("玩具", "Toys"), paper: cT("墙纸", "Wallpaper"), wall: cT("墙上", "Wall"), furn: cT("家具", "Furniture"), bed: cT("小窝", "Bed"), rug: cT("地毯", "Rug") };
+  var m = bot ? { hat: cT("头部零件", "Head"), neck: cT("胸口", "Chest"), face: cT("面罩", "Visor"), back: cT("推进器", "Thrusters"), toy: cT("工具", "Tools"), paper: cT("墙板", "Wall panels"), wall: cT("墙上", "Wall"), furn: cT("设备", "Equipment"), bed: cT("充电舱", "Pod"), rug: cT("地板", "Floor") }
+    : { hat: cT("帽子", "Hats"), neck: cT("脖子", "Neck"), face: cT("脸", "Face"), back: cT("背后", "Back"), toy: cT("玩具", "Toys"), paper: cT("墙纸", "Wallpaper"), wall: cT("墙上", "Wall"), furn: cT("家具", "Furniture"), bed: cT("小窝", "Bed"), rug: cT("地毯", "Rug") };
   return m[slot] || slot;
 }
 
 /* ---------- E02 试穿：临时副本，不扣能量、不写装备 ---------- */
-var PT_WEARABLE = { color: 1 };
+var PT_WEARABLE = {};   // V9：身上不再穿任何装备，试穿停用
 function petTryBtn(it, own, wearing) {
   if (!PT_WEARABLE[it.slot] || wearing) return "";
   return '<button type="button" class="ps-try" onclick="petTry(' + jsq(it.id) + ')" aria-label="' + cT("试穿 ", "Try on ") + esc(it.nm) + '">👀 ' + cT("试穿", "Try on") + "</button>";

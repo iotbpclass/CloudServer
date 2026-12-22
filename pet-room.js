@@ -285,20 +285,7 @@
   }
   // Shop uses the actual renderer and crops to the item's native scene box;
   // no independent emoji substitute for known equipment or decorations.
-  // V9: whole-pet colours (CSS filters on the full sprite — nothing is pasted on, so nothing can drift).
-  const COLORS={c_pink:'hue-rotate(-35deg) saturate(1.25)',c_blue:'hue-rotate(185deg) saturate(1.1)',c_mint:'hue-rotate(115deg) saturate(.85) brightness(1.05)',
-    c_purple:'hue-rotate(235deg) saturate(1.05)',c_choco:'sepia(.35) saturate(1.3) brightness(.72)',c_snow:'grayscale(1) brightness(1.18) contrast(.95)',
-    c_night:'grayscale(.35) hue-rotate(205deg) brightness(.62) contrast(1.1)',c_gold:'sepia(.55) saturate(2.1) hue-rotate(-8deg) brightness(1.06)',
-    c_ice:'hue-rotate(165deg) saturate(.55) brightness(1.18)',c_rainbow:''};
-  // Bots are cream + cyan, so a plain hue turn gives the wrong colour: tint them via sepia first.
-  const COLORS_BOT={c_pink:'sepia(.85) saturate(2.4) hue-rotate(-55deg) brightness(1.02)',c_blue:'sepia(.85) saturate(2.4) hue-rotate(175deg)',
-    c_mint:'sepia(.85) saturate(2) hue-rotate(105deg) brightness(1.04)',c_purple:'sepia(.85) saturate(2.2) hue-rotate(225deg)',
-    c_choco:'sepia(.9) saturate(1.5) brightness(.7)',c_snow:'grayscale(1) brightness(1.2)',c_night:'grayscale(.6) sepia(.4) hue-rotate(185deg) brightness(.6) contrast(1.15)',
-    c_gold:'sepia(.9) saturate(2.6) hue-rotate(5deg) brightness(1.06)',c_ice:'sepia(.7) saturate(1.3) hue-rotate(160deg) brightness(1.15)',c_rainbow:''};
-  function colorOf(p){const c=((p&&p.wear)||{}).color;return c&&Object.prototype.hasOwnProperty.call(COLORS,c)?c:'';}
-  function colorAttr(c,bot){return c==='c_rainbow'?(bot?' v9-rainbow v9-bot':' v9-rainbow'):'';}
-  function colorStyle(c,bot){const t=bot?COLORS_BOT:COLORS;return c&&t[c]?';filter:'+t[c]:'';}
-  function shopPreview(it,bot,svg,paper,pet){
+  function shopPreview(it,bot,svg,paper){
     const slot=it.slot, id=it.id;
     let body='', box='';
     if(slot==='food'){
@@ -307,8 +294,6 @@
         /罐头|canned|can food/i.test(name)?'can':/牛奶|milk|🥛/i.test(name)?'milk':/肉|鸡腿|meat|chicken|🍖|🍗/i.test(name)?'meat':/苹果|apple|🍎/i.test(name)?'apple':/鱼|fish|🐟/i.test(name)?'fish':/萝卜|carrot|🥕/i.test(name)?'carrot':/饼|cookie|biscuit|🍪|零食/i.test(name)?'biscuit':'kibble';
       body=sprite844('food_'+type,[10,6,80,88]);box='0 0 100 100';
     }
-    if(slot==='color'){const sp=species.includes(pet&&pet.species)?pet.species:(bot?'robot':'cat'),st=pet?formStage(pet):2;
-      return '<span aria-hidden="true" class="p63-shop-art v9-color-art'+colorAttr(id,bot)+'"><img src="'+formAsset(sp,st)+'" alt="" draggable="false" style="'+colorStyle(id,bot).slice(1)+'"></span>';}
     else if(slot==='toy'){body=floorToy(id,bot);box='-42 -64 84 75';}
     else if(['hat','face','neck','back'].includes(slot)){
       const f=window.IOTPET.accessory;body=equipmentArt(slot,id,f);
@@ -507,7 +492,7 @@
   const backFit={cape:[-8,-9,.95],wings:[-4,-13,1],jetwing:[-4,-10,1],jetpack:[-9,-7,1],plasma:[-9,-7,1],solar:[-4,-11,1],b_flame:[-4,-10,1],rainbow:[-4,-13,1]};
   function wardrobe(p,frame=-1,away=false,rig=false){
     // V8.5.5: the back slot is retired; ignore any stale back item still in wear.
-    const id=species.includes(p.species)?p.species:'dog', w={...(p.wear||{}),back:null}, factory=window.IOTPET.accessory;
+    const id=species.includes(p.species)?p.species:'dog', w={toy:(p.wear||{}).toy}, factory=window.IOTPET.accessory;
     if(!factory)return {back:'',front:''};
     const stage=formStage(p),a=anchorRow(id,frame,rig,away),geom=evolutionGeometry(id,stage,frame,rig,away);
     const [hx,hy,fx,fy,nx,ny,bx,by,scale]=a, k=192/132;
@@ -548,7 +533,7 @@
     const old=window.IOTPET.svg(display,{size:300});
     if(classic||p.hospital)return old;
     const wear=wardrobe(p);
-    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(display,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art${colorAttr(colorOf(p),mechanical(id))}" style="--growth:${[.86,.9,.9,.96,1][stage]||1}${colorStyle(colorOf(p),mechanical(id))}">${wearSVG("back",wear.back)}<img class="p5-sprite" src="${formAsset(id,stage)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')">${wearSVG('front',wear.front)}</span>`;
+    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(display,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:${[.86,.9,.9,.96,1][stage]||1}">${wearSVG("back",wear.back)}<img class="p5-sprite" src="${formAsset(id,stage)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')">${wearSVG('front',wear.front)}</span>`;
   }
   // Atlas contract: 8 frames, each 192 x 192, common baseline; rows packed horizontally.
   const frameSize=192, frameCount=8, stride=9;
@@ -902,5 +887,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={icon,colorOf,observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();
