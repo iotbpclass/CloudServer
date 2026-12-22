@@ -1183,3 +1183,167 @@ body:has(.pickbar) #app{padding-bottom:140px}
     padding:10px;
   }
 }
+
+/* V8.2.1 — approved compact teacher workspace and non-modal toggle layers.
+   The workspace ID and teacher role scope all content changes. */
+@media screen {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench {
+    background:transparent; border:0; box-shadow:none;
+    padding:0; margin:0 0 18px; overflow:visible; isolation:isolate;
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench [hidden],
+  body[data-p51-role=t] #nav .v821-nav-group,
+  body[data-p51-role=t] #nav .v821-nav-desktop,
+  body[data-p51-role=t] #nav .v821-code-link {display:none!important}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-context {
+    position:relative; z-index:5; display:flex; align-items:center; justify-content:space-between;
+    gap:12px; padding:14px 16px; margin:0 0 12px;
+    border:1px solid var(--line); border-radius:var(--v81-card,14px); background:var(--panel);
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classpick {min-width:0; flex:1}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classpick label {margin:0 0 4px;font-size:12px;color:var(--ink3)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-pickrow {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #tcClass {width:auto;max-width:100%;min-width:0;font-weight:750;font-size:15px;padding:7px 10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-context {font-size:12px;margin-top:5px;overflow-wrap:anywhere}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-manage {flex:none;white-space:normal}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-content {position:relative;min-width:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-metrics {margin:0 0 12px;gap:10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-metrics>button {
+    min-height:98px;background:var(--panel);padding:11px 13px;border-radius:12px;
+    box-shadow:var(--shadow)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-metrics>button.p52-attention {background:var(--warn-soft)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-columns {
+    display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(.v821-panel,.v821-tasks) {
+    min-width:0;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--v81-card,14px);padding:14px;box-shadow:var(--shadow)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-panelhead,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layerhead,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-subhead {
+    display:flex;align-items:center;justify-content:space-between;gap:9px;
+    padding:0 0 10px;margin:0 0 11px;border-bottom:1px solid var(--line2)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(.v821-panelhead,.v821-layerhead) h2 {font-size:17px;line-height:1.3;margin:0;letter-spacing:-.01em}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-panelhead>.muted {font-size:12px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821ToolGrid>.btn {
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:7px;box-sizing:border-box;width:100%;min-width:0;min-height:78px;
+    padding:9px 6px;border:1px solid transparent;border-radius:10px;
+    font:inherit;font-size:12px;font-weight:700;text-align:center;line-height:1.4;
+    background:var(--panel2);color:var(--ink);white-space:normal;overflow-wrap:anywhere;
+    box-shadow:none;cursor:pointer
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile .ui-glyph {width:22px;height:22px;color:var(--accent);flex-shrink:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile small {display:block;color:var(--ink3);font-size:11px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile:hover:not(:disabled),
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821ToolGrid>.btn:hover:not(:disabled) {
+    background:var(--accent-soft);border-color:var(--accent)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile:disabled {opacity:.5;cursor:not-allowed}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile[data-attention=true] {
+    background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 30%,var(--line))
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(#v821-manage,#v821-tools)[aria-expanded=true] {
+    background:var(--accent);color:var(--accent-ink);border-color:var(--accent)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-tools[aria-expanded=true] .ui-glyph {color:var(--accent-ink)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-tools {position:relative;z-index:4}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-stop {
+    width:100%;margin:10px 0 0;background:color-mix(in srgb,var(--bad,#c12d42) 9%,var(--panel));
+    color:var(--bad,#c12d42);border:1px solid color-mix(in srgb,var(--bad,#c12d42) 24%,var(--line));
+    box-shadow:none;min-height:40px
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-presence {
+    display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+    margin-top:12px;padding-top:12px;border-top:1px solid var(--line2);font-size:13px
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-presence small {display:block;font-size:11px;color:var(--ink3);margin-top:3px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-presence .v821-online {font-size:21px;color:var(--ok);font-variant-numeric:tabular-nums}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-online small {display:inline;font-weight:500}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-tasks{margin:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-task-panel{border:0;background:none;border-radius:0;padding:0;box-shadow:none}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-task-panel .p52-sectionhead{min-height:0;margin:0 0 7px;padding:0 0 9px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-task-panel .p52-sectionhead h2{font-size:16px;margin:0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-item{padding:9px 0}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-item b{font-size:13px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-item .btn{font-size:12px;min-height:32px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p521-pending>p{font-size:11px;line-height:1.4;margin:4px 0 8px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p52-assist .nextbar {padding:10px;margin:0 0 9px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p53-teacher-taskgrid .p52-assist #teacherHelpQueue{padding:10px;border:1px solid var(--line)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p52-assist #teacherHelpQueue .file{padding:8px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .p52-help-empty{padding:10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-shade {
+    position:absolute;z-index:3;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;
+    padding:10px;border-radius:12px;background:rgba(20,32,52,.26)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer {
+    box-sizing:border-box;width:calc(47.6% - 5px);min-width:0;max-width:560px;
+    max-height:100%;overflow:auto;overscroll-behavior:contain;padding:14px;border:1px solid var(--line);
+    border-radius:14px;background:var(--panel);box-shadow:0 12px 32px rgba(0,0,0,.2)
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer #v821ToolGrid>.btn {
+    padding:7px 5px;min-height:66px;gap:5px;font-size:12px
+  }
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile .ui-glyph{width:20px;height:20px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821ToolGrid>.tc-status {justify-content:center;font-size:12px;text-align:center;padding:7px;min-width:0;overflow-wrap:anywhere;white-space:normal}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-danger-area {margin:10px 0;padding-top:10px;border-top:1px solid var(--line2)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-danger-area .v821-tile {flex-direction:row;min-height:39px;background:color-mix(in srgb,var(--bad,#c12d42) 9%,var(--panel));color:var(--bad,#c12d42)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-danger-area .ui-glyph {color:inherit}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classdetail {margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classdetail h3 {margin:0 0 8px;font-size:14px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-classdetail .muted {white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-detailchips {display:flex;gap:5px;flex-wrap:wrap;margin:0 0 6px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-quiz {margin-top:10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821Online .pres.card {margin:0;padding:10px;box-shadow:none}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench[data-cid=""] .v821-content {min-height:200px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench[data-cid=""] .v821-layer {width:min(100%,480px)}
+}
+@media screen and (min-width:1000px) {
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-group {
+    display:block!important;font-size:11px;color:var(--ink3);font-weight:750;padding:8px 14px 2px;margin-top:5px
+  }
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-desktop {display:inline!important}
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-original {display:none}
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-code-link {display:flex!important}
+  body.p51-nav[data-p51-role=t] #nav:has(.v821-code-link.on) a.on[href="#/t/classes"] {
+    color:var(--ink3);background:transparent;box-shadow:none;font-weight:700
+  }
+  body.p51-nav[data-p51-role=t] #nav:has(.v821-code-link.on) a.on[href="#/t/classes"]::before {display:none}
+  body.p51-nav[data-p51-role=t]:has(#v821Workbench) #app>.p51-seg {display:none}
+}
+@media screen and (max-width:1100px) {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-columns{grid-template-columns:minmax(0,1fr)}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-shade{justify-content:center}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer{width:100%;max-width:530px;max-height:100%}
+}
+@media screen and (max-width:620px) {
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-context{padding:11px;gap:8px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-context #v821-manage{min-height:38px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(.v821-panel,.v821-tasks){padding:11px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-tile{min-height:72px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-shade{padding:7px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer{padding:11px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer .v821-tile,
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-layer #v821ToolGrid>.btn{min-height:58px;padding:5px 3px;font-size:11px;gap:4px}
+}
+@media screen and (min-width:1000px) {
+  body.p51-nav[data-p51-role=t]:not(.playing):not(.proj):not(.printpage) #nav .v821-nav-teach {order:0}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/classes"] {order:1}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/sched"] {order:2}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/tracker"] {order:3}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/code"] {order:4}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/files"] {order:5}
+  body.p51-nav[data-p51-role=t] #nav .v821-nav-ops {order:6}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/takehome"] {order:7}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/quiz"] {order:8}
+  body.p51-nav[data-p51-role=t] #nav a[href="#/t/settings"] {order:9}
+}
