@@ -491,7 +491,8 @@
   const WEARFIX={awayBack:[0,-6,1.2,.6],awaySp:{cat:[0,-4,1],dog:[0,-4,1],rabbit:[0,-14,1.05],mecha:[0,-18,1]},awayBaby:[0,-10,1.15],neck:{rabbit:[0,-12,1],mecha:[0,-12,1],dog:[0,-4,1]},belt:[.85,.75,0,0,.85],face:{eyepatch:[-34,4,.75],mustache:[14,12,.85]}};
   const backFit={cape:[-8,-9,.95],wings:[-4,-13,1],jetwing:[-4,-10,1],jetpack:[-9,-7,1],plasma:[-9,-7,1],solar:[-4,-11,1],b_flame:[-4,-10,1],rainbow:[-4,-13,1]};
   function wardrobe(p,frame=-1,away=false,rig=false){
-    const id=species.includes(p.species)?p.species:'dog', w=p.wear||{}, factory=window.IOTPET.accessory;
+    // V8.5.5: the back slot is retired; ignore any stale back item still in wear.
+    const id=species.includes(p.species)?p.species:'dog', w={...(p.wear||{}),back:null}, factory=window.IOTPET.accessory;
     if(!factory)return {back:'',front:''};
     const stage=formStage(p),a=anchorRow(id,frame,rig,away),geom=evolutionGeometry(id,stage,frame,rig,away);
     const [hx,hy,fx,fy,nx,ny,bx,by,scale]=a, k=192/132;

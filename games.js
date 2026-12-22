@@ -622,8 +622,8 @@ function petDraw(){
      '<div><small>'+PetRoom4B.icon('heart')+cT('健康','Health')+'</small><div class="hp">'+hpStr(p)+'</div><small>'+cT('每天自然饿 −3%｜吃东西、过 Boss 关会回来','−3% hunger each day | food and Boss wins bring it back')+'</small></div>'+
      '<div><small>'+PetRoom4B.icon('energy')+cT('能量','Energy')+'</small><b>⚡ '+p.bones+'</b><small>'+cT('1 颗星 = 10 ⚡','1 star = 10 ⚡')+'</small></div></div>';
   if(splitLayout) h+='<div class="v841-shop">';
-  var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['hat','📡 '+cT('头部零件','Head')],['neck','⚙️ '+cT('胸口','Chest')],['face','🥽 '+cT('面罩','Visor')],['back','🚀 '+cT('推进器','Thrusters')],['toy','🔧 '+cT('工具','Tools')]]
-              :[['food','🍖 '+cT('食物','Food')],['hat','🎩 '+cT('帽子','Hats')],['neck','🎀 '+cT('脖子','Neck')],['face','👓 '+cT('脸','Face')],['back','🦸 '+cT('背后','Back')],['toy','⚽ '+cT('玩具','Toys')]];
+  var tabs=BOT?[['food','🔋 '+cT('能量','Power')],['hat','📡 '+cT('头部零件','Head')],['neck','⚙️ '+cT('胸口','Chest')],['face','🥽 '+cT('面罩','Visor')],['toy','🔧 '+cT('工具','Tools')]]
+              :[['food','🍖 '+cT('食物','Food')],['hat','🎩 '+cT('帽子','Hats')],['neck','🎀 '+cT('脖子','Neck')],['face','👓 '+cT('脸','Face')],['toy','⚽ '+cT('玩具','Toys')]];
   var rtabs=BOT?[['paper','🧱 '+cT('墙板','Wall panels')],['wall','🖥️ '+cT('墙上','On the wall')],['furn','⚙️ '+cT('设备','Equipment')],['bed','🔋 '+cT('充电舱','Charging pod')],['rug','▧ '+cT('地板','Floor')]]:[['paper','🧱 '+cT('墙纸','Wallpaper')],['wall','🖼️ '+cT('墙上','On the wall')],['furn','🪴 '+cT('家具','Furniture')],['bed','🛏️ '+cT('小窝','Bed')],['rug','🟫 '+cT('地毯','Rugs')]];
   function tabBtn(x){
     var key=x[0],glyph=key==='food'&&BOT?'power':key==='toy'&&BOT?'tool':key==='bed'&&BOT?'power':key,label=x[1].replace(/^\S+\s+/,'');
