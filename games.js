@@ -625,7 +625,7 @@ function petDraw(){
   var splitLayout=!PEDIT||p.hospital;
   if(splitLayout) h+='<div class="v841-layout"><div class="v842-shopping"><section class="v841-scene">';
   h+='<div class="p4b-room-heading"><div><small>'+cT('学习伙伴空间','Companion space')+'</small><b>'+(BOT?cT('科技实验室','Tech lab'):cT('温馨小屋','Pet cottage'))+'</b></div><span class="pill">'+(PetRoom4B.icon(BOT?'energy':'pet')+esc(IOTPET.stageName(p,s)))+'</span></div>'+ '<div class="room'+(p.hospital?' hosp':' p4b-room '+(BOT?'p4b-tech':'p4b-cottage'))+(PEDIT?' editing':'')+(!p.hospital&&PetRoom4B.nightDefault(hr)?' p4b-night':'')+((p.bond_lv||1)>=5?' neon':'')+'" data-night="'+PetRoom4B.nightDefault(hr)+'">'+roomSVG(p.hospital,hr,p.wear,p.name,PEDIT?PEDIT.room:p.room,!!PEDIT,BOT,PetRoom4B.nightDefault(hr))+'<div class="petlayer"><div class="petwalk'+(mood==='weak'||p.hospital?' still':'')+'" '+(p.hospital?'onclick="petPoke()"':'')+' id="petEl">'+(p.hospital?IOTPET.svg(p,{size:300}):PetRoom4B.character(p,false))+'</div></div>'+(!p.hospital?'<svg class="p6-foreground" aria-hidden="true" viewBox="0 '+PetRoom4B.top+' 800 '+PetRoom4B.height+'"></svg>':'')+(p.hospital?'<div class="blanket"><svg viewBox="0 0 800 380" preserveAspectRatio="none"><path d="M292 246 Q420 232 556 246 L566 292 L282 292 Z" fill="#90CAF9"/><path d="M292 246 Q420 232 556 246" stroke="#64B5F6" stroke-width="6" fill="none"/><path d="M330 262 h40 M400 270 h40 M470 262 h40" stroke="#E3F2FD" stroke-width="5" stroke-linecap="round"/></svg></div>':'')+(PSAY?'<div class="say">'+esc(PSAY)+'</div>':'')+'</div>';
-  if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); return; }
+  if(PEDIT && !p.hospital){ v.innerHTML=h+petEditBar(); petHookEdit(); if(window.INVENT&&INVENT.state.list) INVENT.attach(v,true); return; }
   // E06：常用的（走动 / 休息 / 互动 / 布置）放外面；夜晚、原装扮、说明收进「⋯ 更多」。按钮还是同一组 data-control，pet-room.js 照样认得到
   if(!p.hospital) h+='<div class="p4b-controls"><div class="p4b-tools p4b-main"><button type="button" data-control="pause">'+PetRoom4B.icon('pause')+'<span>'+cT('暂停','Pause')+'</span>'+'</button>'+
     '<button type="button" data-control="rest">'+PetRoom4B.icon('rest')+'<span>'+cT('休息','Rest')+'</span>'+'</button><button type="button" data-control="play">'+PetRoom4B.icon('heart')+'<span>'+cT('互动','Interact')+'</span>'+'</button>'+
@@ -681,10 +681,10 @@ function petDraw(){
   if(PTAB!=='food')psApply();
   if(!p.hospital)PetRoom4B.mount(v,p,ROOMFREE,petPoke,PEDIT?null:PetRoom4B.observeEvolution(p,typeof ME!=='undefined'&&ME?ME.id:null));
   // V8.9 宠物发明：商店 + 房间里的作品（资料另外抓，抓到再补上）
-  if(window.INVENT&&!PEDIT&&!p.hospital){
-    if(INVENT.state.list) INVENT.attach(v);
+  if(window.INVENT&&!p.hospital){
+    if(INVENT.state.list) INVENT.attach(v,!!PEDIT);
     if(!INVENT.state.busy){ INVENT.state.busy=true; var ep=SESSION_EPOCH;
-      INVENT.load().then(function(){ INVENT.state.busy=false; if(ep!==SESSION_EPOCH||location.hash!=='#/s/pet')return; var slot=document.getElementById('invSlot'); if(slot) slot.innerHTML=INVENT.shopHTML(p.name); INVENT.attach(document.getElementById('petView')); }, function(){ INVENT.state.busy=false; });
+      INVENT.load().then(function(){ INVENT.state.busy=false; if(ep!==SESSION_EPOCH||location.hash!=='#/s/pet')return; var slot=document.getElementById('invSlot'); if(slot) slot.innerHTML=INVENT.shopHTML(p.name); INVENT.attach(document.getElementById('petView'),!!PEDIT); }, function(){ INVENT.state.busy=false; });
     }
   }
 }
@@ -720,6 +720,7 @@ function petEditRoom(){ PEDIT={room:JSON.parse(JSON.stringify(PD.pet.room||[])),
 function petEditBar(){
   var room=PEDIT.room, r=room[PEDIT.sel], it=r?itemOf(r.id):null, h='<div class="editbar">';
   h+='<div class="eb-tip">'+cT('✏️ <b>布置模式</b>：用手指或滑鼠<b>按住东西拖</b>，或者先点一下，再用箭头慢慢调。墙上的东西只能挂在墙上，家具只能放在地上。','✏️ <b>Decorate mode</b>: <b>press and drag</b> an item with your finger or mouse, or tap it and nudge with the arrows. Wall items stay on the wall; furniture stays on the floor.')+'</div>';
+  if(window.INVENT&&(INVENT.state.list||[]).some(function(x){return x.owned;})) h+='<div class="eb-tip">'+cT('🛠️ 发明（有虚线框的）也可以直接按住拖，按「完成，存起来」才会存。','🛠️ Inventions (dashed outline) can be dragged too; they are saved when you tap Done.')+'</div>';
   if(it){
     h+='<div class="eb-row"><span class="eb-name">'+it.ic+' '+esc(it.nm)+'</span>'+
       '<button onclick="petNudge(-10,0)" title="'+cT('往左','Left')+'">◀</button><button onclick="petNudge(10,0)" title="'+cT('往右','Right')+'">▶</button><button onclick="petNudge(0,-10)" title="'+cT('往上','Up')+'">▲</button><button onclick="petNudge(0,10)" title="'+cT('往下','Down')+'">▼</button>'+
@@ -769,7 +770,7 @@ function petNudge(dx,dy){ if(PET_ACTION||!PEDIT)return; var r=PEDIT.room[PEDIT.s
 function petToFront(){ if(PET_ACTION||!PEDIT)return; var r=PEDIT.room.splice(PEDIT.sel,1)[0]; PEDIT.room.push(r); PEDIT.sel=PEDIT.room.length-1; petDraw(); }
 function petStash(){ if(PET_ACTION||!PEDIT)return; PEDIT.room.splice(PEDIT.sel,1); PEDIT.sel=-1; petDraw(); }
 function petPlace(id){ if(PET_ACTION||!PEDIT)return; var q=spotFor(id, PEDIT.room); if(!q){toast(cT("空间不足，请先收起家具","Not enough space — put some furniture away first"));return;} PEDIT.room.push({id:id, x:q[0], y:q[1]}); PEDIT.sel=PEDIT.room.length-1; petDraw(); }
-async function petSaveRoom(){if(!PEDIT)return;return petAction("pet_room",{p_room:JSON.parse(JSON.stringify(PEDIT.room))},null,function(){PEDIT=null;PDRAG=null;toast(cT("🏠 房间布置好了！","🏠 Room saved!"));});}
+async function petSaveRoom(){if(!PEDIT)return;if(window.INVENT)await INVENT.commit();return petAction("pet_room",{p_room:JSON.parse(JSON.stringify(PEDIT.room))},null,function(){PEDIT=null;PDRAG=null;toast(cT("🏠 房间布置好了！","🏠 Room saved!"));});}
 async function petRoomPut(id,on){
   if(!PD || !PD.pet)return;
   var room=(PD.pet.room||[]).slice();

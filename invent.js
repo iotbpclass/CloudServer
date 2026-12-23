@@ -37,7 +37,7 @@
   }
 
   /* ---------------- 资料 ---------------- */
-  var ST = { list: null, bones: 0, err: "" };
+  var ST = { list: null, bones: 0, err: "", pend: {} };
   async function load() {
     var r = await sb.rpc("my_inventions");
     if (r.error) { ST.err = /my_inventions/.test(r.error.message || "") ? "setup" : (r.error.message || "err"); ST.list = null; return ST; }
@@ -62,7 +62,7 @@
       var sk = x.skill || {}, st = sk.state || "none", topic = sk.topic || (x.hint && x.hint.topic) || "", wk = sk.week || (x.hint && x.hint.week) || "";
       var status, btn = "";
       if (x.owned && st === "gone") status = '<span class="inv-st bad">⚠ ' + T("坏了：帮" + petName + "复习「" + topic + "」就会修好", "Broken — review “" + topic + "” to fix") + "</span>";
-      else if (x.owned) status = '<span class="inv-st ok">✅ ' + T("在房间里（可以拖去别的地方）", "In your room (drag to move)") + "</span>";
+      else if (x.owned) status = '<span class="inv-st ok">✅ ' + T("在房间里（按「布置」可以搬位置）", "In your room (use Arrange to move it)") + "</span>";
       else if (st === "none") status = '<span class="inv-st lock">🔒 ' + T("先教会" + petName + " " + wk + "「" + topic + "」", "Teach " + wk + " “" + topic + "” first") + "</span>";
       else if (st === "gone") status = '<span class="inv-st lock">🔒 ' + T(petName + "把「" + topic + "」忘了，先复习", "“" + topic + "” was forgotten — review first") + "</span>";
       else { status = '<span class="inv-st">' + T("用上：", "Uses: ") + esc(wk + " " + topic) + "</span>"; btn = '<button type="button" class="btn sm inv-make"' + (ST.bones < x.price ? " disabled" : "") + ' onclick="INVENT.make(' + "'" + x.id + "'" + ',this)">🛠️ ' + T("做出来", "Build") + " · " + x.price + " ⚡</button>"; }
@@ -81,22 +81,27 @@
   }
 
   /* ---------------- 房间：摆出来、可以拖 ---------------- */
-  function attach(view) {
+  // edit = 房间在「布置」模式：发明可以拖，按「完成，存起来」才存（commit）；取消就回到原位
+  function attach(view, edit) {
     var room = view && view.querySelector(".p4b-room"); if (!room || !ST.list) return;
+    if (!edit) ST.pend = {};
     var own = ST.list.filter(function (x) { return x.owned; }); if (!own.length) return;
     var old = room.querySelector(".inv-layer"); if (old) old.remove();
-    var layer = document.createElement("div"); layer.className = "inv-layer";
+    var layer = document.createElement("div"); layer.className = "inv-layer" + (edit ? " edit" : "");
     layer.innerHTML = own.map(function (x) {
-      return '<span class="inv-place" data-id="' + x.id + '" style="left:' + (x.x == null ? 50 : x.x) + "%;top:" + (x.y == null ? 75 : x.y) + '%" title="' + esc(name(x)) + '">' + render(x.id, { broken: broken(x) }) + "</span>";
+      var q = ST.pend[x.id] || x;
+      return '<span class="inv-place" data-id="' + x.id + '" style="left:' + (q.x == null ? 50 : q.x) + "%;top:" + (q.y == null ? 75 : q.y) + '%" title="' + esc(name(x)) + (edit ? T("（拖去别的地方）", " (drag to move)") : "") + '">' + render(x.id, { broken: broken(x) }) + "</span>";
     }).join("");
     var pl = room.querySelector(".petlayer"); room.insertBefore(layer, pl || null);
-    layer.querySelectorAll(".inv-place").forEach(function (el) { drag(el, layer); scale(el); });
+    layer.querySelectorAll(".inv-place").forEach(function (el) { drag(el, layer, !!edit); scale(el); });
   }
   function scale(el) { var y = parseFloat(el.style.top) || 75; el.style.setProperty("--s", String(0.7 + Math.max(0, Math.min(1, (y - 50) / 47)) * 0.35)); el.style.zIndex = String(Math.round(y)); }
-  function drag(el, layer) {
+  function drag(el, layer, edit) {
     var on = false, sx, sy, ox, oy, moved = false;
     el.addEventListener("pointerdown", function (e) {
-      if (e.button) return; on = true; moved = false; sx = e.clientX; sy = e.clientY; ox = parseFloat(el.style.left); oy = parseFloat(el.style.top);
+      if (e.button) return;
+      if (!edit) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); return; }   // 平时点一下只会跳一下；要搬去别的地方按「布置」
+      on = true; moved = false; sx = e.clientX; sy = e.clientY; ox = parseFloat(el.style.left); oy = parseFloat(el.style.top);
       try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add("dragging"); e.preventDefault();
     });
     el.addEventListener("pointermove", function (e) {
@@ -108,10 +113,22 @@
       if (!on) return; on = false; el.classList.remove("dragging");
       if (!moved) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); return; }
       var x = Math.round(parseFloat(el.style.left) * 10) / 10, y = Math.round(parseFloat(el.style.top) * 10) / 10, id = el.getAttribute("data-id");
-      (ST.list || []).forEach(function (it) { if (it.id === id) { it.x = x; it.y = y; } });
-      sb.rpc("inv_place", { p_inv: id, p_x: x, p_y: y }).then(function () {});
+      ST.pend[id] = { x: x, y: y };
     }
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  }
+
+  // 「布置」按「完成，存起来」之后：把拖过的发明位置存进数据库
+  async function commit() {
+    var pend = ST.pend, ids = Object.keys(pend); ST.pend = {}; if (!ids.length) return;
+    var bad = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i], q = pend[id];
+      var r = await sb.rpc("inv_place", { p_inv: id, p_x: q.x, p_y: q.y });
+      if (r.error || !(r.data && r.data.ok)) { bad++; continue; }
+      (ST.list || []).forEach(function (it) { if (it.id === id) { it.x = q.x; it.y = q.y; } });
+    }
+    if (bad) toast(T("有 " + bad + " 个发明的位置没存到，再试一次", bad + " invention position(s) not saved"), true);
   }
 
   /* ---------------- 样式 ---------------- */
@@ -184,7 +201,8 @@
     "@media (prefers-reduced-motion:reduce){.inv *{animation:none!important}.inv .iv-down,.inv .iv-f1,.inv .iv-night,.inv .iv-halo,.inv .iv-fly,.inv .iv-sky .m{opacity:0}}",
     /* 房间 */
     ".inv-layer{position:absolute;inset:0;z-index:3;pointer-events:none}",
-    ".inv-place{position:absolute;width:13%;transform:translate(-50%,-100%) scale(var(--s,1));transform-origin:50% 100%;pointer-events:auto;cursor:grab;touch-action:none;filter:drop-shadow(0 3px 2px rgba(90,60,30,.18))}",
+    ".inv-place{position:absolute;width:13%;transform:translate(-50%,-100%) scale(var(--s,1));transform-origin:50% 100%;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 3px 2px rgba(90,60,30,.18))}",
+    ".inv-layer.edit .inv-place{cursor:grab;touch-action:none;outline:2px dashed rgba(106,90,200,.55);outline-offset:4px;border-radius:10px}",
     ".inv-place.dragging{cursor:grabbing;filter:drop-shadow(0 10px 8px rgba(90,60,30,.3))}",
     "@keyframes ivPop{0%{transform:translate(-50%,-100%) scale(var(--s,1))}40%{transform:translate(-50%,-108%) scale(calc(var(--s,1)*1.08))}100%{transform:translate(-50%,-100%) scale(var(--s,1))}}.inv-place.pop{animation:ivPop .4s ease-out}",
     /* 商店 */
@@ -198,5 +216,5 @@
   ].join("\n");
   function css() { if (document.getElementById("invCss")) return; var s = document.createElement("style"); s.id = "invCss"; s.textContent = CSS; document.head.appendChild(s); }
   if (typeof document !== "undefined") css();
-  window.INVENT = { DEF: DEF, render: render, load: load, shopHTML: shopHTML, make: make, attach: attach, state: ST, css: css };
+  window.INVENT = { DEF: DEF, render: render, load: load, shopHTML: shopHTML, make: make, attach: attach, commit: commit, state: ST, css: css };
 })();
