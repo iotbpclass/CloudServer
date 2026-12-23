@@ -1951,11 +1951,20 @@ function closeTopOverlay() {
   if ($("projector") && typeof closeProjector === "function") { closeProjector(); return true; }
   return false;
 }
-var NAV_LEAVING = false, NAV_LEN = 0;
-function navArm(hash) {   // 底下一笔「主页 / 现在这页」，上面一笔陷阱；按返回键只会碰到陷阱
-  try { history.replaceState({ v87base: 1 }, "", hash || location.hash || "#/"); history.pushState({ v87trap: 1 }, "", hash || location.hash || "#/"); } catch (e) {}
+var NAV_LEAVING = false, NAV_LEN = 0, NAV_ARMED = false;
+// 底下一笔「现在这页」，上面一笔陷阱；按返回键只会碰到陷阱。
+// 手机 Chrome 会跳过「没有点过画面就加的纪录」，所以陷阱要等学生 / 老师下一次点画面才加（armTrap）。
+// 另外每次也先放一笔「软陷阱」：电脑浏览器靠它；手机上它可能被跳过，所以下一次点画面还会补一笔真的。
+function navArm(hash) {
+  try { history.replaceState({ v87base: 1 }, "", hash || location.hash || "#/"); history.pushState({ v87trap: 1, soft: 1 }, "", hash || location.hash || "#/"); } catch (e) {}
+  NAV_ARMED = false; NAV_LEN = history.length;
+}
+function armTrap() {
+  if (NAV_ARMED || NAV_LEAVING) return;
+  try { history.pushState({ v87trap: 1 }, "", location.hash || "#/"); NAV_ARMED = true; } catch (e) {}
   NAV_LEN = history.length;
 }
+["pointerdown", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, armTrap, { capture: true, passive: true }); });
 window.addEventListener("popstate", function (e) {
   if (NAV_LEAVING) { history.back(); return; }
   // 点了 #/… 连结或 location.hash = … 会「多一笔」纪录（history.length 变大）：那是换页，交给 hashchange；
@@ -1966,9 +1975,9 @@ window.addEventListener("popstate", function (e) {
   if (closeTopOverlay()) { navArm(cur); return; }
   if (!isHomeHash(cur)) { var h = homeHash(); navArm(h); closeSheets(true); route(); return; }
   NAV_LEAVING = true; history.back();   // 主页再按一次：离开 app
-  setTimeout(function () { if (NAV_LEAVING) { NAV_LEAVING = false; navArm(); } }, 900);   // 离不开（例如浏览器第一页）就恢复
+  setTimeout(function () { if (NAV_LEAVING) { NAV_LEAVING = false; navArm(); } }, 1500);   // 离不开（例如浏览器第一页）就恢复，下一次点画面再加陷阱
 });
-if (!(history.state && history.state.v87trap)) navArm(); else NAV_LEN = history.length;
+if (history.state && history.state.v87trap) { NAV_ARMED = true; NAV_LEN = history.length; } else navArm();
 // 底部导航、页面里的 #/… 连结：改成不叠纪录的换页（跟 go() 一样）
 document.addEventListener("click", function (e) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
