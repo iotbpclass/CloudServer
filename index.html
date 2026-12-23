@@ -5946,7 +5946,7 @@ async function subPhotoStar(btn, sid, w, src) {
       if (!await repAppendPhotos(sid, w, [path])) return;
     }
     document.querySelectorAll(".v888-star").forEach(function (b) { if (b.getAttribute("onclick") === btn.getAttribute("onclick")) { b.classList.toggle("on", !on); b.textContent = !on ? "⭐ 已给家长看" : "☆ 给家长看"; } });
-    toast(on ? "已从 " + w + " 的月报拿掉" : "⭐ 放进 " + w + " 的月报了");
+    toast(on ? "已拿掉（" + w + "）" : "⭐ 这张会出现在这个学生的「给家长看」（" + w + "）");
     var pane = document.getElementById("spPhotos"); if (pane && pane.getAttribute("data-sid") === sid) spPhotosDraw(sid);
   } catch (e) { alertBox(friendlyDbError(e)); }
   finally { btn.disabled = false; }
@@ -6010,9 +6010,9 @@ function v899PhotoTodo(c) {
 async function v899PhotoWall(cid) {
   var c = findClass(cid); if (!c) return;
   var subs = v899PhotoSubs(c);
-  var b = openSheet('<h2>📷 挑照片 · ' + esc(c.name) + ' <small class="muted">' + esc(c.week + " · " + c.date) + '</small></h2><div class="muted">按 ⭐ 的照片会出现在学生 app 的「给家长看」。不挑也没关系。</div><div id="v899Wall"><div class="loading"><i></i><i></i><i></i></div></div><div class="acts"><button class="btn" onclick="v899PhotoDone(' + jsq(cid) + ')">看完了</button></div>');
+  var b = openSheet('<h2>📷 挑照片 · ' + esc(c.name) + ' <small class="muted">' + esc(c.week + " · " + c.date) + '</small></h2><div class="muted">一个学生一格。按 ⭐ 的照片只会出现在<b>那个学生</b>的「给家长看」，别人看不到。不挑也没关系。</div><div id="v899Wall"><div class="loading"><i></i><i></i><i></i></div></div><div class="acts"><button class="btn" onclick="v899PhotoDone(' + jsq(cid) + ')">看完了</button></div>');
   b.querySelector(".sheet").style.maxWidth = "820px";
-  var parts = await Promise.all(subs.map(async function (x) { return '<div class="v899-ph"><b>' + esc(x.name) + '</b> <span class="muted">' + esc(taskName(x.task)) + "</span>" + await subPhotosTeacherHTML(x) + "</div>"; }));
+  var parts = await Promise.all(subs.map(async function (x) { return '<div class="v899-ph"><b>' + esc(x.name) + '</b> <span class="muted">' + esc(taskName(x.task)) + ((x.partners || []).length ? " · 同组：" + esc(x.partners.join("、")) + "（各自要按 ⭐）" : "") + "</span>" + await subPhotosTeacherHTML(x) + "</div>"; }));
   var el = $("v899Wall"); if (el) el.innerHTML = parts.join("") || '<div class="empty">这一堂没有照片。</div>';
 }
 function v899PhotoDone(cid) { var c = findClass(cid); try { if (c) localStorage.setItem("iot-phseen:" + c.id, c.date); } catch (e) {} closeSheets(); if (location.hash === "#/t/classes") pageClasses(); }

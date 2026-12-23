@@ -31,8 +31,14 @@ end $$;
 revoke all on function public.my_parent_view() from public, anon;
 grant execute on function public.my_parent_view() to authenticated;
 
+create or replace function public.my_student_id() returns uuid
+  language sql stable security definer
+  set search_path to 'public'
+as $$ select id from public.students where auth_user_id = auth.uid() $$;
+grant execute on function public.my_student_id() to authenticated;
+
 drop policy if exists "report photos: own student folder" on storage.objects;
 create policy "report photos: own student folder" on storage.objects
   for select to authenticated
   using (bucket_id = 'report-photos'
-         and split_part(name, '/', 1) = (select id::text from public.students where auth_user_id = auth.uid()));
+         and split_part(name, '/', 1) = public.my_student_id()::text);
