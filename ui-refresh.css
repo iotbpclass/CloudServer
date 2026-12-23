@@ -1214,7 +1214,7 @@ body:has(.pickbar) #app{padding-bottom:140px}
   }
   body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .tc-metrics>button.p52-attention {background:var(--warn-soft)}
   body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-columns {
-    display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start
+    display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:start
   }
   body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench :is(.v821-panel,.v821-tasks) {
     min-width:0;background:var(--panel);border:1px solid var(--line);

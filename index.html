@@ -960,7 +960,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=115">
+<link rel="stylesheet" href="ui-refresh.css?v=116">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1130,6 +1130,20 @@ body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);
 .p52-library .file .muted{overflow-wrap:anywhere}
 .p52-library .file .btn{flex-shrink:0;min-width:38px}
 .p52-filter.card{padding:16px;border-radius:16px}
+.v895-right{display:flex;flex-direction:column;gap:12px;min-width:0}
+.v895-hint{font-size:12px;color:var(--ink3);margin:-4px 0 10px}
+.v895-on{font-size:13px;font-weight:800;color:var(--ink2)}.v895-on.all{color:var(--ok)}
+.v895-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.v895-s{position:relative;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:10px 12px;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;min-width:0;color:var(--ink)}
+.v895-s:hover{border-color:var(--accent)}
+.v895-s b{font-size:14.5px;max-width:calc(100% - 70px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v895-s.hand{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 25%,transparent);animation:v895hand 1.4s ease-in-out infinite}
+@keyframes v895hand{0%,100%{translate:0 0}50%{translate:0 -3px}}
+@media(prefers-reduced-motion:reduce){.v895-s.hand{animation:none}}
+.v895-dot{position:absolute;right:10px;top:12px;width:9px;height:9px;border-radius:50%;background:#cbd5e1}.v895-dot.on{background:#22c55e}.v895-dot.td{background:#eab308}
+.v895-stt{flex-basis:100%;margin-top:6px;font-size:12px;font-weight:700;border-radius:7px;padding:3px 7px;justify-self:start;width:max-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v895-stt.no{background:var(--bad-soft,#fde8e8);color:var(--bad,#b42318)}.v895-stt.wait{background:var(--warn-soft,#fff3cd);color:var(--warn)}.v895-stt.ok{background:var(--ok-soft,#dcfce7);color:var(--ok,#166534)}.v895-stt.hand{background:var(--bad,#dc2626);color:#fff}.v895-stt.dim{background:var(--panel2);color:var(--ink3)}
+.v895-stop{color:var(--bad)!important;border-color:color-mix(in srgb,var(--bad) 45%,var(--line))!important;margin-left:8px}
 .p895-fbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.p895-fbar>input{flex:1;min-width:160px;margin:0}.p895-fbar .p52-filter-check{display:flex;gap:6px;align-items:center;margin:0;font-weight:700;white-space:nowrap}.p895-fbar .btn.on{border-color:var(--accent);color:var(--accent)}
 .p52-filtergrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
 .p52-filtergrid>div{min-width:0}
@@ -1873,8 +1887,8 @@ function navDots() {
 }
 function teacherPendingHTML(codeOnly) {
   var p = teacherClassPending().filter(function (x) { return !codeOnly || x.kind === "code" || x.kind === "home"; });
-  if (!p.length) return codeOnly ? "" : '<div class="p52-sectionhead"><h2>课堂待办 · 全部班级</h2>' + (T.teacherDataStale ? "" : '<span class="pill">0 项</span>') + '</div><div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无待办") + '</div>';
-  return '<section class="p521-pending" aria-label="课堂待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "课堂待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前提醒的原因，点击对应项目即可处理。") + " " + dotLegendHTML() + '</p>'
+  if (!p.length) return codeOnly ? "" : '<div class="p52-sectionhead"><h2>待办 · 全部班级</h2>' + (T.teacherDataStale ? "" : '<span class="pill">0 项</span>') + '</div><div class="p521-clear"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? "refresh" : "check") + ' aria-hidden=true></span> ' + (T.teacherDataStale ? "待办状态可能不是最新，请刷新确认。" : "课堂暂无待办") + '</div>';
+  return '<section class="p521-pending" aria-label="课堂待办"><div class="p52-sectionhead"><h2><span class="p521-dot" aria-hidden=true></span> ' + (codeOnly ? "今日课堂待检查" : "待办 · 全部班级") + '</h2><span class="pill warn">' + p.length + ' 项</span></div><p class="muted">' + (T.teacherDataStale ? "资料可能不是最新，请先刷新确认。" : "以下是目前提醒的原因，点击对应项目即可处理。") + " " + dotLegendHTML() + '</p>'
     + p.map(function (x) {
       var title, desc, action, label, id=jsq(x.cid), fr = (typeof fpPendingRow === "function" ? fpPendingRow(x) : null) || (typeof trPendingRow === "function" ? trPendingRow(x) : null);
       if (fr) { title=fr.title; desc=fr.desc; action=fr.action; label=fr.label; }
@@ -2360,11 +2374,13 @@ function pageClasses() {
     + '<button class="btn ghost sm" onclick="openProjector()" title="大字给学生看：班名、QR、交了几个人（不会露出 PIN）"><span class=ui-glyph data-ui-icon=monitor aria-hidden=true></span> 投影</button>'
     + '<button class="btn ghost sm" onclick="refreshTeacher()" title="刷新"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span></button>'
     + '<button class="btn sm" onclick="newClassSheet()"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 开新班</button></div></div>' + ip.box;
-  var tasks = '<section class="p53-teacher-tasks" aria-label="待办事项"><div class="p53-teacher-taskgrid"><div class="p53-task-panel p53-pending-panel">' + teacherPendingHTML(false) + '</div><aside class="p52-assist p53-task-panel"><div class="p52-sectionhead"><h2>下一步与协助</h2></div>' + nextStepHTML();
+  // V8.9.5：「课堂待办」+「下一步与协助」合成一块；上课中不再重复「还有几人没交」（左边学生状态已经看得到）
+  var tasks = '<section class="p53-teacher-tasks" aria-label="待办事项"><div class="p53-teacher-taskgrid"><div class="p53-task-panel p53-pending-panel">' + teacherPendingHTML(false);
+  if (!active.some(inClassToday)) tasks += nextStepHTML();
   if (typeof gamesDueBar === "function") active.forEach(function(c){ tasks += gamesDueBar(c,true); });
-  var help = helpCardHTML();
-  tasks += help || '<section class="p52-help-empty' + (T.teacherDataStale ? ' p52-help-stale' : '') + '"><span class=ui-glyph data-ui-icon=' + (T.teacherDataStale ? 'refresh' : 'check') + ' aria-hidden=true></span><div><b>' + (T.teacherDataStale ? '等待更新' : '暂无举手等待') + '</b><p>' + (T.teacherDataStale ? '资料可能不是最新，请刷新确认。' : '所有班级的举手请求会显示在这里。') + '</p></div></section>';
-  tasks += '</aside></div></section>';
+  tasks += helpCardHTML() || "";
+  if (T.teacherDataStale) tasks += '<section class="p52-help-empty p52-help-stale"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span><div><b>等待更新</b><p>资料可能不是最新，请刷新确认。</p></div></section>';
+  tasks += '</div></div></section>';
   app.innerHTML = h + teacherCenterHTML(active, archived, tasks);
   var root = $("v821Workbench");
   if (root && prior && root.dataset.cid === prior.cid && prior.layer) {
@@ -2470,7 +2486,7 @@ async function presLoad(manual) {
   var shown = d.err && PRES.cache[cid] ? PRES.cache[cid] : d;
   box.innerHTML = presInner(shown);
   var summary = $("v821Presence");
-  if (summary && summary.getAttribute("data-cid") === cid) summary.innerHTML = v821PresenceSummary(shown);
+  if (summary && summary.getAttribute("data-cid") === cid) { var sc = findClass(cid); summary.innerHTML = sc ? v895StudentsHTML(sc, shown) : v821PresenceSummary(shown); }
   if (manual) toast("已刷新在线名单");
   if (!d.err || !/setup3q/.test(d.err)) PRES.t = setTimeout(presLoad, 20000);
 }
@@ -2485,6 +2501,38 @@ function v821PresenceSummary(d) {
   var rows = d.rows || [], on = rows.filter(function(r){return r.online;}).length,
       today = rows.filter(function(r){return !r.online && r.today;}).length;
   return '<div><b>学生在线状态</b><small>今天来过 ' + today + ' · 未登入 ' + (rows.length-on-today) + '</small></div><strong class="v821-online">' + on + ' / ' + rows.length + ' <small>在线</small></strong>';
+}
+// V8.9.5 课堂工作台：学生状态一人一格（在线 + 这堂交了没 + 举手），还没交的排前面，点名字看他交的
+function v895StudentsHTML(c, d) {
+  if (isDemoCls(c)) return '<div class="v821-panelhead"><h2>学生状态</h2></div>' + (d && !d.err ? '<div class="v895-sum">在线 ' + (d.rows || []).filter(function (r) { return r.online; }).length + ' / ' + (d.rows || []).length + '</div>' : '<span class="muted">载入中…</span>');
+  var pres = {}; ((d && d.rows) || []).forEach(function (r) { pres[r.id] = r; });
+  var live = inClassToday(c), subs = {}, help = {};
+  sessionSubs(c).forEach(function (s) { if (!s.student_id) return; (subs[s.student_id] = subs[s.student_id] || []).push(s); });
+  waitingHelp(c.id).forEach(function (x) { if (x.student_id) help[x.student_id] = x; });
+  var rows = studentsOf(c).map(function (st) {
+    var list = subs[st.id] || [], todo = list.filter(function (x) { return !x.checked; });
+    var k = help[st.id] ? 0 : !list.length ? 1 : todo.length ? 2 : 3;
+    return { st: st, list: list, todo: todo, k: k, p: pres[st.id] };
+  }).sort(function (a, b) { return a.k - b.k || (a.st.name.toLowerCase() < b.st.name.toLowerCase() ? -1 : 1); });
+  var on = rows.filter(function (r) { return r.p && r.p.online; }).length;
+  var tasks = function (l) { return Array.from(new Set(l.map(function (x) { return taskName(x.task); }))).join("、"); };
+  var cells = rows.map(function (r) {
+    var p = r.p, dot = p && p.online ? "on" : p && p.today ? "td" : "no";
+    var stt = r.k === 0 ? '<span class="v895-stt hand">✋ 举手' + (help[r.st.id].task ? ' · ' + esc(taskName(help[r.st.id].task)) : '') + '</span>'
+      : r.k === 1 ? '<span class="v895-stt no">✗ 还没交' + (!p || (!p.online && !p.today) ? ' · 未登入' : '') + '</span>'
+      : r.k === 2 ? '<span class="v895-stt wait">⏳ 待检查 · ' + esc(tasks(r.todo)) + '</span>'
+      : '<span class="v895-stt ok">✓ ' + esc(tasks(r.list)) + '</span>';
+    if (!live && r.k === 1) stt = '<span class="v895-stt dim">这堂没交</span>';
+    return '<button type="button" class="v895-s' + (r.k === 0 ? ' hand' : '') + '" onclick="v895Open(' + jsq(c.id) + ',' + jsq(r.st.id) + ')" title="' + (dot === "on" ? "在线" : dot === "td" ? "今天来过" : "今天还没登入") + '"><i class="v895-dot ' + dot + '"></i><b>' + esc(r.st.name) + '</b><span class="pin">' + esc(r.st.pin || "") + '</span>' + stt + '</button>';
+  }).join("");
+  return '<div class="v821-panelhead"><h2>学生状态</h2><span class="v895-on' + (rows.length && on === rows.length ? ' all' : '') + '">' + (d && !d.err ? '在线 ' + on + ' / ' + rows.length : d && d.err ? esc(d.err) : '载入中…') + '</span></div>'
+    + '<div class="v895-hint">' + (live ? '还没交的排前面 · 点名字看他交的' : '最近一堂 ' + esc(c.week) + ' · ' + esc(c.date || '') + ' 的状况') + '</div>'
+    + (rows.length ? '<div class="v895-grid">' + cells + '</div>' : '<div class="muted">这个班还没有学生。</div>');
+}
+function v895Open(cid, sid) {
+  var c = findClass(cid), F = UI.code; if (!c) return;
+  F.cls = cid; F.wk = ""; F.date = ""; F.q = ""; F.task = ""; F.todo = false; F.src = ""; F.sid = sid; F.picks = {}; F.open = {};
+  go("#/t/code");
 }
 function v821ManagementHTML(c, archived, isNow) {
   var h = '<div class="v821-tile-grid">';
@@ -2623,18 +2671,17 @@ function teacherCenterHTML(list, archived, tasks) {
   var status = live ? "上课中" : c.open ? "已开放 · 日期不是今天" : "未上课";
   h='<section class="tc-center" id="v821Workbench" data-cid="'+esc(c.id)+'" data-layer="" data-panel=""><div class="tc-head v821-context"><div class="v821-classpick"><label for="tcClass">当前操作班级</label><div class="v821-pickrow"><select id="tcClass" onchange="teacherCenterPick(this.value)">'+list.map(function(x){
     return '<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+(isDemoCls(x)?' · 体验班':'（'+weekStats(x).total+' 人）')+(inClassToday(x)?' · 上课中':'')+(waitingHelp(x.id).length?' · 举手 '+waitingHelp(x.id).length:'')+'</option>';
-  }).join("")+'</select><span class="tc-status '+(live?'tc-live':'')+'"><span></span>'+status+'</span></div><div class="tc-context">'+(demo?'<span class="v863-nw">体验班</span>':'<span class="v863-nw">'+esc(c.level+" · "+c.week)+'</span> · <span class="v863-nw">'+esc(topicOf(c.level,c.week))+'</span>')+(demo?"":'<span class="sch-sess v863-nw" data-cid="'+esc(c.id)+'"></span>')+' <span class="v863-nw">· '+esc(c.date||"未设日期")+'</span> '+tipI("统计按所选班的当前周次及日期；未上课时显示最近设置的课堂记录，不等于今天出席人数。")+'</div></div><button type="button" class="btn ghost" id="v821-manage" aria-expanded="false" aria-controls="v821Manage" onclick="v821ToggleLayer(&quot;manage&quot;)">'+uiIcon("settings")+' 班级管理 '+uiIcon("more")+'</button></div><div class="v821-content">';
+  }).join("")+'</select><span class="tc-status '+(live?'tc-live':'')+'"><span></span>'+status+'</span></div><div class="tc-context">'+(demo?'<span class="v863-nw">体验班</span>':'<span class="v863-nw">'+esc(c.level+" · "+c.week)+'</span> · <span class="v863-nw">'+esc(topicOf(c.level,c.week))+'</span>')+(demo?"":'<span class="sch-sess v863-nw" data-cid="'+esc(c.id)+'"></span>')+' <span class="v863-nw">· '+esc(c.date||"未设日期")+'</span> '+tipI("统计按所选班的当前周次及日期；未上课时显示最近设置的课堂记录，不等于今天出席人数。")+'</div></div><button type="button" class="btn ghost" id="v821-manage" aria-expanded="false" aria-controls="v821Manage" onclick="v821ToggleLayer(&quot;manage&quot;)">'+uiIcon("settings")+' 班级管理 '+uiIcon("more")+'</button>'+(c.open?'<button type="button" class="btn ghost v895-stop" onclick="stopClass('+id+')" title="结束课堂 / 下课">'+uiIcon("stop")+' 下课</button>':'')+'</div><div class="v821-content">';
   if (T.teacherDataStale) h += '<div class="tc-group-note">数据更新失败，以下可能是旧资料，请刷新后确认。</div>';
   h += '<div class="tc-metrics" aria-label="所选日期课堂统计"><button type="button" onclick="navMetric(' + id + ',\'people\')" title="看这堂现场交的 Code"><small><span class=ui-glyph data-ui-icon=users aria-hidden=true></span> 现场提交人数</small><b>' + m.people + '</b><span>不含在家交 ›</span></button><button type="button" onclick="navMetric(' + id + ',\'works\')" title="看这堂全部提交"><small><span class=ui-glyph data-ui-icon=file aria-hidden=true></span> 提交记录</small><b>' + m.works + '</b><span>含在家交 / 同组记录 ›</span></button><button type="button" class="' + (m.pending ? 'p52-attention' : '') + '" onclick="navMetric(' + id + ',\'pending\')" title="只看这堂待检查"><small><span class=ui-glyph data-ui-icon=clipboard aria-hidden=true></span> 待检查记录</small><b>' + m.pending + '</b><span>同组可一起处理 ›</span></button><button type="button" class="' + (m.help ? 'p52-attention' : '') + '" onclick="navMetric(' + id + ',\'help\')" title="看举手队列"><small><span class=ui-glyph data-ui-icon=help aria-hidden=true></span> 举手等待</small><b>' + m.help + '</b><span>当前所选班 ›</span></button></div>';
-  h += '<div class="v821-columns"><section class="v821-panel v821-operations"><div class="v821-panelhead"><h2>课堂操作</h2><span class="muted">'+esc(c.name)+'</span></div><div class="v821-tile-grid">';
+  h += '<div class="v821-columns"><section class="v821-panel v895-students" id="v821Presence" data-cid="'+esc(c.id)+'">'+v895StudentsHTML(c,PRES.cache[c.id])+'</section><div class="v895-right"><section class="v821-panel v821-operations"><div class="v821-panelhead"><h2>课堂操作</h2><span class="muted">'+esc(c.name)+'</span></div><div class="v821-tile-grid">';
   h += v821Tile(c.open?"settings":"play",c.open?"课堂设置 / 换周":"开始上课","openClass("+id+")");
   h += v821Tile("clipboard","Code 检查"+(m.pending?' <span class="p52-count">'+m.pending+'</span>':""),"teacherCodeFor("+id+",true,true)",(c.date?"":" disabled")+(m.pending&&!T.teacherDataStale?' data-attention="true"':""));
   h += v822ReleaseCard(c,demo)+v821Tile("upload","发 Code / 文件","teacherFilesFor("+id+",'code')");
   if(!demo) h += v821Tile("chart","学生进度","teacherTrackerFor("+id+")");
   h += v821Tile("more","更多教学工具","v821ToggleLayer('tools')",' id="v821-tools" aria-expanded="false" aria-controls="v821Tools"');
   h += '</div>';
-  if(c.open) h += '<button type="button" class="btn red v821-stop" onclick="stopClass('+id+')">'+uiIcon("stop")+' 结束课堂 / 下课</button>';
-  h += '<div id="v821Presence" class="v821-presence" data-cid="'+esc(c.id)+'">'+v821PresenceSummary(PRES.cache[c.id])+'</div></section><div class="v821-tasks">'+tasks+'</div></div>';
+  h += '</section><div class="v821-tasks">'+tasks+'</div></div></div>';
   h += v821LayerHTML(c,archived,live,demo,c===list[0]&&classRank(c)[0]<=2);
   return h+'</div></section>';
 }
