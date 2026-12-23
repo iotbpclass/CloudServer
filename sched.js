@@ -625,7 +625,7 @@ async function schYearCheck() {
     var freeMk = inY.filter(schIsMk12Free);
     if (!inY.length) return;
     // 📦 成品化日撞到公假 / 停课：那天变成假期，成品化就排不到了
-    var fdays = (typeof fpDays === "function" ? fpDays() : []).filter(function (fd) { return fd.slice(0, 4) === y; });
+    var fdays = (typeof fpDays === "function" ? fpDays(c.level) : []).filter(function (fd) { return fd.slice(0, 4) === y; });
     var wdC = weekdayOf(c.first_day);
     fdays.forEach(function (fd) {
       var wdF = weekdayOf(fd), cd = (wdC === null || wdF === null) ? fd : fpAdd(fd, wdC - wdF);
