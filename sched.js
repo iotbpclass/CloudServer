@@ -384,14 +384,15 @@ function schMonthHTML(c, rows, ym, sel) {
     var d = ym + "-" + String(dnum).padStart(2, "0"), list = by[d] || [], x = list.filter(function (r) { return r.note === "补课"; })[0] || list[0], hd = hol[d];
     var k = schColorKind(x), lab = "", title = "";
     if (x) {
-      if (k === "lesson" || k === "extra" || k === "mk12" || k === "mk5") { lab = x.week; title = x.week + " · 第 " + schSessNo(c, rows, d) + " 堂 · " + x.t_start + "–" + x.t_end + (topicOf(c.level, x.week) ? " · " + topicOf(c.level, x.week) : "") + (k === "extra" ? "（补课）" : k === "mk12" ? "（12 月自动补课：前面停课太多，W36 还没上完）" : "") + (d >= today ? " · 点一下" + (k === "extra" ? "删掉补课" : "停课 / 复习周") : ""); }
+      if (k === "lesson" || k === "extra" || k === "mk12" || k === "mk5") { lab = x.week; title = x.week + " · 第 " + schSessNo(c, rows, d) + " 堂 · " + x.t_start + "–" + x.t_end + (topicOf(c.level, x.week) ? " · " + topicOf(c.level, x.week) : "") + (k === "extra" ? "（补课）" : k === "mk12" ? "（12 月自动补课：前面停课太多，W36 还没上完）" : ""); }
       else if (k === "mk12o") { lab = MC_LABEL[k]; title = "12 月补课日（前面停了课留的），但 W36 已经上完了 → 在前面插复习周 / 成品化，这天才会排到课"; }
-      else { lab = MC_LABEL[k] || k; title = (SCH_KIND[k] || k) + (x.note ? "：" + x.note : "") + (x.week && k !== "over" ? "（上一堂 " + x.week + "）" : ""); if (k === "cancel") title += " · 点一下恢复"; }
+      else { lab = MC_LABEL[k] || k; title = (SCH_KIND[k] || k) + (x.note ? "：" + x.note : "") + (x.week && k !== "over" ? "（上一堂 " + x.week + "）" : ""); }
       if (k === "mk5") title += " · 公假课（第五周补课：这个月有一堂碰到公假）";
     } else if (hd) { title = "🎉 " + (hd.n || "假期") + (hd.off === false ? "（照常上课）" : ""); }
-    else if (d >= today && c.first_day && d >= c.first_day) title = "点一下加补课";
+    
     h += '<button type="button" class="mc-day' + (k ? " k-" + k : "") + (d === today ? " today" : "") + (sel === d ? " sel" : "") + (d < today ? " past" : "") + (hd && !x ? " hol-dot" : "") + '" data-d="' + d + '" data-k="' + k + '" data-w="' + esc(x && x.week || "") + '" title="' + esc(title) + '" aria-label="' + esc(schMD(d) + " " + (title || "")) + '"><span class="mc-n">' + dnum + "</span>" + (lab ? '<span class="mc-b">' + esc(lab) + "</span>" : "") + "</button>";
   }
+  for (var pad = lead + days; pad < 42; pad++) h += '<div class="mc-pad"></div>';
   h += "</div>";
   h += "</div>";
   return h;
