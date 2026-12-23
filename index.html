@@ -1058,6 +1058,7 @@ body[data-p51-role=s] .st-growth-detail{padding:12px!important;border-radius:14p
 body[data-p51-role=s] .st-growth-detail h3{margin:2px 0 6px!important;font-size:17px!important}
 body[data-p51-role=s] .st-growth-detail p{margin:4px 0!important}
 body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(--line2) 0 3px,transparent 3px 7px)!important;color:var(--ink3)!important}
+#topbar{flex-wrap:nowrap!important}@media (max-width:520px){#topbar .ibtn:not(.v861-logout){width:40px!important;height:40px!important;min-width:40px!important;padding:0!important}#topbar .brand>span{font-size:15px;white-space:nowrap}#topbar .brand small{display:none}#topbar{gap:6px!important}}.chat-top{position:relative}.chat-top .chat-top-dot{display:none;position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 2px var(--card,#fff)}.chat-top.has .chat-top-dot{display:block}
 </style>
 <link rel="stylesheet" href="ui-refresh.css?v=116">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
@@ -1886,6 +1887,7 @@ function paintTop() {
   // V8.7：左上角 Logo + 课程名字，点一下回主页
   var h = '<a class="brand v87-home" href="' + homeHash() + '" onclick="event.preventDefault();closeSheets(true);go(homeHash())" aria-label="' + esc(LANG === "en" && role !== "teacher" ? "Home" : "回主页") + '">' + chipSVG() + "<span>" + (role === "student" || !role ? esc(tx("title")) : "自动工程实作课") + "</span><small>CLOUD</small></a><span class=\"sp\"></span>";
   if (role === "teacher") h += '<button class="ibtn gs-top" type="button" onclick="gsOpen()" title="全局搜索（Ctrl + K）" aria-label="全局搜索">' + uiIcon("search") + '<span class="gs-topk">Ctrl K</span></button>';
+  if (role === "teacher" || role === "student") h += '<button class="ibtn chat-top' + ((role === "teacher" ? (T && T.chatUnread) : (window.STU_DOTS && STU_DOTS.chat)) ? " has" : "") + '" id="chatTop" type="button" onclick="closeSheets(true);' + (role === "teacher" ? "chatWith(\'\')" : "go(\'#/s/chat\')") + '" title="' + (role === "teacher" ? "学生讯息" : esc(studentText("问老师", "Ask teacher"))) + '" aria-label="' + (role === "teacher" ? "学生讯息" : esc(studentText("问老师", "Ask teacher"))) + '">' + uiIcon("message") + '<i class="chat-top-dot"></i></button>';
   if (role === "teacher") h += '<span class="save" id="saveState"></span><button class="ibtn" onclick="toggleSound()" title="有人交 Code、举手时响一声" aria-label="提示声" aria-pressed="' + soundOn() + '">' + uiIcon(soundOn() ? "bell" : "bell-off") + "</button>";
   if (role !== "teacher") h += '<button class="ibtn" onclick="setLang(LANG===\'zh\'?\'en\':\'zh\')">' + (LANG === "zh" ? "EN" : "中") + "</button>";
   h += '<button class="ibtn" onclick="toggleTheme()" title="深色 / 浅色" aria-label="' + (LANG === "en" && role !== "teacher" ? "Toggle dark theme" : "切换深色主题") + '" aria-pressed="' + dark + '">' + uiIcon(dark ? "sun" : "moon") + "</button>";

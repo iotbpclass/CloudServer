@@ -81,6 +81,7 @@ async function chatMyLoad(scroll) {
   var r = await sb.rpc("chat_my");
   var el = $("chatList"); if (!el) return;
   if (r.error || !r.data || !r.data.ok) { el.innerHTML = '<div class="err">' + esc(r.error && /chat_my/.test(r.error.message || "") ? "请老师跑 setup_v9_chat.sql" : (r.data && r.data.error) || friendlyDbError(r.error || {})) + "</div>"; return; }
+  chatTopDot(false); if (window.STU_DOTS && STU_DOTS.chat) { STU_DOTS.chat = false; if (typeof chatStuDots === "function") chatStuDots(); }
   var sig = JSON.stringify(r.data.msgs.map(function (m) { return m.id + (m.read_at ? 1 : 0); }));
   if (sig === CHAT.sig && !scroll) return;
   CHAT.sig = sig; CHAT.msgs = r.data.msgs;
@@ -129,7 +130,7 @@ async function chatInboxLoad() {
   if (r.error) { el.innerHTML = '<div class="err">' + esc(/chat_inbox/.test(r.error.message || "") ? "还没跑 setup_v9_chat.sql" : friendlyDbError(r.error)) + "</div>"; return; }
   CHAT.inbox = r.data || [];
   var unread = CHAT.inbox.reduce(function (a, x) { return a + (x.unread || 0); }, 0);
-  if (T) { T.chatUnread = unread; }
+  if (T) { T.chatUnread = unread; } chatTopDot(unread);
   el.innerHTML = CHAT.inbox.length ? CHAT.inbox.map(function (x) {
     var c = typeof findClass === "function" ? findClass(x.class_id) : null;
     return '<button type="button" class="chat-row' + (x.student_id === CHAT.sid ? " on" : "") + '" onclick="chatOpen(' + jsq(x.student_id) + ')"><span class="sp"><b>' + esc(x.name) + ' <span class="lvl">' + esc(x.level) + "</span></b><small>" + esc((c ? c.name + " · " : "") + (x.last || "")) + '</small></span><span class="chat-meta"><small>' + chatTime(x.last_at).slice(0, 5) + "</small>" + (x.unread ? '<i class="chat-n">' + x.unread + "</i>" : "") + "</span></button>";
@@ -160,15 +161,16 @@ function chatStartPoll(hash, fn) {
   clearInterval(CHAT.poll);
   CHAT.poll = setInterval(function () { if (location.hash !== hash || document.hidden) return; fn(); }, 15000);
 }
+function chatTopDot(on) { var b = document.getElementById("chatTop"); if (b) b.classList.toggle("has", !!on); }
 async function chatUnreadTick() {
   if (!window.ME || !window.sb || document.hidden) return;
   try {
     if (ME.role === "teacher") {
       var r = await sb.rpc("chat_unread_teacher"); if (r.error) return;
-      var n = r.data || 0; if (T && T.chatUnread !== n) { T.chatUnread = n; if (typeof paintNav === "function" && /^#\/t\//.test(location.hash)) paintNav("t", TEACHER_NAV, navActive(), navDots()); }
+      var n = r.data || 0; chatTopDot(n); if (T && T.chatUnread !== n) { T.chatUnread = n; if (typeof paintNav === "function" && /^#\/t\//.test(location.hash)) paintNav("t", TEACHER_NAV, navActive(), navDots()); }
     } else if (ME.role === "student") {
       var r2 = await sb.rpc("chat_unread_me"); if (r2.error) return;
-      var on = (r2.data || 0) > 0;
+      var on = (r2.data || 0) > 0; chatTopDot(on);
       if (!!STU_DOTS.chat !== on) { STU_DOTS.chat = on ? "red" : false; chatStuDots(); }
     }
   } catch (e) {}
