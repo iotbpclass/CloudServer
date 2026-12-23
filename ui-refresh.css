@@ -2031,3 +2031,22 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 .psk th.l,.psk td.l{text-align:left;position:sticky;left:0;background:var(--panel,#fff);z-index:1}
 .psk td.psk-soon{background:#fffbeb}.psk td.psk-gone{background:#f1f5f9}
 .psk tr.psk-sum td{font-weight:600;background:var(--panel2,#f8fafc)}
+
+/* V8.6.3 学习台电脑版：A 两张主卡上下对齐；B 刷新跟机器人放一组，不再独占一行 */
+#v861Page .v863-hero-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0;align-self:stretch;justify-content:space-between}
+#v861Page .v863-hero-side .v861-refresh{grid-column:auto;grid-row:auto}
+#v861Page .v863-hero-side .v861-hero-art{width:100%;max-width:140px;align-self:center}
+#v861Page .v861-fresh{grid-column:1/-1;grid-row:auto}
+#v861Page .v861-fresh:empty{display:none}
+@media(min-width:1000px){
+  #v861Page .v861-hero{grid-template-columns:minmax(0,1fr) clamp(110px,14vw,150px)}
+  #v861Page .v861-layout{align-items:stretch}
+  #v861Page .v861-aside{display:contents}
+  #v861Page .v861-layout>.v861-panel{min-width:0;height:auto}
+  #v861Page .v861-layout #stNextClass{grid-column:2}
+  #v861Page .v861-layout>.v861-panel>.v861-panelhead{min-height:56px}
+  #v861Page .v861-activities .v861-pet-slot{width:56px;height:56px}
+}
+@media(max-width:600px){
+  #v861Page .v863-hero-side{align-items:center;gap:4px}
+}
