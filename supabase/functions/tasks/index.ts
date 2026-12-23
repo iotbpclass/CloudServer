@@ -279,6 +279,17 @@ async function sendPush(subs: unknown[], payload: Record<string, unknown>) {
   return sent;
 }
 
+// 💬 问老师：学生传了讯息 → 推播给老师（setup_v9_chat.sql）
+async function runChatPush() {
+  const due = await rpc("svc_chat_push_due");
+  if (!due || !due.n || !due.subs || !due.subs.length) return 0;
+  return await sendPush(due.subs, {
+    title: "💬 学生讯息",
+    body: (due.names || "学生") + " 传了 " + due.n + " 则讯息",
+    url: APP_URL + "#/t/chat",
+  });
+}
+
 async function runReminder() {
   const subs = await rpc("svc_reminder_due");
   if (!subs || !subs.length) return 0;
@@ -310,6 +321,7 @@ Deno.serve(async (req) => {
       if (!ok) return reply({ ok: false, error: "secret" }, 403);
       const out: Record<string, unknown> = {};
       try { out.reminder = await runReminder(); } catch (e) { out.reminder_error = String((e as Error).message); }
+      try { out.chat = await runChatPush(); } catch (e) { out.chat_error = String((e as Error).message); }
       out.backup = await runBackup(false);
       return reply({ ok: true, ...out });
     }

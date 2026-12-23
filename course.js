@@ -422,7 +422,13 @@ function crsRelRowHTML(lv, wk) {
   var cls = ((T && T.classes) || []).filter(function (c) { return c.level === lv && !c.archived && !c.demo; });
   if (!ch.length || !cls.length) return "";
   return cls.map(function (c) {
-    if (crsAutoOpen(c, wk)) return '<div class="crs-sec"><small>' + esc(c.name) + '</small><span class="muted" style="font-size:12.5px">✅ 上过了，程序全部自动开放</span></div>';
+    if (crsAutoOpen(c, wk)) {   // V9.0：上过了 → 程序自动开，挑战除外（要老师开）
+      var chs = ch.filter(function (t) { return /^挑战/.test(t); });
+      return '<div class="crs-sec"><small>' + esc(c.name) + '</small><span class="muted" style="font-size:12.5px">✅ 上过了，程序自动开放' + (chs.length ? "；挑战要另外开：" : "") + "</span>" + chs.map(function (t) {
+        var on = crsIsRel(c.id, wk, t), lab = esc(crsTaskLabel(t));
+        return '<button type="button" class="crs-chip' + (on ? "" : " t") + '" onclick="crsRelToggle(' + jsq(c.id) + "," + jsq(wk) + "," + jsq(t) + "," + (!on) + ')" title="' + (on ? "整班开着，按一下收回" : "按一下开给整班") + '"><span>' + (on ? "🔓 " : "🔒 ") + lab + "</span></button>";
+      }).join("") + "</div>";
+    }
     var n = crsOpenN(c, wk);
     return '<div class="crs-sec"><small title="这个班的程序开放进度">' + esc(c.name) + "</small>" + ch.map(function (t, i) {
       var lab = esc(crsTaskLabel(t));
@@ -465,7 +471,7 @@ function stuCourseHTML() {
       + "</div>";
   }
   var recent = weeks.slice(0, 2), older = weeks.slice(2);
-  return '<section class="card v862-weekly-materials"><div class="p52-sectionhead"><h2>' + uiIcon("book") + " " + studentText("每一课的资料", "Lesson materials") + " " + tipI(studentText("上过的每一课的简报和程序，在 Google Drive 打开。上课时老师开到哪里就看得到哪里；上完课隔天，那一课的程序（包括挑战）全部会出现。程序打开后按右上角的下载，再用 Arduino IDE 打开。", "Slides and code for every lesson you've had. During class you see what your teacher opens; the day after class, all code for that lesson (including challenges) appears. They open in Google Drive — download the code and open it in Arduino IDE.")) + "</h2></div>"
+  return '<section class="card v862-weekly-materials"><div class="p52-sectionhead"><h2>' + uiIcon("book") + " " + studentText("每一课的资料", "Lesson materials") + " " + tipI(studentText("上过的每一课的简报和程序，在 Google Drive 打开。上课时老师开到哪里就看得到哪里；上完课隔天，那一课的程序会出现；挑战的程序要老师开才看得到。程序打开后按右上角的下载，再用 Arduino IDE 打开。", "Slides and code for every lesson you've had. During class you see what your teacher opens; the day after class, that lesson\'s code appears; challenge code appears only when your teacher opens it. They open in Google Drive — download the code and open it in Arduino IDE.")) + "</h2></div>"
     + recent.map(wkHTML).join("")
     + (older.length ? '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-weight:700">' + studentText("以前的 " + older.length + " 课", older.length + " earlier lessons") + "</summary>" + older.map(wkHTML).join("") + "</details>" : "")
     + "</section>";
