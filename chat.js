@@ -175,7 +175,14 @@ async function chatUnreadTick() {
     }
   } catch (e) {}
 }
-setInterval(chatUnreadTick, 60000);
+setInterval(chatUnreadTick, 15000);
+// 回到 app（切回分页、手机从背景回来）马上检查一次
+document.addEventListener("visibilitychange", function () { if (!document.hidden) chatUnreadTick(); });
+window.addEventListener("focus", function () { chatUnreadTick(); });
+// 推播到了（app 开着的时候）→ 马上更新红点
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", function (e) {
+  if (e.data && e.data.type === "push") { chatUnreadTick(); if (/#\/[ts]\/chat/.test(location.hash) && CHAT.poll) { try { (location.hash.indexOf("#/t/") === 0 ? Promise.all([chatInboxLoad(), CHAT.sid ? chatThreadLoad(false) : null]) : chatMyLoad(false)); } catch (_) {} } }
+});
 setTimeout(chatUnreadTick, 4000);
 
 (function () {
