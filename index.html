@@ -1130,6 +1130,7 @@ body[data-p51-role=t] .tc-metrics>div.p52-attention{background:var(--warn-soft);
 .p52-library .file .muted{overflow-wrap:anywhere}
 .p52-library .file .btn{flex-shrink:0;min-width:38px}
 .p52-filter.card{padding:16px;border-radius:16px}
+.v899-ph{border-top:1px solid var(--line);padding:10px 0}.v899-ph:first-child{border-top:0}
 .v896-launch h2{margin:0}.v896-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .v896-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer}.v896-chip u{color:var(--accent)}
 .v896-sep{width:1px;height:26px;background:var(--line)}.v896-cnt{font-size:12px;white-space:nowrap}
@@ -1806,11 +1807,12 @@ function stuNavActive(sp) {
   if (sp === "badges" || sp === "pals" || sp === "visit" || sp === "parts") return "pet";
   if (sp === "code" || sp === "history") return "progress";
   if (sp === "take" && ME && ME.role === "student" && !ME.finishing) return "more";
+  if (sp === "parent") return "more";
   if (sp === "more" && ME && ME.finishing) return "take";
   return sp;
 }
 function stuMore() {
-  var it = [["files", "book", tx("nav_files"), t2("more_files_d")], ["code", "file", studentText("我的 Code","My Code"), studentText("保存的程序和提交记录","Saved code and submissions")], ["history", "chart", studentText("历年记录","Past years"), studentText("查看以前的学习记录","View previous learning records")], ["take", "box", t2("nav_take"), t2("more_take_d")], ["pin", "settings", studentText("改登入 PIN","Change login PIN"), studentText("换成你自己记得住的 6 位数字","Pick 6 digits you can remember")]];
+  var it = [["parent", "users", studentText("给家长看","For parents"), studentText("出席、每周做了什么、作品照片","Attendance, weekly work and photos")], ["files", "book", tx("nav_files"), t2("more_files_d")], ["code", "file", studentText("我的 Code","My Code"), studentText("保存的程序和提交记录","Saved code and submissions")], ["history", "chart", studentText("历年记录","Past years"), studentText("查看以前的学习记录","View previous learning records")], ["take", "box", t2("nav_take"), t2("more_take_d")], ["pin", "settings", studentText("改登入 PIN","Change login PIN"), studentText("换成你自己记得住的 6 位数字","Pick 6 digits you can remember")]];
   $("app").innerHTML = whoHTML() + "<h1>⋯ " + esc(t2("more_h")) + '</h1><div class="actlist p53-more">'
     + it.map(function (x) { var dt = typeof STU_DOTS === "object" && STU_DOTS[x[0]]; return '<button type="button" style="position:relative" onclick="' + (x[0] === "pin" ? "stuPinSheet()" : "go(\'#/s/" + x[0] + "\')") + '">' + uiIcon(x[1]) + " " + esc(x[2]) + (dt ? '<span class="segdot' + (typeof dt === "string" ? " d-" + dt : "") + '" style="top:12px;right:12px;width:10px;height:10px"></span>' : "") + "<small>" + esc(x[3]) + "</small></button>"; }).join("") + "</div>";
 }
@@ -1859,7 +1861,8 @@ function teacherClassPending() {
   });
   cs.forEach(function (c) {
     var finToday = typeof fpIsFinDayFor === "function" && fpIsFinDayFor(c, todayMYT());   // 今天是成品化日：不提醒换周
-    if (!c.archived && !isDemoCls(c) && typeof schIsAuto === "function" && !schIsAuto(c)) out.push({ kind:"sched", cid:c.id, name:c.name });   // V8.9.7：一般班都要用时间表自动上课
+    if (!c.archived && !isDemoCls(c) && typeof schIsAuto === "function" && !schIsAuto(c)) out.push({ kind:"sched", cid:c.id, name:c.name });
+    var phN = v899PhotoTodo(c); if (phN) out.push({ kind:"photo", cid:c.id, name:c.name, count:phN, date:c.date });   // V8.9.9：最近一堂有学生拍了照片，还没挑 ⭐   // V8.9.7：一般班都要用时间表自动上课
     if (needWeek(c) && !finToday && !(typeof schIsAuto === "function" && schIsAuto(c))) out.push({ kind:"week", cid:c.id, name:c.name, week:c.week, date:(c.sessions || {})[c.week] });
     if (typeof promoteDue === "function" && promoteDue(c)) out.push({ kind:"promote", cid:c.id, name:c.name, week:c.week, count:studentsOf(c).length });
   });
@@ -1869,7 +1872,7 @@ function teacherClassPending() {
 }
 /* 提醒颜色：🔴 今天要处理　🟠 快到期限　🟣 资料要补　🟡 通知（导航点用最急的那个颜色） */
 var DOT_ORDER = ["red", "orange", "purple", "yellow"];
-var DOT_KIND = { code: "red", home: "red", help: "red", week: "red", finday: "red", sched: "red",
+var DOT_KIND = { code: "red", home: "red", help: "red", week: "red", finday: "red", sched: "red", photo: "yellow",
   finbuy: "orange", trpick: "orange", trdeliv: "orange",
   finset: "purple", promote: "purple" };
 var DOT_NAME = { red: "今天要处理", orange: "快到期限", purple: "资料要补", yellow: "通知" };
@@ -1902,6 +1905,7 @@ function teacherPendingHTML(codeOnly) {
       else if (x.kind === "code") { title="待检查 Code"; desc=x.count+" 份还没检查"; action="teacherCodeFor("+id+",false,true)"; label="去检查"; }
       else if (x.kind === "home") { title="在家交的 Code 待检查"; desc=x.count+" 条记录（不算出席）"; action="teacherCodeFor("+id+",false,true)"; label="去检查"; }
       else if (x.kind === "help") { title="学生举手"; desc=x.count+" 位等待协助"; action="teacherHelpFocus("+id+")"; label="看举手"; }
+      else if (x.kind === "photo") { title="📷 挑照片给家长看"; desc=x.count+" 位学生拍了成品照片，还没挑 ⭐"; action="v899PhotoWall("+id+")"; label="去挑"; }
       else if (x.kind === "sched") { title="还没设时间表"; desc="设好第一堂日期、上下课时间，打开自动上课，以后就不用手动开课"; action="schSheet("+id+")"; label="去设定"; }
       else if (x.kind === "week") { title="下次课需换周"; desc="上次 "+x.week+" · "+x.date+"。下次上课时确认周次即可，不必提前开课。"; action="openClass("+id+")"; label="查看周次"; }
       else { title="学生升级提醒"; desc=x.week+" · "+x.count+" 位学生待处理"; action="promoteSheet("+id+")"; label="查看升级"; }
@@ -1910,7 +1914,7 @@ function teacherPendingHTML(codeOnly) {
 }
 // 教师二级导航：课堂、互动、设定、运营。保留原页面路由。
 function moreSeg(active) {
-  var groups = [[["classes", "🏫 控制中心"], ["code", "📥 Code 检查"]], [["quiz", "📝 问答"], ["prac", "✏️ 语法练习"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["petskills", "🧠 宠物技能"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["alloc", "🎒 专属零件"], ["inv", "🧰 零件库存"], ["report", "📨 家长月报"]]];
+  var groups = [[["classes", "🏫 控制中心"], ["code", "📥 Code 检查"]], [["quiz", "📝 问答"], ["prac", "✏️ 语法练习"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["petskills", "🧠 宠物技能"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["alloc", "🎒 专属零件"], ["inv", "🧰 零件库存"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
   var pending = teacherClassPending();
@@ -5922,7 +5926,7 @@ function subPhotoRepPath(sid, w, src) { return sid + "/" + w + "/sub_" + String(
 function subPhotoInRep(sid, w, src) { return (cellOf(sid, w).hw_photos || []).indexOf(subPhotoRepPath(sid, w, src)) >= 0; }
 function subStarHTML(sid, w, src) {
   var on = subPhotoInRep(sid, w, src);
-  return '<button type="button" class="btn ghost sm v888-star' + (on ? " on" : "") + '" onclick="subPhotoStar(this,' + jsq(sid) + "," + jsq(w) + "," + jsq(src) + ')">' + (on ? "⭐ 已放进月报" : "☆ 放进月报") + "</button>";
+  return '<button type="button" class="btn ghost sm v888-star' + (on ? " on" : "") + '" onclick="subPhotoStar(this,' + jsq(sid) + "," + jsq(w) + "," + jsq(src) + ')">' + (on ? "⭐ 已给家长看" : "☆ 给家长看") + "</button>";
 }
 async function subPhotoStar(btn, sid, w, src) {
   if (btn.disabled) return;
@@ -5941,7 +5945,7 @@ async function subPhotoStar(btn, sid, w, src) {
       if (r.error) throw r.error;
       if (!await repAppendPhotos(sid, w, [path])) return;
     }
-    document.querySelectorAll(".v888-star").forEach(function (b) { if (b.getAttribute("onclick") === btn.getAttribute("onclick")) { b.classList.toggle("on", !on); b.textContent = !on ? "⭐ 已放进月报" : "☆ 放进月报"; } });
+    document.querySelectorAll(".v888-star").forEach(function (b) { if (b.getAttribute("onclick") === btn.getAttribute("onclick")) { b.classList.toggle("on", !on); b.textContent = !on ? "⭐ 已给家长看" : "☆ 给家长看"; } });
     toast(on ? "已从 " + w + " 的月报拿掉" : "⭐ 放进 " + w + " 的月报了");
     var pane = document.getElementById("spPhotos"); if (pane && pane.getAttribute("data-sid") === sid) spPhotosDraw(sid);
   } catch (e) { alertBox(friendlyDbError(e)); }
@@ -5964,7 +5968,7 @@ async function spPhotosDraw(sid) {
   Object.keys(T.progress[sid] || {}).forEach(function (w) { var ph = (T.progress[sid][w] || {}).hw_photos || []; if (ph.length) (weeks[w] = weeks[w] || { subs: [], rep: [] }).rep = ph; });
   var list = Object.keys(weeks).sort(function (a, b) { return weekNum(b) - weekNum(a); });
   if (!list.length) { el.innerHTML = emptyState("none", "还没有照片", "学生交作品时按「📷 拍成品」，照片就会出现在这里。"); return; }
-  var h = '<div class="muted sp-note">学生拍的照片按「☆ 放进月报」，就会出现在那一周的家长月报。</div>';
+  var h = '<div class="muted sp-note">学生拍的照片按「☆ 给家长看」，就会出现在学生 app 的「给家长看」。</div>';
   list.forEach(function (w) {
     var x = weeks[w];
     h += '<div class="v888-wk"><h3>' + esc(w) + ' <span class="muted" style="font-weight:500">' + esc(typeof topicOf === "function" ? topicOf(findStudent(sid).level, w) || "" : "") + "</span></h3>";
@@ -5990,6 +5994,28 @@ async function teacherSaveCode(subId, code, edited) {
   } catch (e) { toast("没存进学生的我的 Code：" + friendlyDbError(e), true); }
 }
 
+
+/* ---------- V8.9.9 挑照片：最近一堂全班拍的成品照片放一页，按 ⭐ 就会出现在学生的「给家长看」 ---------- */
+function v899PhotoSubs(c) {
+  if (!c || !c.date || isDemoCls(c)) return [];
+  return (T.subs || []).filter(function (x) { return x.class_id === c.id && x.date === c.date && x.student_id && !x.review && (x.photos || []).length; });
+}
+function v899PhotoSeen(c) { try { return localStorage.getItem("iot-phseen:" + c.id) === c.date; } catch (e) { return false; } }
+function v899PhotoTodo(c) {
+  if (!c || v899PhotoSeen(c)) return 0;
+  var by = {};
+  v899PhotoSubs(c).forEach(function (x) { var any = (x.photos || []).some(function (p) { return subPhotoInRep(x.student_id, x.week, p); }); by[x.student_id] = !!(by[x.student_id] || any); });
+  return Object.keys(by).filter(function (k) { return !by[k]; }).length;
+}
+async function v899PhotoWall(cid) {
+  var c = findClass(cid); if (!c) return;
+  var subs = v899PhotoSubs(c);
+  var b = openSheet('<h2>📷 挑照片 · ' + esc(c.name) + ' <small class="muted">' + esc(c.week + " · " + c.date) + '</small></h2><div class="muted">按 ⭐ 的照片会出现在学生 app 的「给家长看」。不挑也没关系。</div><div id="v899Wall"><div class="loading"><i></i><i></i><i></i></div></div><div class="acts"><button class="btn" onclick="v899PhotoDone(' + jsq(cid) + ')">看完了</button></div>');
+  b.querySelector(".sheet").style.maxWidth = "820px";
+  var parts = await Promise.all(subs.map(async function (x) { return '<div class="v899-ph"><b>' + esc(x.name) + '</b> <span class="muted">' + esc(taskName(x.task)) + "</span>" + await subPhotosTeacherHTML(x) + "</div>"; }));
+  var el = $("v899Wall"); if (el) el.innerHTML = parts.join("") || '<div class="empty">这一堂没有照片。</div>';
+}
+function v899PhotoDone(cid) { var c = findClass(cid); try { if (c) localStorage.setItem("iot-phseen:" + c.id, c.date); } catch (e) {} closeSheets(); if (location.hash === "#/t/classes") pageClasses(); }
 /* ---------- 学生：💾 我的 Code ---------- */
 function progSeg(on) { return '<div class="seg" style="margin:4px 0 2px"><button class="' + (on === "p" ? "on" : "") + '" onclick="go(\'#/s/progress\')">' + esc(t4("tab_prog")) + '</button><button class="' + (on === "c" ? "on" : "") + '" onclick="go(\'#/s/code\')">' + esc(t4("tab_code")) + '</button><button class="' + (on === "h" ? "on" : "") + '" onclick="go(\'#/s/history\')">📜 ' + (LANG === "en" ? "Past" : "历年") + "</button></div>"; }
 async function clLoad() { var epoch=SESSION_EPOCH, r = await sb.rpc("my_code_lib"); if (r.error) throw r.error; if(!sessionAlive(epoch)) throw Error("Session changed"); CL.lib = r.data; return CL.lib; }
@@ -6339,7 +6365,7 @@ async function teacherCodeLib(sid) {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var STUDENT_PAGES = (function () { var m = { submit: "stuSubmit", progress: "stuProgress", code: "stuCode", files: "stuFiles", take: "stuTake", more: "stuMore", games: "stuGames", pet: "stuPet", play: "playPage", quiz: "stuQuiz", prac: "stuPrac", daily: "stuDaily", chal: "stuChal", det: "stuDet", wire: "stuWire", badges: "stuBadges", pals: "stuPals", visit: "stuVisit", parts: "stuParts", history: "stuHistory" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var STUDENT_PAGES = (function () { var m = { submit: "stuSubmit", progress: "stuProgress", code: "stuCode", files: "stuFiles", take: "stuTake", more: "stuMore", games: "stuGames", pet: "stuPet", play: "playPage", quiz: "stuQuiz", prac: "stuPrac", daily: "stuDaily", chal: "stuChal", det: "stuDet", wire: "stuWire", badges: "stuBadges", pals: "stuPals", visit: "stuVisit", parts: "stuParts", history: "stuHistory", parent: "stuParent" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    启动

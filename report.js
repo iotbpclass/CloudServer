@@ -230,7 +230,7 @@ function repDueMonths(c) {
   });
   return out;
 }
-function repDueAny() { return !!(T && !REP.missing && T.classes.some(function (c) { return repDueMonths(c).length > 0; })); }
+function repDueAny() { return false &&  !!(T && !REP.missing && T.classes.some(function (c) { return repDueMonths(c).length > 0; })); }
 function repRepaintNav() { if (typeof paintNav === "function" && /^#\/t\//.test(location.hash)) paintNav("t", TEACHER_NAV, navActive(), navDots()); }
 
 /* ---------- 追踪表 → 📨 月报 ---------- */
@@ -312,6 +312,7 @@ function repPct(s, wk) { var p = wk.filter(function (x) { return isPresent(cellO
 /* ---------- 审核一份 ---------- */
 // 老师的话默认空白；这个月出席不到 75% 才先放一句
 function repAutoWords(s, wk, lang) {
+  return "";   // V8.9.9：不要自动放「出席不到 75%」那句
   var a = repPct(s, wk);
   return a.low ? repT(lang, "low").replace("{N}", s.name).replace("{P}", a.p).replace("{T}", a.t) : "";
 }
@@ -645,3 +646,45 @@ async function repStuOpen(token) {
 }
 
 /* 红点：资料一变就重画底部导航（月报这边存完都会叫 repRepaintNav） */
+
+
+/* ---------- V8.9.9 学生：👨‍👩‍👧 给家长看（学生开 app 给家长，不用电话、不用链接） ---------- */
+var PV = { d: null, m: "", lang: "" };
+async function stuParent() {
+  var app = $("app"), en = LANG === "en";
+  app.innerHTML = whoHTML() + '<div class="loading"><i></i><i></i><i></i></div>';
+  var r = await sb.rpc("my_parent_view");
+  if (location.hash !== "#/s/parent") return;
+  if (r.error || !r.data || !r.data.ok) {
+    app.innerHTML = whoHTML() + '<div class="card">' + emptyState("error", en ? "Couldn't load" : "载入不了", esc(r.error && /my_parent_view/.test(r.error.message || "") ? (en ? "Ask your teacher to run setup_v899_parent_view.sql." : "请老师跑 setup_v899_parent_view.sql。") : (r.data && r.data.error) || friendlyDbError(r.error || {}))) + "</div>";
+    return;
+  }
+  PV.d = r.data; if (!PV.lang) PV.lang = en ? "en" : "zh";
+  var ms = pvMonths(); if (!PV.m || ms.indexOf(PV.m) < 0) PV.m = ms[0] || repToday().slice(0, 7);
+  pvDraw();
+}
+function pvWeeks(m) {
+  var D = PV.d, out = [], seen = {}, P = {}, today = repToday();
+  (D.progress || []).forEach(function (p) { P[p.w] = p; });
+  Object.keys(D.sessions || {}).forEach(function (w) { var d = String(D.sessions[w] || ""); if (d.slice(0, 7) === m && d <= today) { out.push({ w: w, date: d }); seen[w] = 1; } });
+  (D.progress || []).forEach(function (p) { if (!seen[p.w] && p.att && String(p.date || "").slice(0, 7) === m) { out.push({ w: p.w, date: p.date }); seen[p.w] = 1; } });
+  out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  return out.map(function (x) { var p = P[x.w] || {}, wo = repWorkOf(D.level, x.w); return { w: x.w, date: x.date, work: wo.work, skill: wo.skill, att: p.att || "", sum: (p.sum || "").trim(), ph: (p.ph || []).slice(0, 8) }; });
+}
+function pvMonths() {
+  var set = {}, D = PV.d, today = repToday();
+  Object.keys(D.sessions || {}).forEach(function (w) { var d = String(D.sessions[w] || ""); if (d && d <= today) set[d.slice(0, 7)] = 1; });
+  (D.progress || []).forEach(function (p) { if (p.att && p.date) set[String(p.date).slice(0, 7)] = 1; });
+  return Object.keys(set).sort().reverse();
+}
+function pvDraw() {
+  var D = PV.d, wk = pvWeeks(PV.m), en = LANG === "en";
+  var d = { name: D.name, level: D.level, cls: D.cls, month: PV.m, total: wk.length, present: wk.filter(function (x) { return isPresent(x.att); }).length, weeks: wk, teacher: CFG.TEACHER_NAME || "" };
+  var ms = pvMonths();
+  var bar = '<div class="pv-bar"><select aria-label="' + (en ? "Month" : "月份") + '" onchange="PV.m=this.value;pvDraw()">' + (ms.length ? ms : [PV.m]).map(function (m) { return '<option value="' + m + '"' + (m === PV.m ? " selected" : "") + ">" + esc(repMonthLabel(m, PV.lang)) + "</option>"; }).join("") + "</select>"
+    + '<div class="seg">' + REP_LANGS.map(function (l) { return '<button type="button" class="' + (PV.lang === l[0] ? "on" : "") + '" onclick="PV.lang=\'' + l[0] + '\';pvDraw()">' + l[1] + "</button>"; }).join("") + "</div></div>";
+  var body = wk.length ? repRender(d, (D.words || {})[PV.m] || "", PV.lang) : '<div class="card">' + emptyState("none", en ? "No classes this month yet" : "这个月还没有上课", en ? "Pick another month above." : "可以在上面换别的月份。") + "</div>";
+  $("app").innerHTML = '<div class="pv">' + bar + body + "</div>";
+  var root = $("app").querySelector(".pv"); if (root && wk.length) repFillPhotos(root);
+}
+(function () { var st = document.createElement("style"); st.textContent = ".pv .rp-sum.no{display:none}.pv-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 12px}.pv-bar select{width:auto;flex:1;min-width:150px;margin:0}.pv-bar .seg{margin:0}"; document.head.appendChild(st); })();
