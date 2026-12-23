@@ -959,6 +959,43 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-qr b{color:#0a1324;font-size:min(2.6vw,22px);margin-top:8px}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
+
+/* ===== V9.0 学生设计语言（照「今日」：一行搞定、面板 + 列表、不浪费空间） ===== */
+body[data-p51-role=s] .sx-who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:2px 2px 10px;font-size:13.5px;min-width:0}
+body[data-p51-role=s] .sx-who b{font-size:17px}
+body[data-p51-role=s] .sx-who .sx-wk{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+body[data-p51-role=s] .sx-who .sx-wk i{font-style:normal;font-family:var(--mono);font-weight:900;color:#fff;background:var(--accent);border-radius:7px;padding:1px 7px;font-size:12px}
+body[data-p51-role=s] .sx-title{display:flex;align-items:center;gap:8px;margin:8px 0}
+body[data-p51-role=s] .sx-title h1{margin:0;font-size:22px;flex:1;min-width:0}
+body[data-p51-role=s] .sx-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+body[data-p51-role=s] .sx-panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;min-width:0;margin:0 0 12px}
+body[data-p51-role=s] .sx-fb{display:flex;gap:8px;align-items:center}
+body[data-p51-role=s] .sx-fb input{flex:1;min-width:0;margin:0}
+body[data-p51-role=s] .sx-fb .btn.on{border-color:var(--accent);color:var(--accent)}
+body[data-p51-role=s] .sx-fsel{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+body[data-p51-role=s] .sx-fsel[hidden]{display:none}
+body[data-p51-role=s] .sx-fsel select{margin:0}
+/* 数字：一排 4 个小格 */
+body[data-p51-role=s] .p53-growth-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;margin:8px 0 12px!important}
+body[data-p51-role=s] .p53-growth-stats>div{padding:10px 8px!important;border-radius:14px!important;align-items:center!important;text-align:center!important;gap:2px!important}
+body[data-p51-role=s] .p53-growth-stats .ui-glyph{display:none!important}
+body[data-p51-role=s] .p53-growth-stats b{font-size:22px!important}
+body[data-p51-role=s] .p53-growth-stats small{font-size:11.5px!important;line-height:1.3!important}
+/* 成长地图：不要三个大框，直接一格一格 */
+body[data-p51-role=s] .st-growth{padding:14px!important;border-radius:18px!important}
+body[data-p51-role=s] .st-growth .st-kicker{display:none!important}
+body[data-p51-role=s] .p53-growth-chapter{background:none!important;padding:0!important;margin:6px 0!important}
+body[data-p51-role=s] .p53-growth-chapter h3{font-size:11.5px!important;color:var(--ink3)!important;margin:0 0 4px!important}
+body[data-p51-role=s] .st-week{min-height:42px!important;border-radius:10px!important}
+body[data-p51-role=s] .st-growth-legend{gap:4px!important}
+body[data-p51-role=s] .st-growth-legend>*{font-size:11px!important;padding:2px 7px!important}
+body[data-p51-role=s] .st-growth img,body[data-p51-role=s] .st-growth .st-mascot{display:none!important}
+body[data-p51-role=s] .p53-growth-chapter{border:0!important;box-shadow:none!important}
+/* 列表：像「今日」课堂活动那样，扁扁一行 */
+body[data-p51-role=s] .lrow{border-radius:12px;box-shadow:none;padding:9px 12px;min-height:52px}
+body[data-p51-role=s] .fold{border-radius:16px;box-shadow:none}
+body[data-p51-role=s] .st-growth .acts,body[data-p51-role=s] .st-growth .row{gap:6px}
+body[data-p51-role=s] .st-growth .btn{min-height:36px;padding:6px 12px;font-size:13px}
 </style>
 <link rel="stylesheet" href="ui-refresh.css?v=116">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
@@ -5690,7 +5727,9 @@ function beepStu() {
     o.frequency.setValueAtTime(1320, ac.currentTime + 0.12); o.stop(ac.currentTime + 0.25); } catch (e) {}
 }
 function whoHTML() {
-  return '<div class="who p53-who"><span class="p53-avatar" aria-hidden="true"><span class="ui-glyph" data-ui-icon="users"></span></span><div class="p53-who-main"><div class="muted">' + esc(tx("you_are")) + "</div><b>" + esc(ME.name) + '</b> <span class="lvl">' + esc(ME.level) + '</span><div class="muted">' + esc(ME.class_name || tx("no_class")) + "</div>" + whoWeekHTML() + '</div></div>';
+  // V9.0 学生设计语言：一行就好（名字 · Level · 班 · 这周），跟「今日」一样不占位
+  var tp = ME.class_week && typeof topicOf === "function" ? topicOf(ME.level, ME.class_week) : "";
+  return '<div class="sx-who"><b>' + esc(ME.name) + '</b><span class="lvl">' + esc(ME.level) + '</span><span class="muted">' + esc(ME.class_name || tx("no_class")) + '</span>' + (ME.class_week && !ME.archived ? '<span class="sx-wk"><i>' + esc(ME.class_week) + '</i>' + esc(tp) + '</span>' : "") + (ME.finishing ? '<span class="pill ok">📦 ' + esc(LANG === "en" ? "Finishing week" : "成品化周") + "</span>" : "") + '</div>';
 }
 // 「你是 XXX」卡里的「这周上第几周」：交 Code、进度、文件、更多、挑战页都看得到
 function whoWeekHTML() {
@@ -5753,7 +5792,7 @@ function stuProgress() {
     else if (n === weekNum(cur) && !p0.attend) continue;
     else break;
   }
-  var h = whoHTML() + progSeg("p") + '<div class="row"><h1>📊 ' + esc(tx("my_progress")) + '</h1><span class="sp"></span><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'progress\')">' + studentText("↻ 刷新进度","↻ Refresh progress") + "</button></div>";
+  var h = whoHTML() + progSeg("p") + '<div class="sx-title"><h1>📊 ' + esc(tx("my_progress")) + '</h1><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'progress\')" aria-label="' + studentText("刷新进度","Refresh progress") + '">↻</button></div>';
   h += '<section class="p53-growth-stats" aria-label="'+studentText("学习记录概览","Learning record overview")+'">' + [
     ["chart",att,tx("attended")],["check",done,tx("done")],["puzzle",chal,studentText("挑战完成","Challenges checked")],["clipboard",streak,studentText("连续出席（周）","Consecutive weeks attended")]
   ].map(function(x){return '<div><span class="ui-glyph" data-ui-icon="'+x[0]+'" aria-hidden="true"></span><b>'+x[1]+'</b><small>'+esc(x[2])+'</small></div>';}).join("")+'</section>'+growthMapHTML(P,cur);
@@ -6046,7 +6085,8 @@ function studentLibraryRender() {
   var files=filtered.files,subs=filtered.subs;
   function opts(values,current){return values.map(function(x){return '<option value="'+esc(x[0])+'"'+((current||"")===x[0]?' selected':'')+'>'+esc(x[1])+'</option>';}).join("");}
   var nf=(L.files||[]).filter(function(x){return x.kind!=="photo"&&!x.verified;}).length,np=(L.files||[]).filter(function(x){return x.kind==="photo";}).length;
-  var filters='<section class="card st-lib-panel"><div class="st-kicker">MY CODE · '+studentText("作品资料库","PROJECT LIBRARY")+'</div><h2>'+studentText("找到自己的作品","Find your work")+'</h2><div class="st-lib-grid"><input id="stLibSearch" aria-label="'+esc(studentText("搜索作品","Search work"))+'" placeholder="'+esc(studentText("搜索名称、周次、任务或主题","Search name, week, task or topic"))+'" value="'+esc(f.q||"")+'" oncompositionstart="this.dataset.composing=1" oncompositionend="delete this.dataset.composing;studentLibraryChange(\'q\',this.value)" oninput="if(this.dataset.composing!==\'1\')studentLibraryChange(\'q\',this.value)"><select aria-label="'+studentText("来源","Source")+'" onchange="studentLibraryChange(\'scope\',this.value)">'+opts([["",studentText("所有作品","All work")],["mine",studentText("自己保存","Saved by me")],["subs",studentText("交过的作业","Submitted work")]],f.scope)+'</select><select aria-label="'+studentText("文件类型","File type")+'" onchange="studentLibraryChange(\'kind\',this.value)">'+opts([["",studentText("所有类型","All types")],["ino","Arduino / .ino"],["mblock","mBlock"],["photo",studentText("照片","Photos")]],f.kind)+'</select><select aria-label="'+studentText("检查状态","Review status")+'" onchange="studentLibraryChange(\'status\',this.value)"'+(f.scope==="mine"?" disabled":"")+'>'+opts([["",studentText("所有状态","All statuses")],["pending",studentText("待检查作业","Pending submissions")],["checked",studentText("已验收作业","Checked submissions")]],f.status)+'</select></div><div class="row" style="margin-top:10px"><span class="muted">'+files.length+' '+studentText("保存作品","saved")+' · '+subs.length+' '+studentText("提交记录","submissions")+'</span><span class="sp"></span><button class="btn ghost sm" onclick="studentLibraryReset()">'+studentText("清除筛选","Clear filters")+'</button></div></section>';
+  var nfl=[f.scope,f.kind,f.status].filter(Boolean).length;
+  var filters='<section class="sx-panel sx-findbar"><div class="sx-fb"><input id="stLibSearch" aria-label="'+esc(studentText("搜索作品","Search work"))+'" placeholder="'+esc(studentText("搜索名称、周次、任务或主题","Search name, week, task or topic"))+'" value="'+esc(f.q||"")+'" oncompositionstart="this.dataset.composing=1" oncompositionend="delete this.dataset.composing;studentLibraryChange(\'q\',this.value)" oninput="if(this.dataset.composing!==\'1\')studentLibraryChange(\'q\',this.value)"><button type="button" class="btn ghost sm'+(nfl?' on':'')+'" onclick="STU.libOpen=!STU.libOpen;studentLibraryRender()">'+studentText("筛选","Filter")+(nfl?' · '+nfl:'')+(STU.libOpen?' ▴':' ▾')+'</button></div><div class="sx-fsel"'+(STU.libOpen?'':' hidden')+'><select aria-label="'+studentText("来源","Source")+'" onchange="studentLibraryChange(\'scope\',this.value)">'+opts([["",studentText("所有作品","All work")],["mine",studentText("自己保存","Saved by me")],["subs",studentText("交过的作业","Submitted work")]],f.scope)+'</select><select aria-label="'+studentText("文件类型","File type")+'" onchange="studentLibraryChange(\'kind\',this.value)">'+opts([["",studentText("所有类型","All types")],["ino","Arduino / .ino"],["mblock","mBlock"],["photo",studentText("照片","Photos")]],f.kind)+'</select><select aria-label="'+studentText("检查状态","Review status")+'" onchange="studentLibraryChange(\'status\',this.value)"'+(f.scope==="mine"?" disabled":"")+'>'+opts([["",studentText("所有状态","All statuses")],["pending",studentText("待检查作业","Pending submissions")],["checked",studentText("已验收作业","Checked submissions")]],f.status)+'</select>'+(nfl||f.q?'<button class="btn ghost sm" onclick="studentLibraryReset()">'+studentText("清除","Clear")+'</button>':'')+'</div></section>';
   if(f.week)filters='<div class="navchips"><button type="button" class="chip on" onclick="studentLibraryChange(\'week\',\'\')">'+esc(studentText("只看 "+f.week+" ✕ 显示全部","Only "+f.week+" ✕ Show all"))+'</button></div>'+filters;
   studentLibraryBody(app,L,files,subs,nf,np,filters);
   if(range&&$("stLibSearch")){var input=$("stLibSearch");input.focus({preventScroll:true});input.setSelectionRange(range[0],range[1]);}
@@ -6060,8 +6100,8 @@ async function stuCode() {
 }
 function studentLibraryBody(app,L,files,subs,nf,np,filters) {
   var ip = infoPair(t4("code_tip"));
-  var h = whoHTML() + progSeg("c") + '<div class="row" style="margin-top:6px"><h1 style="margin:0">💾 ' + esc(t4("code_h")) + "</h1>" + ip.btn + '<span class="sp"></span><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box;
-  h += '<div class="row p53-code-actions"><button class="btn" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button>' + ((L.subs || []).length || (L.files || []).length ? '<button class="btn ' + (STU.codePick ? "" : "ghost ") + '" type="button" onclick="stuCodePickToggle()">' + (STU.codePick ? studentText("✓ 完成选择", "✓ Done") : studentText("☑ 选多个下载", "☑ Select to download")) + "</button>" : "") + '<span class="muted droph">' + esc(t4("drop")) + "</span></div>" + filters;
+  var h = whoHTML() + progSeg("c") + '<div class="sx-title"><h1>💾 ' + esc(t4("code_h")) + " " + ip.btn + '</h1><span class="pill">' + esc(t4("quota").replace("{A}", nf).replace("{B}", L.max_files).replace("{C}", np).replace("{D}", L.max_photos)) + "</span></div>" + ip.box;
+  h += '<div class="sx-actions"><button class="btn sm" onclick="clUploadNew()">' + esc(t4("up")) + '</button><button class="btn ghost sm" onclick="clPasteSheet()">' + esc(t4("paste")) + '</button>' + ((L.subs || []).length || (L.files || []).length ? '<button class="btn sm ' + (STU.codePick ? "" : "ghost ") + '" type="button" onclick="stuCodePickToggle()">' + (STU.codePick ? studentText("✓ 完成选择", "✓ Done") : studentText("☑ 选多个下载", "☑ Select to download")) + "</button>" : "") + "</div>" + filters;
   // V8.9.7：「我的 Code」和「交过的作业」合成一个清单 —— 老师验收存进来的那份，直接挂在那一周的作业上，不再出现两次
   var vByT = {}, usedF = {};
   (L.files || []).forEach(function (f) { if (f.verified && (!vByT[f.title] || String(f.updated_at) > String(vByT[f.title].updated_at))) vByT[f.title] = f; });
