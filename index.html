@@ -3961,7 +3961,7 @@ async function pushOnFn() {
     var r = await sb.from("push_subs").upsert({ endpoint: j.endpoint, sub: j }, { onConflict: "endpoint" });
     if (r.error) throw r.error;
     toast("✅ 推播开好了"); pageSettings();
-  } catch (e) { alertBox("开不了推播：" + errText(e)); }
+  } catch (e) { var m = errText(e); alertBox("开不了推播：" + m + (/push service|Registration failed/i.test(m) ? "\n\n这是浏览器自己的推播服务连不上，不是 app 的问题。可以试：\n1. 用 Brave 的话：设定 → 隐私 → 打开「使用 Google 服务推送消息」\n2. 网站设定 → 清除这个网站的资料，重新登入再开一次\n3. 换手机的 Chrome 开（老师要收推播，手机最实用）" : "")); }
 }
 async function pushOff() {
   try {
