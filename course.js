@@ -465,8 +465,8 @@ function stuCourseHTML() {
       + "</div>";
   }
   var recent = weeks.slice(0, 2), older = weeks.slice(2);
-  return '<section class="card v862-weekly-materials"><div class="p52-sectionhead"><h2>' + uiIcon("book") + " " + studentText("每周资料", "Weekly materials") + " " + tipI(studentText("上过的每一周的简报和范例程序，在 Google Drive 打开。程序打开后按右上角的下载，再用 Arduino IDE 打开。", "Slides and example code for every week you've had. They open in Google Drive — download the code and open it in Arduino IDE.")) + "</h2></div>"
+  return '<section class="card v862-weekly-materials"><div class="p52-sectionhead"><h2>' + uiIcon("book") + " " + studentText("每一课的资料", "Lesson materials") + " " + tipI(studentText("上过的每一课的简报和程序，在 Google Drive 打开。上课时老师开到哪里就看得到哪里；上完课隔天，那一课的程序（包括挑战）全部会出现。程序打开后按右上角的下载，再用 Arduino IDE 打开。", "Slides and code for every lesson you've had. During class you see what your teacher opens; the day after class, all code for that lesson (including challenges) appears. They open in Google Drive — download the code and open it in Arduino IDE.")) + "</h2></div>"
     + recent.map(wkHTML).join("")
-    + (older.length ? '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-weight:700">' + studentText("以前的 " + older.length + " 周", older.length + " earlier weeks") + "</summary>" + older.map(wkHTML).join("") + "</details>" : "")
+    + (older.length ? '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-weight:700">' + studentText("以前的 " + older.length + " 课", older.length + " earlier lessons") + "</summary>" + older.map(wkHTML).join("") + "</details>" : "")
     + "</section>";
 }
