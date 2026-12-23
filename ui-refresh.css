@@ -2050,3 +2050,11 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 @media(max-width:600px){
   #v861Page .v863-hero-side{align-items:center;gap:4px}
 }
+
+/* V8.6.3b 老师课堂工作台（手机）：选班不被切字、班级管理按钮排整齐、班级资料不在奇怪的地方断行 */
+#v821Workbench .tc-context .v863-nw{white-space:nowrap}
+@media screen and (max-width:620px){
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench .v821-context {flex-direction:column;align-items:stretch;gap:10px}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #tcClass {width:100%;max-width:100%}
+  body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-manage {width:100%;justify-content:center}
+}
