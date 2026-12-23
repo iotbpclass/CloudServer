@@ -1,0 +1,660 @@
+{
+  "cat": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/cat/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/cat/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/cat/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/cat/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/cat/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/cat/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/cat/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/cat/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/cat/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/cat/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/cat/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/cat/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/cat/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/cat/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/cat/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/cat/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/cat/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/cat/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/cat/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/cat/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/cat/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/cat/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/cat/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/cat/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/cat/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/cat/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/cat/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/cat/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/cat/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/cat/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/cat/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/cat/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/cat/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/cat/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/cat/blink.webp"
+    }
+  ],
+  "dog": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/dog/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/dog/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/dog/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/dog/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/dog/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/dog/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/dog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/dog/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/dog/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/dog/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/dog/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/dog/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/dog/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/dog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/dog/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/dog/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/dog/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/dog/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/dog/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/dog/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/dog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/dog/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/dog/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/dog/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/dog/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/dog/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/dog/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/dog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/dog/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/dog/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/dog/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/dog/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/dog/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/dog/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/dog/blink.webp"
+    }
+  ],
+  "drone": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/drone/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/drone/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/drone/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/drone/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/drone/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/drone/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/drone/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/drone/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/drone/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/drone/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/drone/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/drone/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/drone/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/drone/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/drone/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/drone/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/drone/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/drone/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/drone/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/drone/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/drone/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/drone/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/drone/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/drone/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/drone/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/drone/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/drone/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/drone/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/drone/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/drone/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/drone/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/drone/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/drone/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/drone/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/drone/blink.webp"
+    }
+  ],
+  "fox": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/fox/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/fox/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/fox/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/fox/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/fox/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/fox/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/fox/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/fox/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/fox/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/fox/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/fox/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/fox/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/fox/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/fox/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/fox/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/fox/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/fox/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/fox/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/fox/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/fox/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/fox/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/fox/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/fox/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/fox/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/fox/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/fox/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/fox/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/fox/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/fox/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/fox/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/fox/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/fox/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/fox/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/fox/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/fox/blink.webp"
+    }
+  ],
+  "mecha": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/mecha/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/mecha/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/mecha/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/mecha/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/mecha/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/mecha/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/mecha/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/mecha/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/mecha/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/mecha/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/mecha/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/mecha/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/mecha/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/mecha/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/mecha/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/mecha/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/mecha/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/mecha/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/mecha/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/mecha/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/mecha/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/mecha/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/mecha/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/mecha/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/mecha/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/mecha/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/mecha/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/mecha/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/mecha/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/mecha/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/mecha/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/mecha/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/mecha/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/mecha/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/mecha/blink.webp"
+    }
+  ],
+  "mechcrab": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/mechcrab/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/mechcrab/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/mechcrab/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/mechcrab/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/mechcrab/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/mechcrab/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/mechcrab/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/mechcrab/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/mechcrab/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/mechcrab/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/mechcrab/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/mechcrab/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/mechcrab/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/mechcrab/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/mechcrab/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/mechcrab/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/mechcrab/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/mechcrab/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/mechcrab/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/mechcrab/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/mechcrab/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/mechcrab/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/mechcrab/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/mechcrab/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/mechcrab/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/mechcrab/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/mechcrab/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/mechcrab/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/mechcrab/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/mechcrab/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/mechcrab/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/mechcrab/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/mechcrab/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/mechcrab/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/mechcrab/blink.webp"
+    }
+  ],
+  "mechdino": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/mechdino/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/mechdino/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/mechdino/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/mechdino/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/mechdino/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/mechdino/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/mechdino/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/mechdino/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/mechdino/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/mechdino/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/mechdino/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/mechdino/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/mechdino/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/mechdino/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/mechdino/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/mechdino/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/mechdino/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/mechdino/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/mechdino/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/mechdino/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/mechdino/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/mechdino/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/mechdino/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/mechdino/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/mechdino/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/mechdino/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/mechdino/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/mechdino/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/mechdino/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/mechdino/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/mechdino/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/mechdino/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/mechdino/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/mechdino/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/mechdino/blink.webp"
+    }
+  ],
+  "mechdog": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/mechdog/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/mechdog/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/mechdog/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/mechdog/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/mechdog/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/mechdog/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/mechdog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/mechdog/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/mechdog/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/mechdog/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/mechdog/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/mechdog/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/mechdog/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/mechdog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/mechdog/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/mechdog/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/mechdog/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/mechdog/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/mechdog/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/mechdog/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/mechdog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/mechdog/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/mechdog/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/mechdog/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/mechdog/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/mechdog/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/mechdog/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/mechdog/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/mechdog/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/mechdog/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/mechdog/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/mechdog/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/mechdog/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/mechdog/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/mechdog/blink.webp"
+    }
+  ],
+  "orb": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/orb/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/orb/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/orb/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/orb/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/orb/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/orb/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/orb/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/orb/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/orb/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/orb/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/orb/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/orb/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/orb/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/orb/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/orb/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/orb/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/orb/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/orb/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/orb/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/orb/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/orb/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/orb/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/orb/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/orb/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/orb/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/orb/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/orb/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/orb/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/orb/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/orb/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/orb/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/orb/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/orb/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/orb/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/orb/blink.webp"
+    }
+  ],
+  "owl": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/owl/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/owl/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/owl/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/owl/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/owl/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/owl/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/owl/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/owl/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/owl/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/owl/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/owl/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/owl/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/owl/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/owl/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/owl/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/owl/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/owl/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/owl/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/owl/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/owl/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/owl/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/owl/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/owl/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/owl/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/owl/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/owl/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/owl/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/owl/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/owl/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/owl/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/owl/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/owl/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/owl/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/owl/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/owl/blink.webp"
+    }
+  ],
+  "penguin": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/penguin/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/penguin/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/penguin/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/penguin/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/penguin/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/penguin/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/penguin/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/penguin/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/penguin/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/penguin/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/penguin/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/penguin/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/penguin/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/penguin/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/penguin/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/penguin/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/penguin/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/penguin/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/penguin/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/penguin/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/penguin/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/penguin/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/penguin/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/penguin/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/penguin/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/penguin/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/penguin/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/penguin/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/penguin/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/penguin/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/penguin/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/penguin/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/penguin/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/penguin/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/penguin/blink.webp"
+    }
+  ],
+  "rabbit": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/rabbit/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/rabbit/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/rabbit/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/rabbit/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/rabbit/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/rabbit/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/rabbit/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/rabbit/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/rabbit/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/rabbit/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/rabbit/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/rabbit/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/rabbit/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/rabbit/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/rabbit/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/rabbit/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/rabbit/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/rabbit/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/rabbit/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/rabbit/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/rabbit/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/rabbit/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/rabbit/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/rabbit/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/rabbit/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/rabbit/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/rabbit/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/rabbit/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/rabbit/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/rabbit/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/rabbit/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/rabbit/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/rabbit/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/rabbit/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/rabbit/blink.webp"
+    }
+  ],
+  "robot": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/robot/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/robot/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/robot/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/robot/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/robot/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/robot/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/robot/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/robot/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/robot/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/robot/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/robot/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/robot/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/robot/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/robot/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/robot/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/robot/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/robot/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/robot/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/robot/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/robot/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/robot/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/robot/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/robot/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/robot/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/robot/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/robot/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/robot/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/robot/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/robot/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/robot/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/robot/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/robot/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/robot/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/robot/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/robot/blink.webp"
+    }
+  ],
+  "tank": [
+    {
+      "think": "assets/isometric/evolution/s0/learning/tank/think.webp",
+      "expect": "assets/isometric/evolution/s0/learning/tank/expect.webp",
+      "happy": "assets/isometric/evolution/s0/learning/tank/happy.webp",
+      "encourage": "assets/isometric/evolution/s0/learning/tank/encourage.webp",
+      "help": "assets/isometric/evolution/s0/learning/tank/help.webp",
+      "debug": "assets/isometric/evolution/s0/learning/tank/debug.webp",
+      "blink": "assets/isometric/evolution/s0/learning/tank/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s1/learning/tank/think.webp",
+      "expect": "assets/isometric/evolution/s1/learning/tank/expect.webp",
+      "happy": "assets/isometric/evolution/s1/learning/tank/happy.webp",
+      "encourage": "assets/isometric/evolution/s1/learning/tank/encourage.webp",
+      "help": "assets/isometric/evolution/s1/learning/tank/help.webp",
+      "debug": "assets/isometric/evolution/s1/learning/tank/debug.webp",
+      "blink": "assets/isometric/evolution/s1/learning/tank/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s2/learning/tank/think.webp",
+      "expect": "assets/isometric/evolution/s2/learning/tank/expect.webp",
+      "happy": "assets/isometric/evolution/s2/learning/tank/happy.webp",
+      "encourage": "assets/isometric/evolution/s2/learning/tank/encourage.webp",
+      "help": "assets/isometric/evolution/s2/learning/tank/help.webp",
+      "debug": "assets/isometric/evolution/s2/learning/tank/debug.webp",
+      "blink": "assets/isometric/evolution/s2/learning/tank/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s3/learning/tank/think.webp",
+      "expect": "assets/isometric/evolution/s3/learning/tank/expect.webp",
+      "happy": "assets/isometric/evolution/s3/learning/tank/happy.webp",
+      "encourage": "assets/isometric/evolution/s3/learning/tank/encourage.webp",
+      "help": "assets/isometric/evolution/s3/learning/tank/help.webp",
+      "debug": "assets/isometric/evolution/s3/learning/tank/debug.webp",
+      "blink": "assets/isometric/evolution/s3/learning/tank/blink.webp"
+    },
+    {
+      "think": "assets/isometric/evolution/s4/learning/tank/think.webp",
+      "expect": "assets/isometric/evolution/s4/learning/tank/expect.webp",
+      "happy": "assets/isometric/evolution/s4/learning/tank/happy.webp",
+      "encourage": "assets/isometric/evolution/s4/learning/tank/encourage.webp",
+      "help": "assets/isometric/evolution/s4/learning/tank/help.webp",
+      "debug": "assets/isometric/evolution/s4/learning/tank/debug.webp",
+      "blink": "assets/isometric/evolution/s4/learning/tank/blink.webp"
+    }
+  ]
+}

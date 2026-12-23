@@ -123,7 +123,13 @@ function chalSay(kind, d, redraw) {
   var p = chalPetGet(redraw), bot = chalBot(p), seed = (d.level || "") + "|" + d.week + "|" + kind, key, topic = (d.paid && d.paid.skill && d.paid.skill.topic) || "";
   if (!d.done) key = kind === "det" ? "det_ask" : "wire_ask";
   else { var res = d.paid && d.paid.skill && d.paid.skill.res; key = res === "learned" ? "done_learned" : res === "up" ? "done_up" : "done_other"; }
-  return PetRoom4B.askHTML(p, PetRoom4B.say(key, { bot: bot, topic: topic, seed: seed }));
+  // V9.1 姿势：刚开始 = 求助；动手排错中 = 调试；过关学会 / 复习技能 = 庆祝，其他过关 = 开心
+  var pose;
+  if (!d.done) {
+    var busy = kind === "det" ? (d.step > 1 || !!d.hint || !!(window.DETUI && DETUI.wrongLine)) : !!(window.WG && ((WG.w && WG.w.length) || WG.res));
+    pose = busy ? "debug" : "help";
+  } else pose = key === "done_learned" || key === "done_up" ? "celebrate" : "happy";
+  return PetRoom4B.askHTML(p, PetRoom4B.say(key, { bot: bot, topic: topic, seed: seed }), pose);
 }
 
 /* ---------------- 🕵️ 代码侦探 ---------------- */

@@ -1,0 +1,1220 @@
+{
+  "cat": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/cat/move-01.webp",
+        "assets/isometric/evolution/s0/actions/cat/move-02.webp",
+        "assets/isometric/evolution/s0/actions/cat/move-03.webp",
+        "assets/isometric/evolution/s0/actions/cat/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/cat/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/cat/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/cat/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/cat/move-01.webp",
+        "assets/isometric/evolution/s1/actions/cat/move-02.webp",
+        "assets/isometric/evolution/s1/actions/cat/move-03.webp",
+        "assets/isometric/evolution/s1/actions/cat/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/cat/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/cat/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/cat/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/cat/move-01.webp",
+        "assets/isometric/evolution/s2/actions/cat/move-02.webp",
+        "assets/isometric/evolution/s2/actions/cat/move-03.webp",
+        "assets/isometric/evolution/s2/actions/cat/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/cat/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/cat/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/cat/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/cat/move-01.webp",
+        "assets/isometric/evolution/s3/actions/cat/move-02.webp",
+        "assets/isometric/evolution/s3/actions/cat/move-03.webp",
+        "assets/isometric/evolution/s3/actions/cat/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/cat/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/cat/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/cat/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/cat/move-01.webp",
+        "assets/isometric/evolution/s4/actions/cat/move-02.webp",
+        "assets/isometric/evolution/s4/actions/cat/move-03.webp",
+        "assets/isometric/evolution/s4/actions/cat/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/cat/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/cat/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/cat/celebrate.webp"
+      ]
+    }
+  ],
+  "dog": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/dog/move-01.webp",
+        "assets/isometric/evolution/s0/actions/dog/move-02.webp",
+        "assets/isometric/evolution/s0/actions/dog/move-03.webp",
+        "assets/isometric/evolution/s0/actions/dog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/dog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/dog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/dog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/dog/move-01.webp",
+        "assets/isometric/evolution/s1/actions/dog/move-02.webp",
+        "assets/isometric/evolution/s1/actions/dog/move-03.webp",
+        "assets/isometric/evolution/s1/actions/dog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/dog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/dog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/dog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/dog/move-01.webp",
+        "assets/isometric/evolution/s2/actions/dog/move-02.webp",
+        "assets/isometric/evolution/s2/actions/dog/move-03.webp",
+        "assets/isometric/evolution/s2/actions/dog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/dog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/dog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/dog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/dog/move-01.webp",
+        "assets/isometric/evolution/s3/actions/dog/move-02.webp",
+        "assets/isometric/evolution/s3/actions/dog/move-03.webp",
+        "assets/isometric/evolution/s3/actions/dog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/dog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/dog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/dog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/dog/move-01.webp",
+        "assets/isometric/evolution/s4/actions/dog/move-02.webp",
+        "assets/isometric/evolution/s4/actions/dog/move-03.webp",
+        "assets/isometric/evolution/s4/actions/dog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/dog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/dog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/dog/celebrate.webp"
+      ]
+    }
+  ],
+  "drone": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/drone/move-01.webp",
+        "assets/isometric/evolution/s0/actions/drone/move-02.webp",
+        "assets/isometric/evolution/s0/actions/drone/move-03.webp",
+        "assets/isometric/evolution/s0/actions/drone/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/drone/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/drone/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/drone/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/drone/move-01.webp",
+        "assets/isometric/evolution/s1/actions/drone/move-02.webp",
+        "assets/isometric/evolution/s1/actions/drone/move-03.webp",
+        "assets/isometric/evolution/s1/actions/drone/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/drone/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/drone/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/drone/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/drone/move-01.webp",
+        "assets/isometric/evolution/s2/actions/drone/move-02.webp",
+        "assets/isometric/evolution/s2/actions/drone/move-03.webp",
+        "assets/isometric/evolution/s2/actions/drone/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/drone/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/drone/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/drone/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/drone/move-01.webp",
+        "assets/isometric/evolution/s3/actions/drone/move-02.webp",
+        "assets/isometric/evolution/s3/actions/drone/move-03.webp",
+        "assets/isometric/evolution/s3/actions/drone/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/drone/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/drone/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/drone/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/drone/move-01.webp",
+        "assets/isometric/evolution/s4/actions/drone/move-02.webp",
+        "assets/isometric/evolution/s4/actions/drone/move-03.webp",
+        "assets/isometric/evolution/s4/actions/drone/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/drone/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/drone/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/drone/celebrate.webp"
+      ]
+    }
+  ],
+  "fox": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/fox/move-01.webp",
+        "assets/isometric/evolution/s0/actions/fox/move-02.webp",
+        "assets/isometric/evolution/s0/actions/fox/move-03.webp",
+        "assets/isometric/evolution/s0/actions/fox/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/fox/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/fox/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/fox/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/fox/move-01.webp",
+        "assets/isometric/evolution/s1/actions/fox/move-02.webp",
+        "assets/isometric/evolution/s1/actions/fox/move-03.webp",
+        "assets/isometric/evolution/s1/actions/fox/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/fox/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/fox/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/fox/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/fox/move-01.webp",
+        "assets/isometric/evolution/s2/actions/fox/move-02.webp",
+        "assets/isometric/evolution/s2/actions/fox/move-03.webp",
+        "assets/isometric/evolution/s2/actions/fox/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/fox/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/fox/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/fox/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/fox/move-01.webp",
+        "assets/isometric/evolution/s3/actions/fox/move-02.webp",
+        "assets/isometric/evolution/s3/actions/fox/move-03.webp",
+        "assets/isometric/evolution/s3/actions/fox/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/fox/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/fox/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/fox/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/fox/move-01.webp",
+        "assets/isometric/evolution/s4/actions/fox/move-02.webp",
+        "assets/isometric/evolution/s4/actions/fox/move-03.webp",
+        "assets/isometric/evolution/s4/actions/fox/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/fox/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/fox/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/fox/celebrate.webp"
+      ]
+    }
+  ],
+  "mecha": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/mecha/move-01.webp",
+        "assets/isometric/evolution/s0/actions/mecha/move-02.webp",
+        "assets/isometric/evolution/s0/actions/mecha/move-03.webp",
+        "assets/isometric/evolution/s0/actions/mecha/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/mecha/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/mecha/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/mecha/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/mecha/move-01.webp",
+        "assets/isometric/evolution/s1/actions/mecha/move-02.webp",
+        "assets/isometric/evolution/s1/actions/mecha/move-03.webp",
+        "assets/isometric/evolution/s1/actions/mecha/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/mecha/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/mecha/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/mecha/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/mecha/move-01.webp",
+        "assets/isometric/evolution/s2/actions/mecha/move-02.webp",
+        "assets/isometric/evolution/s2/actions/mecha/move-03.webp",
+        "assets/isometric/evolution/s2/actions/mecha/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/mecha/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/mecha/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/mecha/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/mecha/move-01.webp",
+        "assets/isometric/evolution/s3/actions/mecha/move-02.webp",
+        "assets/isometric/evolution/s3/actions/mecha/move-03.webp",
+        "assets/isometric/evolution/s3/actions/mecha/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/mecha/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/mecha/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/mecha/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/mecha/move-01.webp",
+        "assets/isometric/evolution/s4/actions/mecha/move-02.webp",
+        "assets/isometric/evolution/s4/actions/mecha/move-03.webp",
+        "assets/isometric/evolution/s4/actions/mecha/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/mecha/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/mecha/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/mecha/celebrate.webp"
+      ]
+    }
+  ],
+  "mechcrab": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/mechcrab/move-01.webp",
+        "assets/isometric/evolution/s0/actions/mechcrab/move-02.webp",
+        "assets/isometric/evolution/s0/actions/mechcrab/move-03.webp",
+        "assets/isometric/evolution/s0/actions/mechcrab/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/mechcrab/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/mechcrab/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/mechcrab/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/mechcrab/move-01.webp",
+        "assets/isometric/evolution/s1/actions/mechcrab/move-02.webp",
+        "assets/isometric/evolution/s1/actions/mechcrab/move-03.webp",
+        "assets/isometric/evolution/s1/actions/mechcrab/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/mechcrab/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/mechcrab/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/mechcrab/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/mechcrab/move-01.webp",
+        "assets/isometric/evolution/s2/actions/mechcrab/move-02.webp",
+        "assets/isometric/evolution/s2/actions/mechcrab/move-03.webp",
+        "assets/isometric/evolution/s2/actions/mechcrab/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/mechcrab/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/mechcrab/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/mechcrab/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/mechcrab/move-01.webp",
+        "assets/isometric/evolution/s3/actions/mechcrab/move-02.webp",
+        "assets/isometric/evolution/s3/actions/mechcrab/move-03.webp",
+        "assets/isometric/evolution/s3/actions/mechcrab/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/mechcrab/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/mechcrab/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/mechcrab/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/mechcrab/move-01.webp",
+        "assets/isometric/evolution/s4/actions/mechcrab/move-02.webp",
+        "assets/isometric/evolution/s4/actions/mechcrab/move-03.webp",
+        "assets/isometric/evolution/s4/actions/mechcrab/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/mechcrab/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/mechcrab/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/mechcrab/celebrate.webp"
+      ]
+    }
+  ],
+  "mechdino": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/mechdino/move-01.webp",
+        "assets/isometric/evolution/s0/actions/mechdino/move-02.webp",
+        "assets/isometric/evolution/s0/actions/mechdino/move-03.webp",
+        "assets/isometric/evolution/s0/actions/mechdino/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/mechdino/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/mechdino/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/mechdino/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/mechdino/move-01.webp",
+        "assets/isometric/evolution/s1/actions/mechdino/move-02.webp",
+        "assets/isometric/evolution/s1/actions/mechdino/move-03.webp",
+        "assets/isometric/evolution/s1/actions/mechdino/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/mechdino/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/mechdino/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/mechdino/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/mechdino/move-01.webp",
+        "assets/isometric/evolution/s2/actions/mechdino/move-02.webp",
+        "assets/isometric/evolution/s2/actions/mechdino/move-03.webp",
+        "assets/isometric/evolution/s2/actions/mechdino/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/mechdino/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/mechdino/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/mechdino/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/mechdino/move-01.webp",
+        "assets/isometric/evolution/s3/actions/mechdino/move-02.webp",
+        "assets/isometric/evolution/s3/actions/mechdino/move-03.webp",
+        "assets/isometric/evolution/s3/actions/mechdino/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/mechdino/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/mechdino/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/mechdino/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/mechdino/move-01.webp",
+        "assets/isometric/evolution/s4/actions/mechdino/move-02.webp",
+        "assets/isometric/evolution/s4/actions/mechdino/move-03.webp",
+        "assets/isometric/evolution/s4/actions/mechdino/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/mechdino/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/mechdino/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/mechdino/celebrate.webp"
+      ]
+    }
+  ],
+  "mechdog": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/mechdog/move-01.webp",
+        "assets/isometric/evolution/s0/actions/mechdog/move-02.webp",
+        "assets/isometric/evolution/s0/actions/mechdog/move-03.webp",
+        "assets/isometric/evolution/s0/actions/mechdog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/mechdog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/mechdog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/mechdog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/mechdog/move-01.webp",
+        "assets/isometric/evolution/s1/actions/mechdog/move-02.webp",
+        "assets/isometric/evolution/s1/actions/mechdog/move-03.webp",
+        "assets/isometric/evolution/s1/actions/mechdog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/mechdog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/mechdog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/mechdog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/mechdog/move-01.webp",
+        "assets/isometric/evolution/s2/actions/mechdog/move-02.webp",
+        "assets/isometric/evolution/s2/actions/mechdog/move-03.webp",
+        "assets/isometric/evolution/s2/actions/mechdog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/mechdog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/mechdog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/mechdog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/mechdog/move-01.webp",
+        "assets/isometric/evolution/s3/actions/mechdog/move-02.webp",
+        "assets/isometric/evolution/s3/actions/mechdog/move-03.webp",
+        "assets/isometric/evolution/s3/actions/mechdog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/mechdog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/mechdog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/mechdog/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/mechdog/move-01.webp",
+        "assets/isometric/evolution/s4/actions/mechdog/move-02.webp",
+        "assets/isometric/evolution/s4/actions/mechdog/move-03.webp",
+        "assets/isometric/evolution/s4/actions/mechdog/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/mechdog/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/mechdog/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/mechdog/celebrate.webp"
+      ]
+    }
+  ],
+  "orb": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/orb/move-01.webp",
+        "assets/isometric/evolution/s0/actions/orb/move-02.webp",
+        "assets/isometric/evolution/s0/actions/orb/move-03.webp",
+        "assets/isometric/evolution/s0/actions/orb/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/orb/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/orb/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/orb/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/orb/move-01.webp",
+        "assets/isometric/evolution/s1/actions/orb/move-02.webp",
+        "assets/isometric/evolution/s1/actions/orb/move-03.webp",
+        "assets/isometric/evolution/s1/actions/orb/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/orb/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/orb/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/orb/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/orb/move-01.webp",
+        "assets/isometric/evolution/s2/actions/orb/move-02.webp",
+        "assets/isometric/evolution/s2/actions/orb/move-03.webp",
+        "assets/isometric/evolution/s2/actions/orb/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/orb/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/orb/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/orb/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/orb/move-01.webp",
+        "assets/isometric/evolution/s3/actions/orb/move-02.webp",
+        "assets/isometric/evolution/s3/actions/orb/move-03.webp",
+        "assets/isometric/evolution/s3/actions/orb/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/orb/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/orb/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/orb/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/orb/move-01.webp",
+        "assets/isometric/evolution/s4/actions/orb/move-02.webp",
+        "assets/isometric/evolution/s4/actions/orb/move-03.webp",
+        "assets/isometric/evolution/s4/actions/orb/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/orb/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/orb/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/orb/celebrate.webp"
+      ]
+    }
+  ],
+  "owl": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/owl/move-01.webp",
+        "assets/isometric/evolution/s0/actions/owl/move-02.webp",
+        "assets/isometric/evolution/s0/actions/owl/move-03.webp",
+        "assets/isometric/evolution/s0/actions/owl/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/owl/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/owl/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/owl/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/owl/move-01.webp",
+        "assets/isometric/evolution/s1/actions/owl/move-02.webp",
+        "assets/isometric/evolution/s1/actions/owl/move-03.webp",
+        "assets/isometric/evolution/s1/actions/owl/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/owl/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/owl/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/owl/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/owl/move-01.webp",
+        "assets/isometric/evolution/s2/actions/owl/move-02.webp",
+        "assets/isometric/evolution/s2/actions/owl/move-03.webp",
+        "assets/isometric/evolution/s2/actions/owl/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/owl/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/owl/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/owl/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/owl/move-01.webp",
+        "assets/isometric/evolution/s3/actions/owl/move-02.webp",
+        "assets/isometric/evolution/s3/actions/owl/move-03.webp",
+        "assets/isometric/evolution/s3/actions/owl/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/owl/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/owl/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/owl/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/owl/move-01.webp",
+        "assets/isometric/evolution/s4/actions/owl/move-02.webp",
+        "assets/isometric/evolution/s4/actions/owl/move-03.webp",
+        "assets/isometric/evolution/s4/actions/owl/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/owl/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/owl/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/owl/celebrate.webp"
+      ]
+    }
+  ],
+  "penguin": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/penguin/move-01.webp",
+        "assets/isometric/evolution/s0/actions/penguin/move-02.webp",
+        "assets/isometric/evolution/s0/actions/penguin/move-03.webp",
+        "assets/isometric/evolution/s0/actions/penguin/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/penguin/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/penguin/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/penguin/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/penguin/move-01.webp",
+        "assets/isometric/evolution/s1/actions/penguin/move-02.webp",
+        "assets/isometric/evolution/s1/actions/penguin/move-03.webp",
+        "assets/isometric/evolution/s1/actions/penguin/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/penguin/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/penguin/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/penguin/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/penguin/move-01.webp",
+        "assets/isometric/evolution/s2/actions/penguin/move-02.webp",
+        "assets/isometric/evolution/s2/actions/penguin/move-03.webp",
+        "assets/isometric/evolution/s2/actions/penguin/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/penguin/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/penguin/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/penguin/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/penguin/move-01.webp",
+        "assets/isometric/evolution/s3/actions/penguin/move-02.webp",
+        "assets/isometric/evolution/s3/actions/penguin/move-03.webp",
+        "assets/isometric/evolution/s3/actions/penguin/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/penguin/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/penguin/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/penguin/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/penguin/move-01.webp",
+        "assets/isometric/evolution/s4/actions/penguin/move-02.webp",
+        "assets/isometric/evolution/s4/actions/penguin/move-03.webp",
+        "assets/isometric/evolution/s4/actions/penguin/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/penguin/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/penguin/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/penguin/celebrate.webp"
+      ]
+    }
+  ],
+  "rabbit": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/rabbit/move-01.webp",
+        "assets/isometric/evolution/s0/actions/rabbit/move-02.webp",
+        "assets/isometric/evolution/s0/actions/rabbit/move-03.webp",
+        "assets/isometric/evolution/s0/actions/rabbit/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/rabbit/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/rabbit/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/rabbit/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/rabbit/move-01.webp",
+        "assets/isometric/evolution/s1/actions/rabbit/move-02.webp",
+        "assets/isometric/evolution/s1/actions/rabbit/move-03.webp",
+        "assets/isometric/evolution/s1/actions/rabbit/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/rabbit/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/rabbit/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/rabbit/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/rabbit/move-01.webp",
+        "assets/isometric/evolution/s2/actions/rabbit/move-02.webp",
+        "assets/isometric/evolution/s2/actions/rabbit/move-03.webp",
+        "assets/isometric/evolution/s2/actions/rabbit/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/rabbit/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/rabbit/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/rabbit/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/rabbit/move-01.webp",
+        "assets/isometric/evolution/s3/actions/rabbit/move-02.webp",
+        "assets/isometric/evolution/s3/actions/rabbit/move-03.webp",
+        "assets/isometric/evolution/s3/actions/rabbit/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/rabbit/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/rabbit/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/rabbit/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/rabbit/move-01.webp",
+        "assets/isometric/evolution/s4/actions/rabbit/move-02.webp",
+        "assets/isometric/evolution/s4/actions/rabbit/move-03.webp",
+        "assets/isometric/evolution/s4/actions/rabbit/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/rabbit/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/rabbit/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/rabbit/celebrate.webp"
+      ]
+    }
+  ],
+  "robot": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/robot/move-01.webp",
+        "assets/isometric/evolution/s0/actions/robot/move-02.webp",
+        "assets/isometric/evolution/s0/actions/robot/move-03.webp",
+        "assets/isometric/evolution/s0/actions/robot/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/robot/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/robot/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/robot/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/robot/move-01.webp",
+        "assets/isometric/evolution/s1/actions/robot/move-02.webp",
+        "assets/isometric/evolution/s1/actions/robot/move-03.webp",
+        "assets/isometric/evolution/s1/actions/robot/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/robot/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/robot/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/robot/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/robot/move-01.webp",
+        "assets/isometric/evolution/s2/actions/robot/move-02.webp",
+        "assets/isometric/evolution/s2/actions/robot/move-03.webp",
+        "assets/isometric/evolution/s2/actions/robot/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/robot/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/robot/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/robot/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/robot/move-01.webp",
+        "assets/isometric/evolution/s3/actions/robot/move-02.webp",
+        "assets/isometric/evolution/s3/actions/robot/move-03.webp",
+        "assets/isometric/evolution/s3/actions/robot/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/robot/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/robot/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/robot/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/robot/move-01.webp",
+        "assets/isometric/evolution/s4/actions/robot/move-02.webp",
+        "assets/isometric/evolution/s4/actions/robot/move-03.webp",
+        "assets/isometric/evolution/s4/actions/robot/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/robot/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/robot/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/robot/celebrate.webp"
+      ]
+    }
+  ],
+  "tank": [
+    {
+      "move": [
+        "assets/isometric/evolution/s0/actions/tank/move-01.webp",
+        "assets/isometric/evolution/s0/actions/tank/move-02.webp",
+        "assets/isometric/evolution/s0/actions/tank/move-03.webp",
+        "assets/isometric/evolution/s0/actions/tank/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s0/actions/tank/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s0/actions/tank/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s0/actions/tank/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s1/actions/tank/move-01.webp",
+        "assets/isometric/evolution/s1/actions/tank/move-02.webp",
+        "assets/isometric/evolution/s1/actions/tank/move-03.webp",
+        "assets/isometric/evolution/s1/actions/tank/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s1/actions/tank/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s1/actions/tank/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s1/actions/tank/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s2/actions/tank/move-01.webp",
+        "assets/isometric/evolution/s2/actions/tank/move-02.webp",
+        "assets/isometric/evolution/s2/actions/tank/move-03.webp",
+        "assets/isometric/evolution/s2/actions/tank/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s2/actions/tank/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s2/actions/tank/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s2/actions/tank/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s3/actions/tank/move-01.webp",
+        "assets/isometric/evolution/s3/actions/tank/move-02.webp",
+        "assets/isometric/evolution/s3/actions/tank/move-03.webp",
+        "assets/isometric/evolution/s3/actions/tank/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s3/actions/tank/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s3/actions/tank/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s3/actions/tank/celebrate.webp"
+      ]
+    },
+    {
+      "move": [
+        "assets/isometric/evolution/s4/actions/tank/move-01.webp",
+        "assets/isometric/evolution/s4/actions/tank/move-02.webp",
+        "assets/isometric/evolution/s4/actions/tank/move-03.webp",
+        "assets/isometric/evolution/s4/actions/tank/move-04.webp"
+      ],
+      "greet": [
+        "assets/isometric/evolution/s4/actions/tank/greet.webp"
+      ],
+      "sleep": [
+        "assets/isometric/evolution/s4/actions/tank/sleep.webp"
+      ],
+      "celebrate": [
+        "assets/isometric/evolution/s4/actions/tank/celebrate.webp"
+      ]
+    }
+  ]
+}

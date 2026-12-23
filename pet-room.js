@@ -334,8 +334,10 @@
     let h=0;const s=String(o.seed||key);for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;
     return list[h%list.length].replace(/\{t\}/g,o.topic||'').replace(/\{s\}/g,o.sum||'');
   }
-  function askHTML(pet,text){
-    const img=pet&&species.includes(pet.species)?'<img class="v9-ask-pet" alt="" src="'+formAsset(pet.species,clamp(Number(pet.stage)||0,0,4))+'">':'<span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span>';
+  function askHTML(pet,text,pose){
+    const st=pet?clamp(Number(pet.stage)||0,0,4):0,still=pet&&species.includes(pet.species)?formAsset(pet.species,st):'';
+    const src=still&&pose?(poseSrc(pet.species,st,pose)||still):still;
+    const img=still?'<img class="v9-ask-pet'+(pose?' v91-pose':'')+'" alt="" data-pose="'+(pose||'idle')+'" src="'+src+'"'+(src!==still?' onerror="this.onerror=null;this.src=\''+still+'\'"':'')+'>':'<span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span>';
     return '<div class="v9-ask">'+img+'<div class="v9-bub">'+String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div></div>';
   }
   function shopPreview(it,bot,svg,paper){
@@ -457,7 +459,7 @@
   // Stage 2 is the approved original reference. Other stages reshape the
   // relative head/body proportions; the motion sequence itself is unchanged.
   const formStage=p=>p&&p.stage!=null&&Number.isInteger(Number(p.stage))?clamp(Number(p.stage),0,4):2;
-  const formAsset=(id,stage,motion=false)=>stage===2?(motion?base+'motion/'+id+'.webp':asset(id)):base+'evolution/s'+stage+'/'+(motion?'motion/':'')+id+'.webp';
+  const formAsset=(id,stage)=>base+'evolution/s'+clamp(Math.floor(Number(stage)||0),0,4)+'/'+id+'.webp';
   function anchorRow(id,frame,rig=false,away=false){
     let a=(wearAnchors[id]||wearAnchors.dog)[clamp(frame+1,0,8)];
     if(rig)a=id==='robot'?(away?[66,10,68,42,68,72,68,94,.96]:[63,10,71,36,73,72,68,94,.96]):(away?[67,23,67,47,68,72,68,94,.76]:[71,23,76,43,68,72,68,94,.76]);
@@ -580,13 +582,100 @@
     return {back:away?'':back,front:(away?back:'')+front};
   }
   function wearSVG(name,g){return '<svg class="p63-wear p63-wear-'+name+'" viewBox="0 0 192 192" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">'+g+'</svg>';}
+
+  // ── V9.1 C 批素材：一个姿势一张图（192×192）。路径以 motion-b.json / learning-manifest.json 为准，
+  //    只按需加载当前宠物、当前阶段要用的图；加载失败一律退回当前阶段静态图。
+  const MAN={b:null,l:null,p:null};
+  // 猫头鹰的走路图比静态图小约 20%（逐张量过），显示时放大对齐；图片本身不改。
+  const FIT={owl:{move:[1.2,1.23,1.222,1.238,1.174]}};
+  const LEARN_KEYS=['think','expect','happy','encourage','help','debug','blink'];
+  function loadManifests(){
+    if(MAN.p)return MAN.p;
+    const get=f=>fetch(base+'evolution/'+f).then(r=>r.ok?r.json():null).catch(()=>null);
+    MAN.p=Promise.all([get('motion-b.json'),get('learning-manifest.json')]).then(([b,l])=>{MAN.b=b;MAN.l=l;return MAN;});
+    return MAN.p;
+  }
+  const rel=u=>u?new URL(u.replace(/^assets\/isometric\//,''),base).href:'';
+  // key：move（返回 4 张）、greet、sleep、celebrate、think、expect、happy、encourage、help、debug、blink
+  function poseList(id,stage,key){
+    stage=clamp(Math.floor(Number(stage)||0),0,4);
+    if(LEARN_KEYS.includes(key)){
+      const v=MAN.l&&MAN.l[id]&&MAN.l[id][stage]&&MAN.l[id][stage][key];
+      if(v)return [rel(v)];
+      return MAN.l?[]:[base+'evolution/s'+stage+'/learning/'+id+'/'+key+'.webp'];
+    }
+    const v=MAN.b&&MAN.b[id]&&MAN.b[id][stage]&&MAN.b[id][stage][key];
+    if(v)return v.map(rel);
+    if(MAN.b)return [];
+    if(key==='move')return [1,2,3,4].map(i=>base+'evolution/s'+stage+'/actions/'+id+'/move-0'+i+'.webp');
+    return ['greet','sleep','celebrate'].includes(key)?[base+'evolution/s'+stage+'/actions/'+id+'/'+key+'.webp']:[];
+  }
+  const poseSrc=(id,stage,key)=>poseList(id,stage,key)[0]||'';
+  loadManifests();
+  const reduceMotion=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function frameAnimator(actor,id,p){
+    const img=actor.querySelector('.p5-sprite'),stage=formStage(p),still=formAsset(id,stage);
+    actor.classList.add('p91-frames');actor.classList.toggle('p91-bot',mechanical(id));
+    if(!img)return {draw(){},destroy(){actor.classList.remove('p91-frames','p91-bot');},ready:()=>false};
+    let disposed=false,shown='',blinkT=0,blinkEnd=0,blinking=false,activity='idle',ok=new Set([still]),bad=new Set(),loaders=[];
+    const fit=k=>((FIT[id]||{})[k]||[])[stage]||1;
+    function want(url){
+      if(!url||bad.has(url))return still;
+      if(ok.has(url))return url;
+      const im=new Image();loaders.push(im);
+      im.onload=()=>{ok.add(url);if(!disposed)last=null;};
+      im.onerror=()=>{bad.add(url);};
+      im.src=url;return shown||still;
+    }
+    function preload(){
+      // 只预载这一只、这一个阶段的 15 张以内
+      ['move','greet','sleep','celebrate',...LEARN_KEYS].forEach(k=>poseList(id,stage,k).forEach(want));
+    }
+    loadManifests().then(()=>{if(!disposed)preload();});
+    function set(url,scale){
+      if(url!==shown){shown=url;img.src=url;}
+      actor.style.setProperty('--p91-fit',String(scale||1));
+    }
+    img.addEventListener('error',function onErr(){if(disposed){img.removeEventListener('error',onErr);return;}if(img.src!==still){bad.add(shown);shown=still;img.src=still;}});
+    function scheduleBlink(){
+      clearTimeout(blinkT);clearTimeout(blinkEnd);blinking=false;
+      if(disposed||reduceMotion())return;
+      blinkT=setTimeout(()=>{
+        if(disposed)return;
+        if(activity!=='idle'||document.hidden){scheduleBlink();return;}
+        const b=poseSrc(id,stage,'blink');
+        if(b&&ok.has(b)){blinking=true;set(b,fit('learn'));blinkEnd=setTimeout(()=>{blinking=false;if(!disposed&&activity==='idle')set(still,1);scheduleBlink();},150);}
+        else scheduleBlink();
+      },4000+Math.random()*4000);
+    }
+    let last=null;
+    function draw(index,act='idle',away=false,distance=0,elapsed=0){
+      if(disposed)return;
+      const prev=activity;activity=act;
+      let key='idle',i=0;
+      if(act==='walk'){key='move';i=Math.floor(distance/12)%4;}
+      else if(act==='sleep'||act==='charge')key='sleep';
+      else if(act==='greet')key='greet';
+      else if(act==='dance'||act==='spin'||act==='celebrate')key='celebrate';
+      else if(act==='feed'||act==='react')key='happy';
+      else if(act==='wake')key=elapsed>0&&elapsed<325?'sleep':'greet';
+      const sig=key+':'+i;
+      if(sig===last&&!(prev!=='idle'&&act==='idle'))return;last=sig;
+      if(key==='idle'){if(!blinking||prev!=='idle'){blinking=false;set(still,1);}return;}
+      const list=poseList(id,stage,key);
+      const url=want(list[i%Math.max(1,list.length)]);
+      set(url,url===still?1:(key==='move'?fit('move'):LEARN_KEYS.includes(key)?fit('learn'):1));
+    }
+    scheduleBlink();
+    return {draw,ready:()=>true,destroy(){disposed=true;clearTimeout(blinkT);clearTimeout(blinkEnd);loaders.forEach(l=>{l.onload=l.onerror=null;});if(img.src!==still)img.src=still;actor.classList.remove('p91-frames','p91-bot');actor.style.removeProperty('--p91-fit');}};
+  }
   function character(p,classic){
     const id=species.includes(p.species)?p.species:'dog', stage=formStage(p);
     const display=classic||p.hospital?p:{...p,wear:{...p.wear,toy:null}};
     const old=window.IOTPET.svg(display,{size:300});
     if(classic||p.hospital)return old;
     const wear=wardrobe(p);
-    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(display,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:${[.86,.9,.9,.96,1][stage]||1}">${wearSVG("back",wear.back)}<img class="p5-sprite" src="${formAsset(id,stage)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')">${wearSVG('front',wear.front)}</span>`;
+    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(display,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:1">${wearSVG("back",wear.back)}<img class="p5-sprite" src="${formAsset(id,stage)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')">${wearSVG('front',wear.front)}</span>`;
   }
   // Atlas contract: 8 frames, each 192 x 192, common baseline; rows packed horizontally.
   const frameSize=192, frameCount=8, stride=9;
@@ -660,11 +749,12 @@
   }
   // Pose sequences are local visuals only; bond unlocks still come from socPoke.
   const actionSequences={
+    celebrate:[7],
     greet:[0,7,7,0,7,7,0], look:[0,4,5,0,0], stretch:[0,6,6,7,0],
     wag:[0,0,0,0,0,0], dance:[0,1,7,2,3,7,0], spin:[0,4,5,0,4,5,0], wake:[6,6,7,7,0],
     feed:[0,1,0,1,0], react:[7]
   };
-  const actionDuration={greet:1050,look:1000,stretch:1150,wag:1100,dance:1260,spin:1260,wake:650,feed:1000,react:720};
+  const actionDuration={celebrate:1800,greet:1050,look:1000,stretch:1150,wag:1100,dance:1260,spin:1260,wake:650,feed:1000,react:720};
   function actionPose(state,elapsed=0,reduced=false){
     const arr=actionSequences[state];if(!arr)return null;
     const i=reduced?(state==='greet'?1:state==='wake'?2:Math.floor(arr.length/2)):clamp(Math.floor(elapsed/(actionDuration[state]/arr.length)),0,arr.length-1);
@@ -783,7 +873,7 @@
     let pos=point(400,340),path=[],frame=0,last=0,wait=2200,disposed=false,paused=preferences.paused||weak||reduced,night=preferences.night===null?room.dataset.night==='true':preferences.night,classic=preferences.classic,resting=false,arrival=null,timers=new Set();
     let evoNode=null;
     let pending='',activity='idle',away=false,distance=0,reaction=0,reactionTotal=0,interactionCount=0,originalFacing=false,seated=false,returnPoint=null,transition=null;
-    const anim=animator(actor,p.species,p);actor.classList.toggle('p621-mechanical',bot);
+    const anim=frameAnimator(actor,p.species,p);actor.classList.toggle('p621-mechanical',bot);
     if(blocks.some(r=>inside(pos,r))){outer:for(let y=bounds.y1;y>=bounds.y0;y-=12)for(let x=bounds.x0;x<=bounds.x1;x+=16){let q={x,y};if(valid(q)&&!blocks.some(r=>inside(q,r))){pos=q;break outer;}}}
     const toyMarkup=floorToy(p.wear&&p.wear.toy,bot),toyPos=toyMarkup?toySpot(blocks,pos):null;
     let prop=null,propFront=null,propHit=null;
@@ -923,7 +1013,24 @@
       }
       showCare();
     }
-    active={destroy,react,charge,evolving:()=>!!evoNode};
+    // V9.1：技能学会、作品验收通过 → 庆祝一次（从现有日记判断，不另外记进度；第一次打开只记下基准，不补播）
+    function celebrate(){
+      if(weak||evoNode||disposed)return;
+      if(seated||resting)rest(false);
+      cancelTrip();actor.classList.remove('p4b-moving');away=false;startAction('celebrate');wait=2600;
+      say(L('庆祝！','Celebrating!'));paint();
+    }
+    (function newWins(){
+      const log=Array.isArray(p.log)?p.log:[];if(!p.id)return;
+      const key='iot-v91-seen:'+encodeURIComponent(String(p.id));
+      const wins=log.filter(x=>x&&x.t&&/作品验收通过|🧠 学会了/.test(String(x.msg||''))).map(x=>String(x.t)).sort();
+      const newest=wins.length?wins[wins.length-1]:'';
+      let seen=null;try{seen=localStorage.getItem(key);}catch(_){}
+      try{if(newest)localStorage.setItem(key,newest);else if(seen===null)localStorage.setItem(key,'');}catch(_){}
+      if(seen===null||!newest||newest<=seen||evolution)return;
+      later(celebrate,700);
+    })();
+    active={destroy,react,charge,celebrate,evolving:()=>!!evoNode};
     actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label',L('与伙伴互动','Interact'));
     actor.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();finishEvolution();if(!weak&&(resting||transition))wake();onPoke();}});
     actor.addEventListener('click',e=>{e.stopPropagation();finishEvolution();if(!weak&&(resting||transition))wake();onPoke();});
@@ -940,5 +1047,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={icon,say,askHTML,observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,say,askHTML,poseSrc,poseList,loadManifests,frameAnimator,celebrate:()=>{if(active&&active.celebrate)active.celebrate();},observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

@@ -1997,3 +1997,16 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 .v9-sk-st{font-size:13px;white-space:nowrap}
 .v9-skill-list li.v9-sk-gone{opacity:.62;filter:grayscale(.6)}
 .v9-skill-list li.v9-sk-soon{border-color:#facc15;background:#fffbeb}
+
+/* V9.1 C 批素材：一个姿势一张图。走路靠换帧，不再整张图上下跳；机器宠物不呼吸。 */
+.petpg .p91-frames .p5-sprite{transform:scale(var(--p91-fit,1));transform-origin:bottom center}
+.petpg .p91-frames.p4b-moving .p5-sprite,.petpg .p91-frames.p5-react .p5-sprite,.petpg .p91-frames.p5-resting .p5-sprite{animation:none;filter:none}
+.petpg .p91-frames.p5-resting .p5-sprite{transform:scale(var(--p91-fit,1))}
+.petpg .p91-frames.p91-bot .p5-sprite{animation:none}
+.petpg .p91-frames:not(.p91-bot):not(.p4b-moving):not(.p5-react):not(.p5-resting) .p5-sprite{animation:p91-breathe 3.6s ease-in-out infinite}
+@keyframes p91-breathe{50%{transform:scale(var(--p91-fit,1)) scaleY(1.012)}}
+.petpg .p91-frames.p621-standby .p5-art{display:flex!important}
+.petpg .p91-frames .p621-classic-standby{display:none!important}
+.petpg .p4b-night .p91-frames .p5-sprite{filter:brightness(.87) saturate(.92)}
+@media(prefers-reduced-motion:reduce){.petpg .p91-frames .p5-sprite{animation:none!important}}
+.v9-ask-pet.v91-pose{object-fit:contain}

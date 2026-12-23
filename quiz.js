@@ -946,8 +946,8 @@ function dailyAskText(q) {
   return dailySay(key, t, q.id || t);
 }
 function dailyReact(res, t) { return res ? dailySay(res, t, "r" + t + res) : ""; }
-function dailyAskHTML(text) {
-  if (window.PetRoom4B && PetRoom4B.askHTML) return PetRoom4B.askHTML(DD && DD.pet, text);
+function dailyAskHTML(text, pose) {
+  if (window.PetRoom4B && PetRoom4B.askHTML) return PetRoom4B.askHTML(DD && DD.pet, text, pose);
   return '<div class="v9-ask"><span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span><div class="v9-bub">' + esc(text) + "</div></div>";
 }
 function dailyHead() {
@@ -966,11 +966,12 @@ function dailyDraw(keep) {
     if (nNew) sum.push(dT("教会我 " + nNew + " 个新技能", "taught me " + nNew + " new skill(s)"));
     if (nRev) sum.push(dT("帮我复习了 " + nRev + " 个", "reviewed " + nRev + " with me"));
     if (nBad) sum.push(dT("有 " + nBad + " 个我学歪了", nBad + " I got mixed up"));
-    if (sum.length) h += dailyAskHTML(dailySay("summary", "", "sum", sum.join(dT("，", " and "))));
+    var nUp = (DD.skills || []).filter(function (s) { return s.res === "up"; }).length;
+    if (sum.length) h += dailyAskHTML(dailySay("summary", "", "sum", sum.join(dT("，", " and "))), nNew || nUp ? "celebrate" : DD.score ? "happy" : "encourage");
     var shown = {};
     (DD.review || []).forEach(function (q, i) {
       var sk = SK[q.week], react = sk && !shown[q.week] ? dailyReact(sk.res, q.topic || q.week) : ""; if (sk) shown[q.week] = 1;
-      h += '<div class="q ' + (q.right ? "ok" : "bad") + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b></div>" + (react ? dailyAskHTML(react) : "") + "<div class=\"qt\">" + esc(q.q) + "</div>"
+      h += '<div class="q ' + (q.right ? "ok" : "bad") + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b></div>" + (react ? dailyAskHTML(react, q.right ? "happy" : "encourage") : "") + "<div class=\"qt\">" + esc(q.q) + "</div>"
         + '<div class="res ' + (q.right ? "ok" : "bad") + '">' + (q.right ? dT("✅ 答对了", "✅ Correct") : dT("❌ 你的答案：", "❌ Your answer: ") + esc(q.answer || dT("（没答）", "(blank)"))) + "</div>"
         + (q.right ? "" : '<div class="res ok">' + dT("正确答案：", "Answer: ") + esc(q.correct) + "</div>")
 
@@ -983,7 +984,7 @@ function dailyDraw(keep) {
   h+='<div class="g4-wire-progress" id="g4DailyProgress" role="status">'+dT("已答 ","Answered ")+count+" / "+(DD.qs||[]).length+'<div class="g4-meter"><i style="width:'+((DD.qs||[]).length?count/DD.qs.length*100:0)+'%"></i></div></div>';
   (DD.qs || []).forEach(function (q, i) {
     var has = DANS[i] != null && String(DANS[i]).trim();
-    h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div>' + dailyAskHTML(dailyAskText(q)) + '<div class="qt">' + esc(q.q) + "</div>";
+    h += '<div class="q' + (has ? " answered" : "") + '" id="dq' + i + '"><div class="no">' + dT("第 " + (i + 1) + " 题", "Q" + (i + 1)) + " · <b>" + esc(q.topic || q.week) + "（" + esc(q.week) + "）</b>" + (q.type === "fill" ? dT(" · 填空", " · fill in") : "") + '</div>' + dailyAskHTML(dailyAskText(q), i === 0 && !count ? "think" : "expect") + '<div class="qt">' + esc(q.q) + "</div>";
     if (q.type === "mc") h += '<div class="ch">' + q.choices.map(function (c) { return '<button class="' + (DANS[i] === c ? "on" : "") + '"  '+(DBUSY?"disabled":"")+' onclick="dailyPick(' + i + "," + esc(JSON.stringify(c)) + ')">' + esc(c) + "</button>"; }).join("") + "</div>";
     else h += '<input '+(DBUSY?"disabled":"")+' value="' + esc(DANS[i] || "") + '" placeholder="' + dT("打你的答案", "Type your answer") + '" oninput="DANS[' + i + ']=this.value;var e=$(\'dq' + i + '\');if(e)e.classList.toggle(\'answered\',!!this.value.trim());dailyProgress()">';
     h += "</div>";
