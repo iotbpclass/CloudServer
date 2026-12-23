@@ -1951,13 +1951,16 @@ function closeTopOverlay() {
   if ($("projector") && typeof closeProjector === "function") { closeProjector(); return true; }
   return false;
 }
-var NAV_LEAVING = false;
+var NAV_LEAVING = false, NAV_LEN = 0;
 function navArm(hash) {   // 底下一笔「主页 / 现在这页」，上面一笔陷阱；按返回键只会碰到陷阱
   try { history.replaceState({ v87base: 1 }, "", hash || location.hash || "#/"); history.pushState({ v87trap: 1 }, "", hash || location.hash || "#/"); } catch (e) {}
+  NAV_LEN = history.length;
 }
 window.addEventListener("popstate", function (e) {
   if (NAV_LEAVING) { history.back(); return; }
-  if (!e.state) return;   // 点了 #/… 连结或 location.hash = …（新的一笔纪录）：交给 hashchange 换页，不是按返回键
+  // 点了 #/… 连结或 location.hash = … 会「多一笔」纪录（history.length 变大）：那是换页，交给 hashchange；
+  // 纪录数没变就是按了返回键 —— 不管落在哪一笔，都照规则处理（不会一页一页倒回去）
+  if (history.length > NAV_LEN) { NAV_LEN = history.length; return; }
   var cur = ROUTED_HASH || location.hash;
   NAV_IGNORE_UNTIL = Date.now() + 400;
   if (closeTopOverlay()) { navArm(cur); return; }
@@ -1965,7 +1968,14 @@ window.addEventListener("popstate", function (e) {
   NAV_LEAVING = true; history.back();   // 主页再按一次：离开 app
   setTimeout(function () { if (NAV_LEAVING) { NAV_LEAVING = false; navArm(); } }, 900);   // 离不开（例如浏览器第一页）就恢复
 });
-if (!(history.state && history.state.v87trap)) navArm();
+if (!(history.state && history.state.v87trap)) navArm(); else NAV_LEN = history.length;
+// 底部导航、页面里的 #/… 连结：改成不叠纪录的换页（跟 go() 一样）
+document.addEventListener("click", function (e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  var a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (!a || a.target === "_blank") return;
+  e.preventDefault(); go(a.getAttribute("href"));
+});
 
 var ROUTED_HASH = "";
 function route() {
@@ -1973,7 +1983,7 @@ function route() {
   ROUTED_HASH = location.hash;
   if(window.PetRoom4B)PetRoom4B.stop(false);
   if (STU.busy && $("sSend")) {
-    if (location.hash !== "#/s/submit") { location.hash = "#/s/submit"; toast(LANG === "en" ? "Please wait for submission to finish." : "请等提交完成再切换页面。"); }
+    if (location.hash !== "#/s/submit") { go("#/s/submit"); toast(LANG === "en" ? "Please wait for submission to finish." : "请等提交完成再切换页面。"); }
     return;
   }
   ACTS = [];

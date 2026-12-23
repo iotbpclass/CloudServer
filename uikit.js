@@ -86,7 +86,7 @@ document.addEventListener("keydown", function (e) {
   // Alt + 数字：切换左边导航
   if (e.altKey && /^[1-9]$/.test(k) && ME.role === "teacher") {
     var links = document.querySelectorAll("#navIn a[href^='#/t/']");
-    var a = links[+k - 1]; if (a) { e.preventDefault(); location.hash = a.getAttribute("href"); }
+    var a = links[+k - 1]; if (a) { e.preventDefault(); if (typeof go === "function") go(a.getAttribute("href")); else location.hash = a.getAttribute("href"); }
     return;
   }
   if (e.altKey) return;
