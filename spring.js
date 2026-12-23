@@ -33,4 +33,151 @@
       function () { el.style.removeProperty("--sqy"); el.style.removeProperty("--sqx"); el._sq = null; }, { k: 320, c: 9 });
   }
   window.SPRING = { rubber: rubber, animate: animate, animate2: animate2, squash: squash, reduced: reduced };
+
+  /* =========================================================================
+     V8.9.3 整个 app 的弹弹手感（用 CSS 的 scale / translate 属性，不会跟原本的 transform 打架）
+     1. 按钮、卡片：按下去缩一点，放手弹回来（会稍微弹过头再回来）
+     2. 弹出面板：打开时弹出来；手机上往下拉可以关（拉不够就弹回去）
+     3. 页面最上面往下拉：橡皮筋 + 放开刷新；最下面往上推：橡皮筋弹回
+     4. 提示（toast）、宠物说话框：弹出来
+     ========================================================================= */
+  if (typeof document === "undefined") return;
+  var coarse = function () { return !!(window.matchMedia && matchMedia("(pointer:coarse)").matches); };
+  var PRESS = 'button:not([disabled]),.btn,[role="button"],a.lrow,.lrow,.clrow,.inv-card,.mv-card,.nav a,.tabs>*,.seg>*,.chip,label.chip,.pill[onclick],.card[onclick],.tile,[onclick].row-card';
+  var NOPRESS = ".inv-place,#petEl,.p4b-room,.rmi,input,textarea,select,.cm-editor,.x,[data-nobounce]";
+  function bounceTo(el, to, opt) {
+    if (el._bs) el._bs.stop();
+    var from = parseFloat(el.style.scale) || 1;
+    el._bs = animate(from, to, function (v) { el.style.scale = v.toFixed(4); }, function () { el._bs = null; if (to === 1) el.style.scale = ""; }, opt);
+  }
+  var pressed = null;
+  document.addEventListener("pointerdown", function (e) {
+    if (reduced() || e.button) return;
+    var el = e.target.closest && e.target.closest(PRESS); if (!el || el.closest(NOPRESS) || el.matches(NOPRESS)) return;
+    var r = el.getBoundingClientRect(); if (!r.width) return;
+    var big = r.width * r.height > 120000;      // 很大的卡片只缩一点点
+    pressed = el; bounceTo(el, big ? 0.985 : 0.93, { k: 600, c: 30 });
+  }, true);
+  function release() { if (!pressed) return; var el = pressed; pressed = null; bounceTo(el, 1, { k: 420, c: 13 }); }
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
+  document.addEventListener("dragstart", release, true);
+  window.addEventListener("scroll", function () { if (pressed && coarse()) release(); }, { passive: true, capture: true });
+
+  // 新出现的东西弹出来：面板、提示、宠物说话框
+  function popIn(el, from) {
+    if (!el || reduced()) return;
+    el.style.scale = String(from); bounceTo(el, 1, { k: 300, c: 15 });
+  }
+  var mo = new MutationObserver(function (list) {
+    list.forEach(function (m) {
+      m.addedNodes.forEach(function (n) {
+        if (n.nodeType !== 1) return;
+        if (n.classList.contains("toast")) popIn(n, 0.7);
+        else if (n.classList.contains("back") && m.target.id === "modals") { var sh = n.querySelector(".sheet"); if (sh) { popIn(sh, 0.94); sheetDrag(n, sh); } }
+        else if (n.classList.contains("v91-pop")) { var c = n.firstElementChild || n; popIn(c, 0.6); }
+      });
+    });
+  });
+  function watch() { mo.observe(document.body, { childList: true, subtree: false }); var m = document.getElementById("modals"); if (m) mo.observe(m, { childList: true }); }
+  if (document.body) watch(); else document.addEventListener("DOMContentLoaded", watch);
+
+  // ---------- 弹出面板：往下拉关掉（手机） ----------
+  function sheetDrag(back, sh) {
+    var on = false, sy = 0, dy = 0, t0 = 0, sp = null;
+    sh.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1 || reduced()) return;
+      var t = e.target; if (t.closest("input,textarea,select,.cm-editor,[data-nobounce]")) return;
+      // 只有面板已经捲到最上面才拉得动（不然是在捲面板里面的内容）
+      var sc = t.closest(".sheet") === sh ? sh : null; if (!sc) return;
+      var inner = t; while (inner && inner !== sh) { if (inner.scrollHeight > inner.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(inner).overflowY) && inner.scrollTop > 0) return; inner = inner.parentElement; }
+      if (sh.scrollTop > 0) return;
+      on = true; sy = e.touches[0].clientY; dy = 0; t0 = Date.now(); if (sp) { sp.stop(); sp = null; }
+    }, { passive: true });
+    sh.addEventListener("touchmove", function (e) {
+      if (!on) return; var d = e.touches[0].clientY - sy;
+      if (d < 0 && dy === 0 && sh.scrollTop > 0) { on = false; return; }
+      dy = d > 0 ? d * 0.85 : rubber(d, 40);
+      if (Math.abs(d) > 4 && e.cancelable) e.preventDefault();
+      sh.style.translate = "0 " + dy.toFixed(1) + "px";
+      back.style.backgroundColor = d > 0 ? "rgba(2,6,16," + Math.max(0.15, 0.55 - d / 900).toFixed(3) + ")" : "";
+    }, { passive: false });
+    function end() {
+      if (!on) return; on = false;
+      var v = dy / Math.max(1, Date.now() - t0);
+      if (dy > Math.min(160, sh.offsetHeight * 0.3) || (dy > 40 && v > 0.6)) {
+        var x = back.querySelector(".x"); back.style.backgroundColor = "";
+        sp = animate(dy, sh.offsetHeight, function (y) { sh.style.translate = "0 " + y.toFixed(1) + "px"; }, null, { k: 160, c: 22 });
+        setTimeout(function () { if (x) x.click(); setTimeout(function () { if (back.isConnected) { sh.style.translate = ""; bounceBack(); } }, 120); }, 140);
+        return;
+      }
+      bounceBack();
+    }
+    function bounceBack() { back.style.backgroundColor = ""; var from = dy; dy = 0; sp = animate(from, 0, function (y) { sh.style.translate = Math.abs(y) > 0.4 ? "0 " + y.toFixed(1) + "px" : ""; }, function () { sh.style.translate = ""; sp = null; }, { k: 320, c: 16 }); }
+    sh.addEventListener("touchend", end); sh.addEventListener("touchcancel", end);
+  }
+
+  // ---------- 页面：最上面往下拉（放开刷新），最下面往上推（橡皮筋） ----------
+  var pull = { on: false, sy: 0, d: 0, el: null, ind: null, sp: null, mode: "" };
+  function app() { return document.getElementById("app"); }
+  function atTop() { return (window.scrollY || document.documentElement.scrollTop) <= 0; }
+  function atBottom() { var h = document.documentElement; return Math.ceil(window.scrollY + window.innerHeight) >= h.scrollHeight - 1; }
+  function blocked(t) {
+    if (!t || !t.closest) return true;
+    if (document.querySelector("#modals .back,.v91-pop,#projector")) return true;
+    if (t.closest("input,textarea,select,.cm-editor,.p4b-room,.inv-place,canvas,iframe,[data-nobounce],.nav,#modals")) return true;
+    var n = t; while (n && n !== document.body) { if (n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return true; n = n.parentElement; }
+    return false;
+  }
+  function indicator() {
+    if (pull.ind && pull.ind.isConnected) return pull.ind;
+    var d = document.createElement("div"); d.className = "spr-pull"; d.innerHTML = '<span class="spr-arrow">↓</span><span class="spr-txt"></span>'; document.body.appendChild(d); pull.ind = d; return d;
+  }
+  document.addEventListener("touchstart", function (e) {
+    if (reduced() || e.touches.length !== 1 || blocked(e.target)) return;
+    var top = atTop(), bottom = atBottom(); if (!top && !bottom) return;
+    pull.on = true; pull.sy = e.touches[0].clientY; pull.d = 0; pull.mode = ""; pull.top = top; pull.bottom = bottom; pull.el = app();
+    if (pull.sp) { pull.sp.stop(); pull.sp = null; }
+  }, { passive: true });
+  document.addEventListener("touchmove", function (e) {
+    if (!pull.on || !pull.el) return;
+    var raw = e.touches[0].clientY - pull.sy;
+    if (!pull.mode) { if (raw > 6 && pull.top && atTop()) pull.mode = "down"; else if (raw < -6 && pull.bottom && atBottom()) pull.mode = "up"; else if (Math.abs(raw) > 6) { pull.on = false; return; } else return; }
+    if (pull.mode === "down" && raw < 0) raw = 0; if (pull.mode === "up" && raw > 0) raw = 0;
+    pull.d = rubber(raw, pull.mode === "down" ? 140 : 70);
+    if (e.cancelable) e.preventDefault();
+    pull.el.style.translate = "0 " + pull.d.toFixed(1) + "px";
+    if (pull.mode === "down") {
+      var ind = indicator(), ready = pull.d > 62;
+      ind.style.opacity = String(Math.min(1, pull.d / 40)); ind.style.translate = "-50% " + Math.max(0, pull.d - 34).toFixed(1) + "px";
+      ind.classList.toggle("ready", ready);
+      ind.querySelector(".spr-txt").textContent = ready ? (typeof LANG !== "undefined" && LANG === "en" ? "Release to refresh" : "放开刷新") : (typeof LANG !== "undefined" && LANG === "en" ? "Pull to refresh" : "往下拉刷新");
+    }
+  }, { passive: false });
+  function pullEnd() {
+    if (!pull.on) return; pull.on = false;
+    var el = pull.el, d = pull.d, refresh = pull.mode === "down" && d > 62, ind = pull.ind;
+    if (!el || !pull.mode) return;
+    if (refresh && ind) { ind.classList.add("busy"); ind.querySelector(".spr-txt").textContent = typeof LANG !== "undefined" && LANG === "en" ? "Refreshing…" : "刷新中…"; }
+    var hold = refresh ? 48 : 0;
+    pull.sp = animate(d, hold, function (y) { el.style.translate = y > 0.3 || y < -0.3 ? "0 " + y.toFixed(1) + "px" : ""; if (ind && pull.mode === "down") { ind.style.translate = "-50% " + Math.max(0, y - 34).toFixed(1) + "px"; if (!refresh) ind.style.opacity = String(Math.max(0, Math.min(1, y / 40))); } }, function () {
+      if (!refresh) { el.style.translate = ""; if (ind) ind.remove(); pull.ind = null; return; }
+      Promise.resolve().then(function () { if (typeof window.sprRefresh === "function") return window.sprRefresh(); if (typeof route === "function") return route(); }).catch(function () {}).then(function () {
+        setTimeout(function () { pull.sp = animate(hold, 0, function (y) { el.style.translate = y > 0.3 ? "0 " + y.toFixed(1) + "px" : ""; if (ind) { ind.style.translate = "-50% " + Math.max(0, y - 34).toFixed(1) + "px"; ind.style.opacity = String(Math.max(0, y / 48)); } }, function () { el.style.translate = ""; if (ind) ind.remove(); pull.ind = null; }, { k: 260, c: 18 }); }, 350);
+      });
+    }, { k: 280, c: 15 });
+  }
+  document.addEventListener("touchend", pullEnd, true);
+  document.addEventListener("touchcancel", pullEnd, true);
+
+  var st = document.createElement("style");
+  st.textContent = [
+    "html,body{overscroll-behavior-y:none}",   // 用我们自己的橡皮筋，不要浏览器原本的（安卓会直接整页重新整理）
+    ".spr-pull{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);translate:-50% 0;z-index:70;display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:var(--panel,#fff);color:var(--ink,#333);border:1px solid var(--line,#e6e1f2);box-shadow:0 6px 18px rgba(30,20,70,.12);font-size:13px;font-weight:700;opacity:0;pointer-events:none}",
+    ".spr-pull .spr-arrow{display:inline-block;transition:transform .2s}.spr-pull.ready .spr-arrow{transform:rotate(180deg)}",
+    "@keyframes sprSpin{to{transform:rotate(360deg)}}.spr-pull.busy .spr-arrow{animation:sprSpin .8s linear infinite}.spr-pull.busy .spr-arrow::before{content:''}",
+    "@media (prefers-reduced-motion:reduce){.spr-pull{display:none}}"
+  ].join("\n");
+  (document.head || document.documentElement).appendChild(st);
+  window.SPRING.press = bounceTo; window.SPRING.popIn = popIn;
 })();
