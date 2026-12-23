@@ -216,7 +216,7 @@ async function schMount(body, cid) {
     var h = '<div class="grid2"><div><label>第一堂课（W1）日期</label><input type="date" id="schFirst" value="' + esc(c.first_day || "") + '"></div>'
       + '<div class="grid2" style="gap:8px"><div><label>上课</label><input type="time" id="schStart" value="' + esc(c.t_start || "10:00") + '"></div><div><label>下课</label><input type="time" id="schEnd" value="' + esc(c.t_end || "12:00") + '"></div></div></div>'
       + '<label class="sch-toggle"><input type="checkbox" id="schAuto"' + (c.auto ? " checked" : "") + '> 🤖 自动上课（时间到自动开课、下课，自动换周）</label>'
-      + '<div class="acts" style="margin-top:6px"><button class="btn" type="button" id="schSave">保存时间表</button></div>';
+      + '<div class="acts" style="margin-top:6px"><button class="btn" type="button" id="schSave">保存时间表</button><button class="btn ghost" type="button" onclick="manualClassSheet(' + jsq(cid) + ')" title="补课请用下面的「补课」；这里是临时提早开课、改这堂的周次">临时开课 / 改周</button></div>';
     if (schIsAuto(c)) {
       var yi = schYearInfo(c, rows);
       if (yi) h += '<div class="sch-yline">' + yi.html + "</div>";

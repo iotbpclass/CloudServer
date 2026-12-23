@@ -61,7 +61,9 @@ async function pageInv() {
     + "<b>🛒 采购</b>：照时间表算接下来要多少（含备品 %），成品化日前 2 周有东西要买会亮红点，可以导出 Excel。<br>"
     + "<b>红点</b>：下 2 周要用的零件 × 班上人数不够、低于你设的最低库存、数量变负数（帐对不上，要点货）、消耗品快没了。<br>"
     + "还没「点货」的零件显示「?」，不当成 0；补货也不会让它变成「点过」。先用「🔢 批量点货」点一次。");
-  $("app").innerHTML = moreSeg("inv") + '<div class="row" style="margin-top:6px"><h1>🧰 零件库存</h1>' + ip.btn + "</div>" + ip.box + '<div id="invMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  var am = INV.tab === "alloc";   // V8.9.7：🎒 专属零件变成「作品带回家」底下自己的分页
+  if (am) ip = infoPair("每个学生一份<b>专属零件</b>（UNO、面包板…）。发给学生只扣「可用」，实物数量不变；学生离开时可以收回。");
+  $("app").innerHTML = moreSeg(am ? "alloc" : "inv") + '<div class="row" style="margin-top:6px"><h1>' + (am ? "🎒 专属零件" : "🧰 零件库存") + '</h1>' + ip.btn + "</div>" + ip.box + '<div id="invMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   var r = await sb.rpc("inv_data");
   if (r.error) { $("invMain").innerHTML = '<div class="card"><div class="err">' + esc(/inv_data/.test(r.error.message || "") ? "还没跑 setup3m.sql。" : friendlyDbError(r.error)) + "</div></div>"; return; }
   INV.d = r.data; INV.alertN = r.data.alerts.n || 0; INV.alerts = r.data.alerts; INV.at = Date.now();
@@ -76,6 +78,7 @@ async function invReload() { var r = await sb.rpc("inv_data"); if (!r.error) { I
 function invDraw() {
   var el = $("invMain"), d = INV.d; if (!el || !d) return;
   var a = d.alerts, h = "";
+  if (INV.tab === "alloc") { el.innerHTML = invAllocHTML(); return; }
   if (a.daily) h += '<div class="nextbar t-warn" id="invDaily"><div class="sp"><b><i class="p521-dot d-red"></i>🔢 今天还没确认库存</b><div class="muted">每天点一次货（或看一眼数量对不对），确认没问题按「✔ 确定」，今天的红点就会消失。' + (a.daily_last ? "上次确认：" + esc(String(a.daily_last).slice(5).replace("-", "/")) : "") + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="invCountBulk()">🔢 去点货</button><button class="btn sm" onclick="invDailyOk()">✔ 确定，今天库存正确</button></div></div></div>';
   // 提醒（红点的最后一步）
   if ((a.n - (a.daily ? 1 : 0)) > 0 || a.uncounted > 0 || a.draft > 0 || a.pending > 0 || a.buy > 0) {
@@ -94,7 +97,7 @@ function invDraw() {
         return '<div class="al"><span>' + x[0] + '</span><button class="btn sm" onclick="invAct(' + jsq(x[1]) + ',\'' + x[2] + '\')">' + btn + "</button></div>";
       }).join("") + "</div></div></div>";
   }
-  h += '<div class="seg" style="margin:8px 0">' + [["stock", "🧰 库存"], ["bom", "📋 每周零件"], ["proj", "📦 作品 BOM"], ["alloc", "🎒 专属 / 占用"], ["buy", "🛒 采购"], ["deliv", "🎁 交付"], ["log", "🧾 纪录"]].map(function (t) { return '<button class="' + (INV.tab === t[0] ? "on" : "") + '" onclick="INV.tab=\'' + t[0] + '\';invDraw()">' + t[1] + "</button>"; }).join("") + "</div>";
+  h += '<div class="seg" style="margin:8px 0">' + [["stock", "🧰 库存"], ["bom", "📋 每周零件"], ["proj", "📦 作品 BOM"], ["buy", "🛒 采购"], ["deliv", "🎁 交付"], ["log", "🧾 纪录"]].map(function (t) { return '<button class="' + (INV.tab === t[0] ? "on" : "") + '" onclick="INV.tab=\'' + t[0] + '\';invDraw()">' + t[1] + "</button>"; }).join("") + "</div>";
   if (INV.tab === "stock") h += invStockHTML(); else if (INV.tab === "bom") h += invBomHTML(); else if (INV.tab === "proj") h += invProjHTML(); else if (INV.tab === "deliv") h += invDelivHTML(); else if (INV.tab === "alloc") h += invAllocHTML(); else if (INV.tab === "buy") { h += '<div id="invBuy"><div class="card"><div class="muted">算采购建议中…</div></div></div>'; setTimeout(invBuyLoad, 0); } else h += invLogHTML();
   el.innerHTML = h;
   var q = $("invQ"); if (q && INV.qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); INV.qFocus = false; }
