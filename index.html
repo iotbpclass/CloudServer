@@ -961,6 +961,27 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 
 
+
+
+/* V9.0 更多：一个面板、扁扁的列表（不要一项一张大卡 + 机器人） */
+body[data-p51-role=s] .p53-more{gap:0!important;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:4px 12px}
+body[data-p51-role=s] .p53-more button{border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;min-height:58px!important;padding:10px 2px!important;background-image:none!important}
+body[data-p51-role=s] .p53-more button:first-child{border-top:0!important}
+body[data-p51-role=s] .p53-more button::after,body[data-p51-role=s] .p53-more button::before{display:none!important}
+/* V9.0 列表面板（挑战页等）：每一项是扁扁一行，不再一项一张大卡 */
+body[data-p51-role=s] .sx-lh{display:flex;align-items:center;gap:8px;padding:0 2px 6px}
+body[data-p51-role=s] .sx-lh b{font-size:16px;flex:1}
+body[data-p51-role=s] .sx-lh span{font-size:12px;color:var(--ink3);font-weight:700}
+body[data-p51-role=s] .sx-list .card{border:0!important;box-shadow:none!important;background:none!important;border-radius:0!important;margin:0!important;padding:10px 2px!important;border-top:1px solid var(--line)!important;min-height:0!important;display:flex;align-items:center;gap:12px}
+body[data-p51-role=s] .sx-list .card .ic{width:44px;height:44px;flex:none;border-radius:12px;background:var(--accent-soft,#efeafd);display:flex;align-items:center;justify-content:center;font-size:22px}
+body[data-p51-role=s] .sx-list .card b{font-size:14.5px}
+body[data-p51-role=s] .sx-list .card .muted{font-size:12px}
+body[data-p51-role=s] .sx-list .card.ok .ic{background:var(--ok-soft)}
+body[data-p51-role=s] .sx-list .card .ic img,body[data-p51-role=s] .sx-list .card .ic svg{width:34px!important;height:34px!important}
+body[data-p51-role=s] .sx-list .v85-game-card .ic,body[data-p51-role=s] .sx-list .v85-game-card>span:first-child{width:44px!important;height:44px!important;min-width:44px!important;background-size:80%!important}
+body[data-p51-role=s] .sx-list #dailyBanner:empty,body[data-p51-role=s] .sx-list #pracBanner:empty{display:none}
+body[data-p51-role=s] .sx-lempty{border-top:1px solid var(--line);padding:12px 2px;font-size:13px;color:var(--ink3)}
+body[data-p51-role=s] .sx-list .loading{margin:12px auto}
 /* V9.0 闯关路线 */
 body[data-p51-role=s] .sx-prog-n{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
 body[data-p51-role=s] .sx-prog-n b{font-size:26px;line-height:1}body[data-p51-role=s] .sx-prog-n b.s{font-size:19px}
@@ -5933,7 +5954,7 @@ function stuFiles() {
     return Number(!!cur&&b.week===cur)-Number(!!cur&&a.week===cur) || (b.week?weekNum(b.week):0)-(a.week?weekNum(a.week):0) || String(b.created_at).localeCompare(String(a.created_at));
   });
   var weeks=Array.from(new Set(list.map(function(f){return f.week||"";})));
-  var h=whoHTML()+'<div class="p53-pagehead"><div><div class="st-kicker">RESOURCES · '+studentText("课堂资料","CLASS MATERIALS")+'</div><h1>'+esc(tx("files"))+'</h1><p>'+studentText("找范例程序、讲义和课堂文件。","Find examples, slides and class files.")+'</p></div><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')"><span class="ui-glyph" data-ui-icon="refresh" aria-hidden="true"></span> '+studentText("刷新资料","Refresh files")+'</button>'+((S.files||[]).length?'<button class="btn '+(STU.filePick?'':'ghost ')+'sm" type="button" onclick="stuFilePickToggle()">'+(STU.filePick?studentText("✓ 完成选择","✓ Done"):studentText("☑ 选多个下载","☑ Select to download"))+'</button>':'')+'</div>';
+  var h=whoHTML()+'<div class="sx-title"><h1>📚 '+esc(tx("files"))+'</h1>'+((S.files||[]).length?'':'')+'<button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'files\')" aria-label="'+studentText("刷新资料","Refresh files")+'">↻</button>'+((S.files||[]).length?'<button class="btn '+(STU.filePick?'':'ghost ')+'sm" type="button" onclick="stuFilePickToggle()">'+(STU.filePick?studentText("✓ 完成选择","✓ Done"):studentText("☑ 选多个下载","☑ Select to download"))+'</button>':'')+'</div>';
   if(typeof stuCourseHTML==="function")h+=stuCourseHTML();   // 📘 每周资料（老师 Drive 上的简报、程序）
   if(!list.length){STU.filesWeek="";$("app").innerHTML=h+'<div class="card">'+emptyState("none",tx("no_files"),studentText("老师发了讲义或范例，就会出现在这里。","Your teacher's slides and examples will show up here."))+'</div>';return;}
   h+='<section class="card p53-resource-filter"><div class="p53-resource-controls"><label>'+studentText("搜索资料","Search files")+'<input id="p53FileSearch" type="search" placeholder="'+studentText("文件名、主题、说明","Name, topic, description")+'" oninput="studentResourceFilter()"></label><label>'+studentText("课程","Lesson")+'<select id="p53FileWeek" onchange="studentResourceFilter()"><option value="">'+studentText("全部课程","All lessons")+'</option>'+weeks.map(function(w){return '<option value="'+esc(w||"__general__")+'">'+esc(w?(w+(w===cur?studentText(" · 现在这一课"," · Current lesson"):"")):tx("general"))+'</option>';}).join("")+'</select></label><button class="btn ghost sm" onclick="studentResourceReset()">'+studentText("清除筛选","Clear filters")+'</button></div><p id="p53FileCount" role="status">'+studentText("显示 ","Showing ")+list.length+studentText(" 份资料"," files")+'</p></section><div id="p53Resources">';
