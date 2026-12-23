@@ -3046,7 +3046,7 @@ function pageTracker() {
   if (!c) { app.innerHTML = h + '<div class="card">' + emptyState("none", "还没有班", "先开班，才能加学生。", '<button class="btn" onclick="go(\'#/t/classes\')">去开班</button>') + "</div>"; return; }
   if (!UI.week) UI.week = c.week || "W1";
   h += '<div class="p52-context-title"><div><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">' + studentsOf(c).length + ' 位学生</span></div><div class="seg p51-seg p52-tabs">'
-    + [["students", "users", "名单"], ["progress", "chart", "完成度 + 出席"], ["today", "clipboard", "今天"], ["report", "file", "月报"]].map(function (t) { return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="setTrackerTab(\'' + t[0] + '\')">'  + '<span class=ui-glyph data-ui-icon=' + t[1] + ' aria-hidden=true></span> ' + t[2] + (t[0] === "report" && typeof repDueMonths === "function" && repDueMonths(c).length ? '<span class="segdot"></span>' : "") + "</button>"; }).join("")
+    + [["students", "users", "名单"], ["progress", "chart", "完成度 + 出席"], ["today", "clipboard", "今天"], ["report", "file", "月报"], ["chat", "message", "讯息"]].map(function (t) { return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="' + (t[0] === "chat" ? "chatWith(\'\')" : "setTrackerTab(\'" + t[0] + "\')") + '">'  + '<span class=ui-glyph data-ui-icon=' + t[1] + ' aria-hidden=true></span> ' + t[2] + ((t[0] === "report" && typeof repDueMonths === "function" && repDueMonths(c).length) || (t[0] === "chat" && T.chatUnread) ? '<span class="segdot"></span>' : "") + "</button>"; }).join("")
     + "</div></div>";
   if (UI.trackerTab === "students") h += studentsHTML(c);
   else if (UI.trackerTab === "today") h += todayHTML(c);
@@ -3356,14 +3356,14 @@ function trackRowHTML(s, p, wk) {
     var k = i + 1, on = rk >= k, pend = !on && pr === k;
     return '<button class="tk' + (on ? " on" : "") + (pend ? " pend" : "") + '" title="' + (pend ? "待检查：点一下确认" : TASK_LABEL[TASKS[i]] + (on ? " ✓（再点一下取消）" : "")) + '" onclick="' + (pend ? "confirmPending(" + sid + ")" : "setRank(" + sid + "," + k + ")") + '">' + lab + "</button>";
   }).join("") + "</span>";
-  var head = (UI.bulk ? bkTrkCB(s) : "") + '<span class="nm">' + esc(s.name) + "</span>" + pinTag(s)
+  var head = (UI.bulk ? bkTrkCB(s) : "") + '<span class="nm" style="cursor:pointer;text-decoration:underline dotted" title="打开学生资料" onclick="event.stopPropagation();openStudent(' + sid + ')">' + esc(s.name) + "</span>" + pinTag(s)
     + (homeSub(s.id, wk) ? '<span class="pill acc" title="在家交的">🏠</span>' : "")
     + (p.stuck ? '<span class="stk" title="' + esc(p.stuck) + '">卡：' + esc(p.stuck) + "</span>" : "")
     + (p.ai_summary ? '<span class="pill ok" title="总结写好了">📝</span>' : "")
     + '<span class="sp"></span>' + rowStatus(p);
   var body = '<input placeholder="卡在哪里（例如：millis 卡住）" value="' + esc(p.stuck || "") + '" onchange="saveCell(' + sid + ",'stuck',this.value).then(function(ok){if(ok)pageTracker()})\">"
     + (p.ai_summary ? '<div class="muted" style="margin-top:6px;white-space:pre-wrap">' + esc(p.ai_summary.slice(0, 120)) + (p.ai_summary.length > 120 ? "…" : "") + "</div>" : "")
-    + '<div class="acts"><button class="btn ghost sm" onclick="openCell(' + sid + ')"><span class=ui-glyph data-ui-icon=edit aria-hidden=true></span> 写总结</button><button class="btn wa sm" onclick="whatsapp(' + sid + ')"><span class=ui-glyph data-ui-icon=message aria-hidden=true></span> WhatsApp</button><button class="btn ghost sm" onclick="viewStudentCode(' + sid + "," + jsq(wk) + ')"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 看 Code</button></div>';
+    + '<div class="acts"><button class="btn ghost sm" onclick="openCell(' + sid + ')"><span class=ui-glyph data-ui-icon=edit aria-hidden=true></span> 写总结</button><button class="btn wa sm" onclick="whatsapp(' + sid + ')"><span class=ui-glyph data-ui-icon=message aria-hidden=true></span> WhatsApp</button><button class="btn ghost sm" onclick="viewStudentCode(' + sid + "," + jsq(wk) + ')"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 看 Code</button><button class="btn ghost sm" onclick="chatWith(' + sid + ')">💬 聊天</button><button class="btn ghost sm" onclick="openStudent(' + sid + ',\'mats\')">🧩 挑战程序</button></div>';
   return foldHTML("trk:" + s.id, false, head, body, "", false);
 }
 async function setRank(sid, k) {

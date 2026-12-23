@@ -21,7 +21,7 @@ function chatBubbles(msgs, meTeacher) {
     var mine = meTeacher ? m.from_teacher : !m.from_teacher, day = chatTime(m.created_at).slice(0, 5), sep = "";
     if (day !== last) { sep = '<div class="chat-day">' + day + "</div>"; last = day; }
     var file = m.file_path ? '<button type="button" class="chat-file" onclick="chatOpenFile(' + jsq(m.file_path) + ')">' + (m.file_kind === "photo" ? "🖼️" : m.file_kind === "mblock" ? "🧩" : m.file_kind === "ino" ? "📄" : "📎") + " " + esc(m.file_name || "档案") + "</button>" : "";
-    return sep + '<div class="chat-b ' + (mine ? "me" : "them") + '"><div class="chat-bb">' + (m.body ? '<div class="chat-tx">' + esc(m.body) + "</div>" : "") + file + '<small>' + chatTime(m.created_at).slice(6) + (mine && meTeacher === false && m.read_at ? " · " + studentText("老师看过了", "Seen") : "") + (mine && meTeacher && m.read_at ? " · 看过了" : "") + "</small></div></div>";
+    return sep + '<div class="chat-b ' + (mine ? "me" : "them") + '"><div class="chat-bb">' + (m.body ? '<div class="chat-tx">' + esc(m.body) + "</div>" : "") + file + '<small>' + chatTime(m.created_at).slice(6) + (mine && meTeacher && m.read_at ? " · 看过了" : "") + "</small></div></div>";
   }).join("");
 }
 function chatComposer(teacher) {
@@ -115,6 +115,7 @@ function chatStuDots() {
 }
 
 /* ---------- 老师 ---------- */
+function chatWith(sid) { closeSheets && closeSheets(true); CHAT.sid = sid || ""; if (location.hash === "#/t/chat") pageChat(); else go("#/t/chat"); }
 async function pageChat() {
   CHAT.sid = CHAT.sid || "";
   $("app").innerHTML = '<div class="p52-pagehead"><div><h1>💬 学生讯息</h1><p>学生在「问老师」传来的问题。讯息不能删，学生晚上 8 点后会看到「老师明天才回」。</p></div></div>'
