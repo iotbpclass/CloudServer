@@ -214,8 +214,8 @@
     if(sp==="rabbit") return '<g transform="translate(134 166)"><g class="ip-wag"><circle r="11" fill="#fff" stroke="'+c.dark+'" stroke-width="2"/></g></g>';
     return '<g transform="translate(134 160)"><g class="ip-wag"><path d="M0 0 q14 -4 16 -18" stroke="'+c.dark+'" stroke-width="4" fill="none"/><circle cx="16" cy="-20" r="5" fill="#FF7043"/></g></g>';
   }
-  // V9.4 Boss 战「战斗脸」（林伟航用 Gemini 画）：每种宠物画 s0、s2、s4，s1 借 s2、s3 借 s4；还没画的退回一般图
-  var FIGHT = {s0:"dog cat rabbit fox penguin owl robot mechdog tank drone mecha mechdino mechcrab orb", s2:"dog cat rabbit fox penguin robot mechdog tank drone mecha mechdino mechcrab orb", s4:"cat rabbit fox penguin robot mechdog tank drone mecha mechdino mechcrab orb"};
+  // V9.4 Boss 战「战斗脸」（林伟航用 Gemini 画）：每种宠物画 s0、s2、s4，s1 借 s2、s3 借 s4；14 种全部画齐（2026-12-23）；缺图时退回一般图
+  var FIGHT = {s0:"dog cat rabbit fox penguin owl robot mechdog tank drone mecha mechdino mechcrab orb", s2:"dog cat rabbit fox penguin owl robot mechdog tank drone mecha mechdino mechcrab orb", s4:"dog cat rabbit fox penguin owl robot mechdog tank drone mecha mechdino mechcrab orb"};
   function fightSrc(sp, st){
     var order = st<=0 ? [0] : st<=2 ? [2] : [4];
     for(var i=0;i<order.length;i++){ if((" "+FIGHT["s"+order[i]]+" ").indexOf(" "+sp+" ")>=0) return "assets/isometric/evolution/fight/s"+order[i]+"/"+sp+".webp"; }
