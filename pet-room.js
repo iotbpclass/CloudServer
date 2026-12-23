@@ -32,7 +32,7 @@
   const W=800,H=380, TOP=-153.333333, HEIGHT=H-TOP, bounds={x0:72,x1:728,y0:185,y1:350};
   const base=typeof document!=="undefined"&&document.currentScript?new URL("assets/isometric/",document.currentScript.src).href:"assets/isometric/";
   const asset=name=>base+name+".webp";
-  const species=["rabbit","dog","cat","robot","mechdog","tank","drone","mecha"];
+  const species=["rabbit","dog","cat","fox","penguin","owl","robot","mechdog","tank","drone","mecha","mechdino","mechcrab","orb"];
   const floorLimit=y=>Math.max(72,Math.ceil(400-(y-143)*3.5+35),Math.ceil((y-262)*2.55+48));
   const valid=p=>p.y>=bounds.y0&&p.y<=bounds.y1&&p.x>=floorLimit(p.y)&&p.x<=W-floorLimit(p.y);
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -303,6 +303,7 @@
       none:['我还是不懂，下次再教我','嗯……「{t}」好难，下次再试试','「{t}」我还没学会，主人下次再教我'],
       same:['今天已经教过这个了～','这个我们今天练过了！'],
       summary:['今天{s}！谢谢主人～','{s}，我变聪明了！','今天{s}，明天再来教我哦～'],
+      daily_intro:['主人，今天教我 {t}！','今天要教我：{t}，主人加油～','主人主人！今天我们学 {t}，好不好？'],
       det_ask:['主人，我写了这段代码，可是跑不动……帮我找找哪里错了？','呜，我的代码坏掉了……你能找到 bug 吗？','我照着写了，可是结果不对……是哪一行错了？'],
       wire_ask:['主人，我接的线不会亮……帮我看看哪里接错了？','我把线接好了，可是不会动……是不是接错脚了？','这个电路我接不起来……你帮我接对好不好？'],
       done_learned:['原来是这里错了！我学会了「{t}」！','哇，修好了！「{t}」我懂了～','谢谢主人！我学会「{t}」了！'],
@@ -322,6 +323,7 @@
       none:['「{t}」尚未安装，下次再试','学习失败：「{t}」。请主人下次再教','「{t}」资料不足，等待下次教学'],
       same:['今天已经校正过这个了～','「{t}」今天已经测试过了'],
       summary:['今日更新：{s}！','{s}，系统升级中～','任务报告：{s}。谢谢主人！'],
+      daily_intro:['今日学习任务：{t}。请主人开始教学！','系统待更新：{t}。主人，开始吧！','检测到新的学习项目：{t}。'],
       det_ask:['主人，我的程序出错了……帮我找出 bug！','编译通过，但是动作不对……是哪一行出问题？','我执行这段代码会当机……请主人除错！'],
       wire_ask:['主人，我的电路没有反应……帮我检查接线！','检测到接线异常……请主人修正。','供电正常，但是模组没动作……是不是接错脚了？'],
       done_learned:['除错完成！新模组「{t}」安装成功！','修复成功！「{t}」写入记忆体～','谢谢主人！「{t}」已上线'],
@@ -669,6 +671,28 @@
     scheduleBlink();
     return {draw,ready:()=>true,destroy(){disposed=true;clearTimeout(blinkT);clearTimeout(blinkEnd);loaders.forEach(l=>{l.onload=l.onerror=null;});if(img.src!==still)img.src=still;actor.classList.remove('p91-frames','p91-bot');actor.style.removeProperty('--p91-fit');}};
   }
+
+  // V9.1 宠物跳出来讲话：画面中间一层，点任何地方关掉，学生才开始做。
+  //   同一个 key 在这一页只跳一次（换页就重算），所以作答时重画画面不会一直跳。
+  const popShown=new Set();let popNode=null;
+  if(typeof window!=='undefined')window.addEventListener('hashchange',()=>{popShown.clear();closePopup();});
+  function closePopup(){if(popNode){const n=popNode;popNode=null;n.remove();document.removeEventListener('keydown',popKey,true);}}
+  function popKey(e){if(e.key==='Escape'||e.key==='Enter'||e.key===' '){e.preventDefault();closePopup();}}
+  function popup(pet,text,pose,key){
+    if(!pet||!text||typeof document==='undefined')return false;
+    if(key){if(popShown.has(key))return false;popShown.add(key);}
+    closePopup();
+    const st=clamp(Number(pet.stage)||0,0,4),id=species.includes(pet.species)?pet.species:'dog',still=formAsset(id,st);
+    const src=pose?(poseSrc(id,st,pose)||still):still;
+    const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const n=document.createElement('div');
+    n.className='v91-pop'+(reduceMotion()?' v91-still':'');n.setAttribute('role','dialog');n.setAttribute('aria-modal','true');n.tabIndex=-1;
+    n.innerHTML='<div class="v91-pop-card"><div class="v91-pop-bub">'+esc(text)+'</div><img class="v91-pop-pet" alt="" src="'+src+'"'+(src!==still?' onerror="this.onerror=null;this.src=\''+still+'\'"':'')+'><div class="v91-pop-name">'+esc(pet.name||'')+'</div><div class="v91-pop-hint">'+L('点任何地方继续','Tap anywhere to continue')+'</div></div>';
+    n.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();closePopup();});
+    document.body.appendChild(n);popNode=n;document.addEventListener('keydown',popKey,true);
+    try{n.focus({preventScroll:true});}catch(_){}
+    return true;
+  }
   function character(p,classic){
     const id=species.includes(p.species)?p.species:'dog', stage=formStage(p);
     const display=classic||p.hospital?p:{...p,wear:{...p.wear,toy:null}};
@@ -683,7 +707,7 @@
   // A biped uses two independently planted feet. During each half-cycle one
   // foot stays on the ground while the other swings forward and clears it.
   const biped=id=>id==='robot'||id==='mecha';
-  const mechanical=id=>['robot','mechdog','tank','drone','mecha'].includes(id);
+  const mechanical=id=>['robot','mechdog','tank','drone','mecha','mechdino','mechcrab','orb'].includes(id);
   function gait(distance,away=false){
     const phase=((distance%38)+38)%38/38;
     function foot(p,far){
@@ -1047,5 +1071,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={icon,say,askHTML,poseSrc,poseList,loadManifests,frameAnimator,celebrate:()=>{if(active&&active.celebrate)active.celebrate();},observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,say,askHTML,popup,closePopup,poseSrc,poseList,loadManifests,frameAnimator,celebrate:()=>{if(active&&active.celebrate)active.celebrate();},observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

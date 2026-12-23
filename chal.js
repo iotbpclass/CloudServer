@@ -117,7 +117,7 @@ function chalPetGet(redraw) {
   }, function () { if (sessionAlive(epoch)) CHALPET = { ep: epoch, id: id, pet: null }; });
   return null;
 }
-function chalBot(p) { return !!(p && ["robot", "mechdog", "tank", "drone", "mecha"].indexOf(p.species) >= 0); }
+function chalBot(p) { return !!(p && window.IOTPET && IOTPET.isBot(p)); }
 function chalSay(kind, d, redraw) {
   if (!window.PetRoom4B || !PetRoom4B.say) return "";
   var p = chalPetGet(redraw), bot = chalBot(p), seed = (d.level || "") + "|" + d.week + "|" + kind, key, topic = (d.paid && d.paid.skill && d.paid.skill.topic) || "";
@@ -129,8 +129,16 @@ function chalSay(kind, d, redraw) {
     var busy = kind === "det" ? (d.step > 1 || !!d.hint || !!(window.DETUI && DETUI.wrongLine)) : !!(window.WG && ((WG.w && WG.w.length) || WG.res));
     pose = busy ? "debug" : "help";
   } else pose = key === "done_learned" || key === "done_up" ? "celebrate" : "happy";
-  return PetRoom4B.askHTML(p, PetRoom4B.say(key, { bot: bot, topic: topic, seed: seed }), pose);
+  var text = PetRoom4B.say(key, { bot: bot, topic: topic, seed: seed });
+  // V9.1：一进来宠物先跳出来求助；刚过关再跳出来一次（重新打开已过关的案子不跳）
+  var caseKey = kind + "|" + (d.level || "") + "|" + d.week + "|" + (d.review ? "r" : "") + "|" + (p && p.id || "");
+  if (p && PetRoom4B.popup) {
+    if (!d.done) { CHALSEEN[caseKey] = 1; setTimeout(function () { PetRoom4B.popup(p, text, pose, "start|" + caseKey); }, 0); }
+    else if (CHALSEEN[caseKey] === 1) { CHALSEEN[caseKey] = 2; setTimeout(function () { PetRoom4B.popup(p, text, pose, "done|" + caseKey); }, 0); }
+  }
+  return PetRoom4B.askHTML(p, text, pose);
 }
+var CHALSEEN = {};
 
 /* ---------------- 🕵️ 代码侦探 ---------------- */
 var DET = null, DETUI = {};

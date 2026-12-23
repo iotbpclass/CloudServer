@@ -935,7 +935,7 @@ async function dailyLoad() {
   dailyDraw();
 }
 /* V9：每日 3 题 = 宠物来问你（学生是宠物的老师）。说的话在 pet-room.js 的 PetRoom4B.say */
-function dailyBot() { var p = DD && DD.pet; return !!(p && ["robot", "mechdog", "tank", "drone", "mecha"].indexOf(p.species) >= 0); }
+function dailyBot() { var p = DD && DD.pet; return !!(p && window.IOTPET && IOTPET.isBot(p)); }
 function dailySay(key, topic, seed, sum) {
   if (window.PetRoom4B && PetRoom4B.say) return PetRoom4B.say(key, { bot: dailyBot(), topic: topic, seed: (DD && DD.day || "") + "|" + seed, sum: sum });
   return topic || "";
@@ -946,6 +946,9 @@ function dailyAskText(q) {
   return dailySay(key, t, q.id || t);
 }
 function dailyReact(res, t) { return res ? dailySay(res, t, "r" + t + res) : ""; }
+function dailyPop(text, pose, kind) {
+  if (window.PetRoom4B && PetRoom4B.popup && DD && DD.pet) setTimeout(function () { if ($("dailyView")) PetRoom4B.popup(DD.pet, text, pose, kind + "|" + (DD.day || "") + "|" + (DD.pet.id || "")); }, 0);
+}
 function dailyAskHTML(text, pose) {
   if (window.PetRoom4B && PetRoom4B.askHTML) return PetRoom4B.askHTML(DD && DD.pet, text, pose);
   return '<div class="v9-ask"><span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span><div class="v9-bub">' + esc(text) + "</div></div>";
@@ -967,7 +970,9 @@ function dailyDraw(keep) {
     if (nRev) sum.push(dT("帮我复习了 " + nRev + " 个", "reviewed " + nRev + " with me"));
     if (nBad) sum.push(dT("有 " + nBad + " 个我学歪了", nBad + " I got mixed up"));
     var nUp = (DD.skills || []).filter(function (s) { return s.res === "up"; }).length;
-    if (sum.length) h += dailyAskHTML(dailySay("summary", "", "sum", sum.join(dT("，", " and "))), nNew || nUp ? "celebrate" : DD.score ? "happy" : "encourage");
+    var sumPose = nNew || nUp ? "celebrate" : DD.score ? "happy" : "encourage", sumText = !nNew && !nRev && nBad ? dT("呜，有 " + nBad + " 个我学歪了……明天再教我！", "Oops, I got " + nBad + " mixed up… teach me again tomorrow!") : sum.length ? dailySay("summary", "", "sum", sum.join(dT("，", " and "))) : (DD.score ? dT("谢谢主人，今天也有学到东西！", "Thanks! I learned something today!") : dT("没关系，明天再教我一次！", "That's okay — teach me again tomorrow!"));
+    if (sum.length) h += dailyAskHTML(sumText, sumPose);
+    if (DD.justDone) { DD.justDone = false; dailyPop(sumText, sumPose, "dailydone"); }
     var shown = {};
     (DD.review || []).forEach(function (q, i) {
       var sk = SK[q.week], react = sk && !shown[q.week] ? dailyReact(sk.res, q.topic || q.week) : ""; if (sk) shown[q.week] = 1;
@@ -979,6 +984,10 @@ function dailyDraw(keep) {
     });
     h += '<div class="empty" style="margin-top:10px">' + dT("今天的做完了，明天再来！", "Done for today — see you tomorrow!") + '</div><button class="btn wide ghost" onclick="go(\'#/s/pet\')">🐾 ' + dT("去看宠物", "Go to my pet") + "</button>";
     v.innerHTML = h; return;
+  }
+  if ((DD.qs || []).length && !DBUSY) {
+    var tops = [], seenT = {}; (DD.qs || []).forEach(function (q) { var t = q.topic || q.week; if (!seenT[t]) { seenT[t] = 1; tops.push("「" + t + "」"); } });
+    dailyPop(dailySay("daily_intro", tops.join(dT("、", ", ")), "intro"), "think", "dailystart");
   }
   var count=(DD.qs||[]).filter(function(_,i){return DANS[i]!=null && String(DANS[i]).trim();}).length;
   h+='<div class="g4-wire-progress" id="g4DailyProgress" role="status">'+dT("已答 ","Answered ")+count+" / "+(DD.qs||[]).length+'<div class="g4-meter"><i style="width:'+((DD.qs||[]).length?count/DD.qs.length*100:0)+'%"></i></div></div>';
@@ -1010,7 +1019,7 @@ async function dailySubmit(){
     var r=await sb.rpc("daily_submit",{p_answers:answers});
     if(!sessionAlive(epoch)||DD!==model||$("dailyView")!==view)return;
     if(r.error||!r.data||!r.data.ok)throw Error(r.error?friendlyDbError(r.error):r.data&&r.data.error||"Failed");
-    DD=r.data;DANS={};window.scrollTo(0,0);
+    DD=r.data;if(DD)DD.justDone=true;DANS={};window.scrollTo(0,0);
     if(DD.done&&typeof partsCheck==="function")partsCheck(true);
   }catch(e){
     if(sessionAlive(epoch)&&DD===model&&$("dailyView")===view){toast(dT("交卷结果未确认。请先重新载入核对。","Submission unconfirmed. Reload to check."),true);model.unconfirmed=true;}

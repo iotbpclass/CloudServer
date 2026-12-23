@@ -9,7 +9,14 @@
     mechdog:{nm:"机械狗", bot:1, main:"#F6A04D", light:"#FFE0B2", dark:"#8D4E1A", eye:"#40C4FF", scr:"#1B1B1B", acc:"#40C4FF"},
     tank:   {nm:"履带战车", bot:1, main:"#7FA05A", light:"#C5D9A8", dark:"#3F5A2A", eye:"#FFEB3B", scr:"#13261A", acc:"#FFB300"},
     drone:  {nm:"无人机", bot:1, main:"#ECEFF1", light:"#FFFFFF", dark:"#607D8B", eye:"#FF5252", scr:"#0D1B2A", acc:"#E53935"},
-    mecha:  {nm:"机甲战士", bot:1, main:"#6C5BB5", light:"#B9AEEA", dark:"#2E2366", eye:"#FF4081", scr:"#12061F", acc:"#FFD54F"}
+    mecha:  {nm:"机甲战士", bot:1, main:"#6C5BB5", light:"#B9AEEA", dark:"#2E2366", eye:"#FF4081", scr:"#12061F", acc:"#FFD54F"},
+    // V9.1 新增：只有新画风（C 批图片），没有手绘向量版
+    fox:     {nm:"小狐狸", img:1, main:"#E8743B", light:"#FCE3D2", dark:"#9C4317", nose:"#3A2618"},
+    penguin: {nm:"企鹅", img:1, main:"#7D7F8C", light:"#F3EEE6", dark:"#4A4C57", nose:"#F2A541"},
+    owl:     {nm:"猫头鹰", img:1, main:"#B98A5E", light:"#F1E2CC", dark:"#7A5634", nose:"#F2A541"},
+    mechdino:{nm:"机械恐龙", bot:1, img:1, main:"#D9C1A3", light:"#F4E9DA", dark:"#6B5B4B", eye:"#40E0D0", scr:"#1B1B1B", acc:"#40E0D0"},
+    mechcrab:{nm:"机械蟹", bot:1, img:1, main:"#D9C1A3", light:"#F4E9DA", dark:"#6B5B4B", eye:"#40E0D0", scr:"#1B1B1B", acc:"#40E0D0"},
+    orb:     {nm:"球形机器人", bot:1, img:1, main:"#D9C1A3", light:"#F4E9DA", dark:"#6B5B4B", eye:"#40E0D0", scr:"#1B1B1B", acc:"#40E0D0"}
   };
   var STAGE_BOT = ["零件包","原型机","测试版","量产版","终极型"];
   function isBot(p){ var k=p&&p.species; return !!(SP[k]&&SP[k].bot); }
@@ -17,7 +24,7 @@
   // 6.1 J05：EN 名字（LANG 是 index.html 的全域变数）
   var STAGE_BOT_EN = ["Parts kit","Prototype","Beta","Production model","Ultimate"];
   var STAGES_EN = ["Baby","Kid","Teen","Grown-up","IoT Engineer"];
-  var SP_EN = {dog:"Puppy",cat:"Kitten",rabbit:"Bunny",robot:"Mini robot",mechdog:"Robo dog",tank:"Tank bot",drone:"Drone",mecha:"Mecha warrior"};
+  var SP_EN = {dog:"Puppy",cat:"Kitten",rabbit:"Bunny",robot:"Mini robot",mechdog:"Robo dog",tank:"Tank bot",drone:"Drone",mecha:"Mecha warrior",fox:"Fox cub",penguin:"Penguin",owl:"Owl",mechdino:"Robo dino",mechcrab:"Robo crab",orb:"Orb bot"};
   function isEn(){ return typeof LANG!=="undefined" && LANG==="en"; }
   function stageName(p,i){ if(isEn()) return isBot(p)?STAGE_BOT_EN[i]:STAGES_EN[i]; return isBot(p)?STAGE_BOT[i]:STAGES[i][1]; }
   function spName(k){ return isEn() && SP_EN[k] ? SP_EN[k] : (SP[k]?SP[k].nm:k); }
@@ -209,6 +216,11 @@
   }
   function svg(pet, opt){
     injectCSS(); opt = opt || {};
+    if(pet && SP[pet.species] && SP[pet.species].img){
+      var s2 = opt.stage!==undefined ? opt.stage : (pet.stage!=null ? Number(pet.stage)||0 : stageOf(pet.xp||0)), z = opt.size||200;
+      s2 = Math.max(0, Math.min(4, s2));
+      return '<svg class="ipet m-'+(opt.mood||moodOf(pet))+'" viewBox="0 0 192 192" width="'+z+'" height="'+z+'" aria-hidden="true"><image href="assets/isometric/evolution/s'+s2+'/'+pet.species+'.webp" width="192" height="192"'+(moodOf(pet)==='weak'||moodOf(pet)==='hospital'?' style="filter:saturate(.5)"':'')+'/></svg>';
+    }
     var sp = SP[pet && pet.species] ? pet.species : "dog", c = SP[sp];
     var m = opt.mood || moodOf(pet), st = opt.stage!==undefined ? opt.stage : stageOf((pet && pet.xp) || 0);
     var sc = [0.72,0.8,0.88,0.95,1][st] || 1, w = (pet && pet.wear) || {};
