@@ -960,6 +960,42 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 
+
+/* V9.0 闯关路线 */
+body[data-p51-role=s] .sx-prog-n{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+body[data-p51-role=s] .sx-prog-n b{font-size:26px;line-height:1}body[data-p51-role=s] .sx-prog-n b.s{font-size:19px}
+body[data-p51-role=s] .sx-prog-n small{color:var(--ink3);font-size:13px}body[data-p51-role=s] .sx-dot{color:var(--ink3)}
+body[data-p51-role=s] .sx-total{margin-left:auto;color:var(--ink2);font-weight:700;font-size:13px}
+body[data-p51-role=s] .sx-prog-n .btn{margin-left:6px}
+body[data-p51-role=s] .sx-bar{height:10px;background:var(--panel2);border-radius:99px;margin:10px 0 6px;position:relative;overflow:hidden}
+body[data-p51-role=s] .sx-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+body[data-p51-role=s] .sx-bar .h{background:color-mix(in srgb,var(--accent) 30%,transparent)}body[data-p51-role=s] .sx-bar .d{background:#10b981}
+body[data-p51-role=s] .sx-leg{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--ink3)}
+body[data-p51-role=s] .sx-leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0}
+.k-basic .sx-ndot,.sx-leg .k-basic{background:#10b981;color:#fff}.k-challenge .sx-ndot,.sx-leg .k-challenge{background:#7c5cf0;color:#fff}
+.k-pending .sx-ndot,.sx-leg .k-pending{background:#fbbf24;color:#5b3d00}.k-absent .sx-ndot,.sx-leg .k-absent{background:#cbd5e1;color:#475569}
+.k-present .sx-ndot,.k-empty .sx-ndot{background:var(--panel2);color:var(--ink3)}
+body[data-p51-role=s] .sx-path{position:relative;padding:10px 12px}
+body[data-p51-role=s] .sx-line{position:absolute;left:34px;top:30px;bottom:30px;width:4px;background:repeating-linear-gradient(var(--line2) 0 8px,transparent 8px 14px)}
+body[data-p51-role=s] .sx-node{position:relative;display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:6px 0;text-align:left;color:var(--ink);cursor:pointer;font:inherit}
+body[data-p51-role=s] .sx-node:disabled{cursor:default}
+body[data-p51-role=s] .sx-ndot{width:44px;height:44px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;position:relative;z-index:1;border:3px solid var(--panel);box-shadow:0 2px 6px #0001}
+body[data-p51-role=s] .sx-ntx{min-width:0}body[data-p51-role=s] .sx-ntx b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[data-p51-role=s] .sx-ntx small{color:var(--ink3);font-size:12px}
+body[data-p51-role=s] .sx-node.lock .sx-ndot{background:var(--panel);color:var(--ink3);border:2px dashed var(--line2)}
+body[data-p51-role=s] .sx-node.lock b{color:var(--ink3)}
+body[data-p51-role=s] .sx-node.cur{margin-left:-7px;padding:10px 0}
+body[data-p51-role=s] .sx-node.cur .sx-ndot{width:58px;height:58px;font-size:14px;background:var(--accent)!important;color:#fff!important;box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 22%,transparent),0 0 16px color-mix(in srgb,var(--accent) 45%,transparent);animation:sxGlow 2.2s ease-in-out infinite}
+@keyframes sxGlow{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 14%,transparent),0 0 22px color-mix(in srgb,var(--accent) 55%,transparent)}}
+@media(prefers-reduced-motion:reduce){body[data-p51-role=s] .sx-node.cur .sx-ndot{animation:none}}
+body[data-p51-role=s] .sx-node.cur b{font-size:16px}
+body[data-p51-role=s] .sx-pet{position:absolute;left:44px;top:-14px;width:40px;height:40px;pointer-events:none;z-index:2}
+body[data-p51-role=s] .sx-pet svg,body[data-p51-role=s] .sx-pet img{width:40px;height:40px}
+body[data-p51-role=s] .sx-ndetail{margin:0 0 8px 56px}
+body[data-p51-role=s] .sx-ndetail .st-growth-detail{border:2px solid var(--accent);border-radius:16px;background:var(--panel)}
+body[data-p51-role=s] .sx-ndetail .st-kicker{display:none}
+body[data-p51-role=s] .sx-more{margin:2px 0 4px 56px;background:none;border:0;color:var(--accent);font-weight:800;font-size:13px;cursor:pointer;padding:4px 0}
+body[data-p51-role=s] .sx-first{margin:4px 0 4px 56px;font-size:13px}
 /* ===== V9.0 学生设计语言（照「今日」：一行搞定、面板 + 列表、不浪费空间） ===== */
 body[data-p51-role=s] .sx-who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:2px 2px 10px;font-size:13.5px;min-width:0}
 body[data-p51-role=s] .sx-who b{font-size:17px}
@@ -5764,6 +5800,66 @@ function growthMapHTML(P,cur) {
   h+='<div class="st-growth-legend">'+["basic","challenge","pending","present","absent","empty"].map(function(k){var labels={basic:"✓ "+studentText("基础","Basic"),challenge:"★ "+studentText("挑战","Challenge"),pending:"○ "+studentText("待检查","Pending"),present:"• "+studentText("出席","Attended"),absent:"– "+studentText("缺席","Absent"),empty:"· "+studentText("还没上 / 没记录","Not yet / no record")};return '<span class="st-week-state st-'+k+'">'+esc(labels[k])+'</span>';}).join("")+'<span class="st-week-state sx-skipl">'+studentText("斜线 = 这一课今年不上","Striped = lesson not taught this year")+'</span></div><div id="stGrowthDetail">'+growthDetailHTML(selected,P[selected])+'</div></section>';
   return h;
 }
+
+/* ---------- V9.0 成长：闯关路线 ----------
+   共几课 / 下两课：时间表算（my_path，setup_v9_path.sql）；已上：这个班上过的课；状态：学生自己的进度 */
+async function stuPathLoad() {
+  if (!ME || ME.role !== "student") return;
+  var epoch = SESSION_EPOCH;
+  if (STU.path && STU.path.ep === epoch && Date.now() - STU.path.at < 300000) return;
+  try { var r = await sb.rpc("my_path"); if (r.error || !r.data || !sessionAlive(epoch)) return; STU.path = Object.assign({ at: Date.now(), ep: epoch }, r.data); } catch (e) { return; }
+  var box = $("sxPath"); if (box && location.hash === "#/s/progress") box.innerHTML = stuPathHTML(S.progress || {}, ME.class_week || "W1", STU.path);
+}
+function stuPathHTML(P, cur, D) {
+  D = D || {}; var held = D.held || {}, st = {};
+  var past = WEEKS.filter(function (w) { var p = P[w]; return held[w] || (p && (p.attend || p.complete || p.pending)); });
+  if (cur && past.indexOf(cur) < 0 && WEEKS.indexOf(cur) >= 0) past.push(cur);
+  past.sort(function (a, b) { return weekNum(a) - weekNum(b); });
+  var nexts = (D.next || []).map(function (x) { return x.w; }).filter(function (w) { return w && w !== cur && past.indexOf(w) < 0; });
+  if (!nexts.length && cur) { var n = weekNum(cur); for (var k = n + 1; k <= 36 && nexts.length < 2; k++) nexts.push("W" + k); }
+  nexts = nexts.slice(0, 2);
+  var done = past.filter(function (w) { return completeRank((P[w] || {}).complete) >= 1; }).length;
+  var heldN = Object.keys(held).length || past.length, total = D.total;
+  var pct = total ? Math.min(100, Math.round(done * 100 / total)) : 0, pctH = total ? Math.min(100, Math.round(heldN * 100 / total)) : 0;
+  var h = '<section class="sx-panel sx-prog"><div class="sx-prog-n"><b>' + done + '</b><small>' + studentText("课完成", " done") + '</small><span class="sx-dot">·</span><b class="s">' + heldN + '</b><small>' + studentText("课已上", " held") + '</small>'
+    + (total ? '<span class="sx-total">' + studentText("共 " + total + " 课", total + " lessons") + "</span>" : "") + '<button class="btn ghost sm" id="stPageRefresh" onclick="STU.path=null;studentRefreshPage(\'progress\')" aria-label="' + studentText("刷新", "Refresh") + '">↻</button></div>'
+    + (total ? '<div class="sx-bar"><i class="h" style="width:' + pctH + '%"></i><i class="d" style="width:' + pct + '%"></i></div>' : "")
+    + '<div class="sx-leg"><span><i class="k-basic"></i>' + studentText("完成", "Done") + '</span><span><i class="k-challenge"></i>' + studentText("挑战", "Challenge") + '</span><span><i class="k-pending"></i>' + studentText("等检查", "Pending") + '</span><span><i class="k-absent"></i>' + studentText("缺席", "Absent") + "</span></div></section>";
+  var open = STU.pathOpen, more = !!STU.pathMore, SHOW = 6;
+  function node(w, kind) {
+    var p = P[w] || {}, g = growthState(p), topic = topicOf(ME.level, w) || w;
+    var cls = kind === "lock" ? "lock" : kind === "cur" ? "cur k-" + g.key : "k-" + g.key;
+    var sub = kind === "lock" ? (kind2[w] || "") : kind === "cur" ? studentText("现在上到这里", "You are here") + (g.key === "empty" || g.key === "present" ? studentText(" · 还没交", " · not handed in") : " · " + g.label) : g.label + (g.key === "absent" ? studentText(" · 可以在家补交", " · you can hand in from home") : "");
+    var dot = kind === "lock" ? "🔒" : kind === "cur" ? esc(w) : g.icon;
+    var b = '<button type="button" class="sx-node ' + cls + '"' + (kind === "lock" ? " disabled" : ' onclick="STU.pathOpen=STU.pathOpen===\'' + w + '\'?null:\'' + w + '\';$(\'sxPath\').innerHTML=stuPathHTML(S.progress||{},ME.class_week||\'W1\',STU.path)"') + '><span class="sx-ndot">' + dot + "</span>"
+      + (kind === "cur" ? '<span class="sx-pet" id="sxPet"></span>' : "") + '<span class="sx-ntx"><b>' + (kind === "cur" ? "" : esc(w) + " ") + esc(topic) + "</b><small>" + esc(sub) + "</small></span></button>";
+    if (open === w && kind !== "lock") b += '<div class="sx-ndetail">' + growthDetailHTML(w, p) + "</div>";
+    return b;
+  }
+  var kind2 = {}; if (nexts[0]) kind2[nexts[0]] = studentText("下一课", "Next lesson"); if (nexts[1]) kind2[nexts[1]] = studentText("下下一课", "After that");
+  var older = past.filter(function (w) { return w !== cur; }).reverse();
+  var showOlder = more ? older : older.slice(0, SHOW);
+  h += '<section class="sx-panel sx-path"><div class="sx-line"></div>'
+    + nexts.slice().reverse().map(function (w) { return node(w, "lock"); }).join("")
+    + (cur ? node(cur, "cur") : "")
+    + showOlder.map(function (w) { return node(w, "past"); }).join("")
+    + (older.length > SHOW ? '<button type="button" class="sx-more" onclick="STU.pathMore=!STU.pathMore;$(\'sxPath\').innerHTML=stuPathHTML(S.progress||{},ME.class_week||\'W1\',STU.path)">' + (more ? studentText("▴ 收起", "▴ Show less") : studentText("▾ 再往前 " + (older.length - SHOW) + " 课", "▾ " + (older.length - SHOW) + " earlier lessons")) + "</button>" : "")
+    + (!older.length ? '<div class="muted sx-first">' + studentText("这是你的第一步，加油！", "This is your first step!") + "</div>" : "")
+    + "</section>";
+  setTimeout(stuPathPet, 0);
+  return h;
+}
+async function stuPathPet() {
+  var el = $("sxPet"); if (!el || !ME || ME.role !== "student") return;
+  var p = typeof v861PetData === "function" ? v861PetData() : null;
+  if (!p && !STU.pathPetTried) {
+    STU.pathPetTried = true;   // 宠物从 social_home 拿（只读，不会触发饥饿、奖励）
+    try { var r = await sb.rpc("social_home"); if (!r.error && r.data && r.data.ok) STU.v861Pet = { ep: SESSION_EPOCH, id: ME.id, at: Date.now(), pet: r.data.my_pet || null }; } catch (e) {}
+    p = typeof v861PetData === "function" ? v861PetData() : null;
+  }
+  el = $("sxPet"); if (!el || !p || typeof IOTPET === "undefined") return;
+  try { el.innerHTML = IOTPET.svg(p, { size: 40 }); } catch (e) {}
+}
 function growthSelect(w) {
   if(WEEKS.indexOf(w)<0 || !S || !ME) return;
   STU.growthWeek=w;
@@ -5797,14 +5893,12 @@ function stuProgress() {
     else if (n === weekNum(cur) && !p0.attend) continue;
     else break;
   }
-  var h = whoHTML() + progSeg("p") + '<div class="sx-title"><h1>📊 ' + esc(tx("my_progress")) + '</h1><button class="btn ghost sm" id="stPageRefresh" onclick="studentRefreshPage(\'progress\')" aria-label="' + studentText("刷新进度","Refresh progress") + '">↻</button></div>';
-  h += '<section class="p53-growth-stats" aria-label="'+studentText("学习记录概览","Learning record overview")+'">' + [
-    ["chart",att,tx("attended")],["check",done,tx("done")],["puzzle",chal,studentText("挑战完成","Challenges checked")],["clipboard",streak,studentText("连续出席（堂）","Classes in a row")]
-  ].map(function(x){return '<div><span class="ui-glyph" data-ui-icon="'+x[0]+'" aria-hidden="true"></span><b>'+x[1]+'</b><small>'+esc(x[2])+'</small></div>';}).join("")+'</section>'+growthMapHTML(P,cur);
-  if (!rows.length) h += '<div class="card">' + emptyState("none", tx("no_rec"), studentText("上课交了 Code、老师记了出席，这里就会有。", "It fills up once you hand in code in class.")) + "</div>";
+  var h = whoHTML() + progSeg("p") + '';   // V9.0：标题拿掉（上面分页已经写「进度」），刷新放进进度卡
+  h += '<div id="sxPath">' + stuPathHTML(P, cur, STU.path) + '</div>';   // V9.0 闯关路线（换掉 36 格成长地图）
   h += '<div id="repStu"></div>';   // V9.0：下面那串「每周一张卡」跟成长地图重复，拿掉了（点地图上的周就看得到）
   $("app").innerHTML = h + '<div id="quizPast"></div>';
   countUp($("app"));
+  stuPathLoad();
   if (typeof repStuFill === "function") repStuFill();
   quizPastCard();
 }
