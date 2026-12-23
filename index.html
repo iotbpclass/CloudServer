@@ -3953,6 +3953,9 @@ async function pushOnFn() {
     var perm = await Notification.requestPermission();
     if (perm !== "granted") { alertBox("你没有允许通知。要在浏览器设定里打开这个网站的通知。"); return; }
     var reg = await navigator.serviceWorker.ready;
+    // 换过推播钥匙：旧的订阅先拿掉，才订得了新的
+    var old = await reg.pushManager.getSubscription();
+    if (old) { await sb.from("push_subs").delete().eq("endpoint", old.endpoint); await old.unsubscribe(); }
     var sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(CFG.VAPID_PUBLIC_KEY) });
     var j = sub.toJSON();
     var r = await sb.from("push_subs").upsert({ endpoint: j.endpoint, sub: j }, { onConflict: "endpoint" });
