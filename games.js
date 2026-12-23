@@ -1402,3 +1402,49 @@ async function ptDo(a) {
   if (r.error || !r.data.ok) { toast(r.error ? friendlyDbError(r.error) : r.data.error, true); return; }
   var d = r.data; $("ptRes").innerHTML = "🐾 " + esc(d.name) + "：健康 <b>" + d.hp + "%</b>" + (d.hospital ? " · 🏥 住院中" : "") + " · ⚡ " + d.bones + "　→ 用这个学生登入看看";
 }
+
+/* =================================================================
+   老师：🧠 宠物技能（V9.2）—— 全班宠物记得哪几周。只读，setup_v92_teacher_skills.sql
+   ================================================================= */
+var PSK = { cid: "" };
+async function pagePetSkills() {
+  var list = T.classes.filter(function (c) { return !c.archived && !c.demo; });
+  if (!PSK.cid || !findClass(PSK.cid)) {
+    var live = list.filter(function (c) { return typeof inClassToday === "function" && inClassToday(c); })[0];
+    PSK.cid = live ? live.id : (list.length ? list[0].id : "");
+  }
+  var ip = infoPair("学生每学会一周（每日 3 题、当堂问答答对，或侦探、接线过关），宠物就学会那一周的技能。<br>复习间隔 1 → 3 → 7 → 14 → 30 天：🟢 记得、🟡 快忘了（到期了）、⚪ 忘了（过期 3 天）、空白 = 还没学会。<br>看哪一周很多人🟡⚪，上课就可以先复习那一周。这一页只能看，不会改任何资料。");
+  var h = moreSeg("petskills") + '<div class="row" style="margin-top:6px"><h1>🧠 宠物技能</h1>' + ip.btn + "</div>" + ip.box;
+  h += '<div class="chips" style="margin:8px 0">' + list.map(function (x) { return '<button class="chip' + (x.id === PSK.cid ? " on" : "") + '" onclick="PSK.cid=' + jsq(x.id) + ';pagePetSkills()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
+  h += '<div id="pskMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  $("app").innerHTML = h;
+  if (!PSK.cid) { $("pskMain").innerHTML = '<div class="card"><div class="empty">还没有班。</div></div>'; return; }
+  var cid = PSK.cid, epoch = SESSION_EPOCH, r;
+  try { r = await sb.rpc("teacher_pet_skills", { p_class: cid }); } catch (e) { r = { error: e }; }
+  if (!sessionAlive(epoch) || PSK.cid !== cid || !$("pskMain")) return;
+  if (r.error || !r.data || !r.data.ok) { $("pskMain").innerHTML = '<div class="card"><div class="err">' + esc(r.error ? friendlyDbError(r.error) : (r.data && r.data.error) || "读不到") + '</div><div class="muted" style="margin-top:6px">如果是「找不到函数」，要先在 Supabase 跑 setup_v92_teacher_skills.sql。</div></div>'; return; }
+  $("pskMain").innerHTML = pskDraw(r.data);
+}
+function pskDraw(d) {
+  var W = d.weeks || [], S = d.students || [], n = S.length;
+  if (!n) return '<div class="card"><div class="empty">这个班还没有学生。</div></div>';
+  var dot = { ok: "🟢", soon: "🟡", gone: "⚪" };
+  // 1) 每周全班：记得几个人，最需要复习的排前面
+  var worst = W.map(function (w) { return { w: w, need: w.soon + w.gone, none: n - w.ok - w.soon - w.gone }; })
+    .filter(function (x) { return x.need > 0; }).sort(function (a, b) { return b.need - a.need; }).slice(0, 3);
+  var h = '<div class="card"><h3 style="margin-top:0">📌 建议先复习</h3>';
+  h += worst.length ? worst.map(function (x) { return '<div class="row" style="justify-content:space-between;gap:8px;padding:4px 0"><span><b>' + esc(x.w.week) + "</b> " + esc(x.w.topic) + '</span><span class="muted">🟡 ' + x.w.soon + " ⚪ " + x.w.gone + " / " + n + " 人</span></div>"; }).join("")
+    : '<div class="muted">全班的宠物都还记得，没有要复习的周。</div>';
+  h += "</div>";
+  // 2) 表格：学生 × 周
+  h += '<div class="card"><h3 style="margin-top:0">' + esc(d.class) + " · " + esc(d.level) + " · 上到 " + esc(d.week) + '</h3><div class="psk-wrap"><table class="psk"><tr><th class="l">学生</th><th>🧠</th>'
+    + W.map(function (w) { return '<th title="' + esc(w.topic) + '">' + esc(w.week) + "</th>"; }).join("") + "</tr>";
+  S.forEach(function (s) {
+    var pet = s.pet ? esc(s.pet.name) + ' <small class="muted">' + esc(IOTPET.spName(s.pet.species)) + "</small>" : '<small class="muted">（还没领养）</small>';
+    h += '<tr><td class="l"><b>' + esc(s.name) + "</b><br>" + pet + "</td><td>" + (s.learned || 0) + "</td>"
+      + W.map(function (w) { var st = (s.cells || {})[w.week]; return '<td class="psk-' + (st || "none") + '">' + (dot[st] || "") + "</td>"; }).join("") + "</tr>";
+  });
+  h += '<tr class="psk-sum"><td class="l">记得的人</td><td></td>' + W.map(function (w) { return "<td>" + w.ok + "/" + n + "</td>"; }).join("") + "</tr></table></div>";
+  h += '<div class="muted" style="margin-top:8px">🟢 记得　🟡 快忘了　⚪ 忘了　空白 = 还没学会　·　🧠 = 一共学会几个技能（各 Level 加起来）</div></div>';
+  return h;
+}

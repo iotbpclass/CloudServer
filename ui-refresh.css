@@ -2023,3 +2023,11 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 @keyframes v91-up{from{opacity:0;transform:translateY(24px) scale(.92)}}
 .v91-pop.v91-still,.v91-pop.v91-still .v91-pop-card{animation:none}
 @media(prefers-reduced-motion:reduce){.v91-pop,.v91-pop-card{animation:none}}
+
+/* V9.2 老师：宠物技能表 */
+.psk-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.psk{border-collapse:collapse;font-size:13px;min-width:100%}
+.psk th,.psk td{border:1px solid var(--line,#e5e7eb);padding:4px 6px;text-align:center;white-space:nowrap}
+.psk th.l,.psk td.l{text-align:left;position:sticky;left:0;background:var(--panel,#fff);z-index:1}
+.psk td.psk-soon{background:#fffbeb}.psk td.psk-gone{background:#f1f5f9}
+.psk tr.psk-sum td{font-weight:600;background:var(--panel2,#f8fafc)}

@@ -1800,7 +1800,7 @@ function stuPinSheet() {
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
   if (p === "code") return "classes";
-  if (["games", "stars", "play", "quiz", "prac", "chal", "pets", "friends"].indexOf(p) >= 0) return "quiz";
+  if (["games", "stars", "play", "quiz", "prac", "chal", "pets", "petskills", "friends"].indexOf(p) >= 0) return "quiz";
   if (p === "precheck" || p === "tests") return "settings";
   if (p === "inv") return "takehome";
   if (p === "course") return "files";
@@ -1884,7 +1884,7 @@ function teacherPendingHTML(codeOnly) {
 }
 // 教师二级导航：课堂、互动、设定、运营。保留原页面路由。
 function moreSeg(active) {
-  var groups = [[["classes", "🏫 控制中心"], ["code", "📥 Code 检查"]], [["quiz", "📝 问答"], ["prac", "✏️ 语法练习"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["inv", "🧰 零件库存"]]];
+  var groups = [[["classes", "🏫 控制中心"], ["code", "📥 Code 检查"]], [["quiz", "📝 问答"], ["prac", "✏️ 语法练习"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["petskills", "🧠 宠物技能"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["inv", "🧰 零件库存"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
   var pending = teacherClassPending();
@@ -5432,7 +5432,7 @@ async function pagePrecheck() {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", sched: "pageSchedule", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", prac: "pagePrac", chal: "pageChal", pets: "pagePetShop", friends: "pageFriends", tests: "pageTests", inv: "pageInv", course: "pageCourse" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var TEACHER_PAGES = (function () { var m = { classes: "pageClasses", sched: "pageSchedule", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", prac: "pagePrac", chal: "pageChal", pets: "pagePetShop", petskills: "pagePetSkills", friends: "pageFriends", tests: "pageTests", inv: "pageInv", course: "pageCourse" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页
