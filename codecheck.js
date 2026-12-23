@@ -239,6 +239,8 @@ async function ccVerify(id) {
   res.innerHTML = ccResultHTML(id, r, { copy: !!(st && st.editing && code !== st.orig) });
   if (st && st.ed) st.ed.setDiagnostics(r.ok ? (r.diagnostics || []).filter(function (d) { return d.main; }) : []);
   if (r.ok) ccSaveResult(id, r, !!(st && st.editing && code !== st.orig));
+  // V8.8.8：编译通过 → 自动存进学生的「我的 Code」（测试副本改过的就存改好的版本）
+  if (r.ok && r.status === "pass" && typeof teacherSaveCode === "function") teacherSaveCode(id, code, !!(st && st.editing && code !== st.orig));
   ccRemDraw(id);
 }
 function ccResultHTML(id, r, o) {

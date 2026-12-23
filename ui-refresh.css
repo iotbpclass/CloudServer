@@ -2106,3 +2106,16 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
 .dark .v87-login .card.login .btn.v87-go{color:#14111f}
 .v87-login .card.login>label::before{background:var(--v87)}
 .dark .v87-login .card.login>label::before{color:#14111f}
+
+/* V8.8.8 成品照片：老师挑进月报 + 学生管理 📷 照片 */
+.v888-ph{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.v888-ph figure{margin:0;display:flex;flex-direction:column;gap:6px;width:150px}
+.v888-ph img{width:150px;height:112px;object-fit:cover;border-radius:10px;border:1px solid var(--line,#e3e6ee);background:var(--soft,#f3f4f8);display:block}
+.v888-star{justify-content:center;white-space:nowrap}
+.v888-star.on{background:#fff4cc;border-color:#f0c64a;color:#8a5a00}
+html[data-theme=dark] .v888-star.on{background:#4a3a0e;border-color:#a8822a;color:#ffd978}
+.v888-wk{border-top:1px solid var(--line,#e3e6ee);padding-top:8px;margin-top:10px}
+.v888-wk h3{margin:0 0 4px;font-size:15px}
+.v888-sub{margin:4px 0 6px}
+.v888-tag{font-size:11px;padding:1px 7px;margin-left:4px;vertical-align:1px}
+@media (max-width:520px){.v888-ph figure{width:calc(50% - 5px)}.v888-ph img{width:100%;height:auto;aspect-ratio:4/3}}
