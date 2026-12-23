@@ -9,7 +9,7 @@ window.IOT_CONFIG = {
   GOOGLE_CLIENT_ID: "1038326109303-fsgcumt5lqnkb7lcpoqp1oo1kdhaorka.apps.googleusercontent.com",
 
   // 推播用的公开钥匙（跟 Edge Function 的 VAPID_PUBLIC_KEY 一样）
-  VAPID_PUBLIC_KEY: "BNumU90Qlgs_gBYwj7SaNLWfmS4U5qi0mVyiAbISpr9ckseNYN3gJivzo8G_VIMi-IedUedw9163CG-zJGJxuC4",
+  VAPID_PUBLIC_KEY: "BLbqE4edg4bm5Lzf8cGounW1w1SBsEqbDN5P7K4qrDjvVSjH9qtbDCO_C4qXgv06jyDuIgpCi9V0qBm3H6Ccvy4",
 
   // 给家长的 WhatsApp 开头用的称呼
   TEACHER_NAME: "林老师",
