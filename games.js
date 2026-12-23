@@ -672,7 +672,7 @@ function petDraw(){
   h+='</div>';
   if(PTAB!=='food') h+='<div class="rules" id="psEmpty" hidden>'+cT('没有符合的东西。换个名字，或按「全部」。','Nothing matches. Try another name or tap "All".')+'</div>';
   if(splitLayout) h+='</div></section></div><section class="v842-records">';
-  h+=petGrowthHTML(p)+petSkillsHTML(p)+(window.INVENT&&!PEDIT&&!p.hospital?'<div id="invSlot">'+INVENT.shopHTML(p.name)+'</div>':'');
+  h+=petGrowthHTML(p)+petSkillsHTML(p)+(window.INVENT&&!PEDIT&&!p.hospital?'<div id="invSlot">'+INVENT.shopHTML(p.name)+'</div><div id="mvSlot">'+INVENT.movesHTML(p.name)+'</div>':'');
   if(typeof bondBar==='function') h+=bondBar(p);
   h+='<div class="log"><b>📖 '+cT(esc(p.name)+' 的日记',esc(p.name)+"'s diary")+'</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(petLogText(x.msg))+'</div>'; }).join('')+'</div>';
   h+='<div class="rules">'+cT('<b>怎样照顾它？</b><br>🧠 <b>教它</b>：📝 每日 3 题、当堂问答答对，它就学会那一周的技能；学会 3 / 8 / 16 / 28 个就长大。学会的要复习，不然会慢慢忘记（不会扣健康）。<br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！','<b>How to look after it</b><br>🧠 <b>Teach it</b>: right answers in Daily 3 and class quizzes teach it that week\'s skill; it grows at 3 / 8 / 16 / 28 skills. Review them or it slowly forgets (no health loss).<br>⚡ <b>Earn energy</b>: 📝 Daily 3 (+3 per right answer), 🕵️ detective / 🔌 wiring (+20 on first try), ✅ project check (basic +30, each challenge +20), 📝 class quiz (+3 per right answer), ⭐ mini games (1 star = 10)<br>❤️ <b>Health</b>: −3% hunger each day; food brings it back; beating a mini-game Boss +10%, passing a project challenge +10%<br>💔 Losing a mini-game Boss −10%; each wrong answer in a class Boss battle −3%, a Boss explosion −10%<br>🏥 At 0% health it goes to hospital: get 2 right in Daily 3, pass one detective / wiring challenge, or beat a mini-game Boss to bring it home<br>🏠 Energy also buys wallpaper, furniture, beds and rugs — decorate the room your way<br>😊 Mistakes in Daily 3, detective, wiring and practice never cost health — try freely!')+'</div>';
@@ -684,19 +684,20 @@ function petDraw(){
   if(window.INVENT&&!p.hospital){
     if(INVENT.state.list) INVENT.attach(v,!!PEDIT);
     if(!INVENT.state.busy){ INVENT.state.busy=true; var ep=SESSION_EPOCH;
-      INVENT.load().then(function(){ INVENT.state.busy=false; if(ep!==SESSION_EPOCH||location.hash!=='#/s/pet')return; var slot=document.getElementById('invSlot'); if(slot) slot.innerHTML=INVENT.shopHTML(p.name); INVENT.attach(document.getElementById('petView'),!!PEDIT); }, function(){ INVENT.state.busy=false; });
+      Promise.all([INVENT.load(),INVENT.loadMoves()]).then(function(){ INVENT.state.busy=false; var ms=document.getElementById('mvSlot'); if(ms&&ep===SESSION_EPOCH) ms.innerHTML=INVENT.movesHTML(p.name); if(ep!==SESSION_EPOCH||location.hash!=='#/s/pet')return; var slot=document.getElementById('invSlot'); if(slot) slot.innerHTML=INVENT.shopHTML(p.name); INVENT.attach(document.getElementById('petView'),!!PEDIT); }, function(){ INVENT.state.busy=false; });
     }
   }
 }
 function petPoke(){
   var p=PD && PD.pet; if(!p || location.hash!=="#/s/pet") return;
+  if(window.SPRING&&!p.hospital) SPRING.squash(document.querySelector('#petEl .p5-sprite'),0.2);   // V8.9.2 点一下压扁回弹
   var fx=(typeof socPoke==='function' && !p.hospital && IOTPET.moodOf(p)!=='weak') ? socPoke(p) : null;
   PSAY=p.hospital?'Zzz……':IOTPET.moodOf(p)==='weak'?cT('好累……','So tired…'):(fx&&fx.say)||PSOUND[p.species]; PMOOD=fx&&fx.mood||null;
   var view=document.getElementById('petView'), el=document.getElementById('petEl'), room=view&&view.querySelector('.room'), epoch=SESSION_EPOCH;
   if(!room||!el)return;
   var say=room.querySelector('.say');if(!say){say=document.createElement('div');say.className='say';room.appendChild(say);}say.textContent=PSAY;
   clearTimeout(PSAYT);PSAYT=setTimeout(function(){if(!sessionAlive(epoch)||location.hash!=="#/s/pet")return;PSAY=null;PMOOD=null;var current=document.getElementById('petView'),bubble=current&&current.querySelector('.room .say');if(bubble)bubble.remove();var actor=document.getElementById('petEl'),old=actor&&actor.querySelector('svg');if(old&&old.classList.contains('m-smug')&&PD&&PD.pet)old.outerHTML=IOTPET.svg({...PD.pet,wear:{...PD.pet.wear,toy:null}},{size:300});},1600);
-  if(!p.hospital){if(PMOOD){var old=el.querySelector('svg');if(old)old.outerHTML=IOTPET.svg({...p,wear:{...p.wear,toy:null}},{size:300,mood:PMOOD});}var sv=el.querySelector('svg'),anim=(fx&&fx.anim)||'jump';if(sv){sv.classList.remove('jump','spin');void sv.getBoundingClientRect();sv.classList.add(anim);}if(window.PetRoom4B)PetRoom4B.react(anim);
+  if(!p.hospital){if(PMOOD){var old=el.querySelector('svg');if(old)old.outerHTML=IOTPET.svg({...p,wear:{...p.wear,toy:null}},{size:300,mood:PMOOD});}var sv=el.querySelector('svg'),anim=(fx&&fx.anim)||'jump';if(sv){sv.classList.remove('jump','spin');void sv.getBoundingClientRect();sv.classList.add(anim);}if(window.PetRoom4B)(window.INVENT&&INVENT.maybeDance()||PetRoom4B.react(anim));
     for(var i=0;i<3;i++){var hh=document.createElement('div');hh.className='hearts-fly';hh.textContent='💛';hh.style.setProperty('--dx',((i-1)*50)+'px');hh.style.animationDelay=(i*0.12)+'s';room.appendChild(hh);setTimeout(function(x){return function(){x.remove();};}(hh),1500);}
   }
 }
@@ -759,12 +760,22 @@ function petHookEdit(){
     try{ svg.setPointerCapture(e.pointerId); }catch(err){}
     e.preventDefault();
   };
+  // V8.9.2 弹弹的手感：拉到墙边 / 撞到别的家具还可以再拉一点（橡皮筋），放手弹回最后能放的位置
   svg.onpointermove=function(e){
     if(!PDRAG) return;
-    var r=PEDIT.room[PDRAG.i], q=petClampPos(r.id, PDRAG.ox+(e.clientX-PDRAG.sx)*PDRAG.k, PDRAG.oy+(e.clientY-PDRAG.sy)*PDRAG.k);
-    if(!q)return; r.x=q[0]; r.y=q[1]; PDRAG.el.setAttribute('transform','translate('+r.x+' '+r.y+')');
+    var r=PEDIT.room[PDRAG.i], rx=PDRAG.ox+(e.clientX-PDRAG.sx)*PDRAG.k, ry=PDRAG.oy+(e.clientY-PDRAG.sy)*PDRAG.k, q=petClampPos(r.id, rx, ry);
+    if(q){ r.x=q[0]; r.y=q[1]; }
+    var SP=window.SPRING, dx=SP?SP.rubber(rx-r.x,36):0, dy=SP?SP.rubber(ry-r.y,28):0;
+    PDRAG.dx=dx; PDRAG.dy=dy; PDRAG.el.setAttribute('transform','translate('+(r.x+dx)+' '+(r.y+dy)+')');
   };
-  svg.onpointerup=svg.onpointercancel=function(){ if(PDRAG){ PDRAG=null; petDraw(); } };
+  svg.onpointerup=svg.onpointercancel=function(){
+    if(!PDRAG) return;
+    var d=PDRAG, r=PEDIT.room[d.i], SP=window.SPRING;
+    if(SP&&(Math.abs(d.dx||0)>0.5||Math.abs(d.dy||0)>0.5)){
+      PDRAG=null;
+      SP.animate2(d.dx,d.dy,0,0,function(x,y){ d.el.setAttribute('transform','translate('+(r.x+x)+' '+(r.y+y)+')'); },function(){ if(PEDIT) petDraw(); },{k:260,c:12});
+    } else { PDRAG=null; petDraw(); }
+  };
 }
 function petNudge(dx,dy){ if(PET_ACTION||!PEDIT)return; var r=PEDIT.room[PEDIT.sel]; if(!r) return; var pos=PetRoom4B.layout(PEDIT.room,slotOf,IOTPET.isBot(PD.pet))[PEDIT.sel], q=petClampPos(r.id, pos.x+dx, pos.y+dy); if(!q){toast("位置已被占用 / Space occupied");return;} r.x=q[0]; r.y=q[1]; petDraw(); }
 function petToFront(){ if(PET_ACTION||!PEDIT)return; var r=PEDIT.room.splice(PEDIT.sel,1)[0]; PEDIT.room.push(r); PEDIT.sel=PEDIT.room.length-1; petDraw(); }

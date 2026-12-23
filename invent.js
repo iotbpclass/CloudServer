@@ -96,24 +96,35 @@
     layer.querySelectorAll(".inv-place").forEach(function (el) { drag(el, layer, !!edit); scale(el); });
   }
   function scale(el) { var y = parseFloat(el.style.top) || 75; el.style.setProperty("--s", String(0.7 + Math.max(0, Math.min(1, (y - 50) / 47)) * 0.35)); el.style.zIndex = String(Math.round(y)); }
+  // 拖：拉出范围有橡皮筋阻力，放手弹回范围里，落地压扁一下（SPRING 在 spring.js）
+  var BX = [6, 94], BY = [52, 98];
+  function clampv(v, b) { return Math.max(b[0], Math.min(b[1], v)); }
   function drag(el, layer, edit) {
-    var on = false, sx, sy, ox, oy, moved = false;
+    var on = false, sx, sy, ox, oy, moved = false, rx = 0, ry = 0, sp = null;
+    var SP = window.SPRING;
+    function put(x, y) { el.style.left = x + "%"; el.style.top = y + "%"; scale(el); }
     el.addEventListener("pointerdown", function (e) {
       if (e.button) return;
-      if (!edit) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); return; }   // 平时点一下只会跳一下；要搬去别的地方按「布置」
-      on = true; moved = false; sx = e.clientX; sy = e.clientY; ox = parseFloat(el.style.left); oy = parseFloat(el.style.top);
+      if (!edit) { if (SP) SP.squash(el, 0.22); return; }   // 平时点一下只会弹一下；要搬去别的地方按「布置」
+      if (sp) { sp.stop(); sp = null; }
+      on = true; moved = false; sx = e.clientX; sy = e.clientY; ox = parseFloat(el.style.left); oy = parseFloat(el.style.top); rx = ox; ry = oy;
       try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add("dragging"); e.preventDefault();
     });
     el.addEventListener("pointermove", function (e) {
-      if (!on) return; var r = layer.getBoundingClientRect();
+      if (!on) return; var r = layer.getBoundingClientRect(); if (!r.width) return;
       var dx = (e.clientX - sx) / r.width * 100, dy = (e.clientY - sy) / r.height * 100; if (Math.abs(dx) + Math.abs(dy) > 0.6) moved = true;
-      el.style.left = Math.max(6, Math.min(94, ox + dx)) + "%"; el.style.top = Math.max(52, Math.min(98, oy + dy)) + "%"; scale(el);
+      rx = ox + dx; ry = oy + dy;
+      var cx = clampv(rx, BX), cy = clampv(ry, BY);
+      put(cx + (SP ? SP.rubber(rx - cx, 5) : 0), cy + (SP ? SP.rubber(ry - cy, 4) : 0));
     });
     function up() {
       if (!on) return; on = false; el.classList.remove("dragging");
-      if (!moved) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); return; }
-      var x = Math.round(parseFloat(el.style.left) * 10) / 10, y = Math.round(parseFloat(el.style.top) * 10) / 10, id = el.getAttribute("data-id");
-      ST.pend[id] = { x: x, y: y };
+      if (!moved) { if (SP) SP.squash(el, 0.2); return; }
+      var tx = Math.round(clampv(rx, BX) * 10) / 10, ty = Math.round(clampv(ry, BY) * 10) / 10, id = el.getAttribute("data-id");
+      ST.pend[id] = { x: tx, y: ty };
+      var fx = parseFloat(el.style.left), fy = parseFloat(el.style.top);
+      if (SP && (Math.abs(fx - tx) > 0.1 || Math.abs(fy - ty) > 0.1)) sp = SP.animate2(fx, fy, tx, ty, put, function () { sp = null; SP.squash(el, 0.16); }, { k: 260, c: 13 });
+      else { put(tx, ty); if (SP) SP.squash(el, 0.16); }
     }
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   }
@@ -130,6 +141,49 @@
     }
     if (bad) toast(T("有 " + bad + " 个发明的位置没存到，再试一次", bad + " invention position(s) not saved"), true);
   }
+
+  /* ---------------- 学新动作（setup_v892_moves.sql） ---------------- */
+  var MV = { list: null, err: "", stage: 0 };
+  var MS = { jelly: 2000, hop: 2200, wiggle: 2400, spin: 2000, wave: 2600, roll: 1800, moon: 2800, star: 2200 };
+  var MV_EN = { jelly: "Jelly bounce", hop: "Hop hop", wiggle: "Wiggle", spin: "Spin", wave: "Wave dance", roll: "Forward roll", moon: "Moonwalk", star: "Star jump" };
+  async function loadMoves() {
+    var r = await sb.rpc("my_moves");
+    if (r.error) { MV.err = /my_moves/.test(r.error.message || "") ? "setup" : "err"; MV.list = null; return MV; }
+    var d = r.data || {}; if (!d.ok) { MV.list = null; MV.err = d.error || ""; return MV; }
+    MV.err = ""; MV.list = d.items || []; MV.stage = d.stage || 0; ST.bones = d.bones != null ? d.bones : ST.bones; return MV;
+  }
+  function movesHTML(petName) {
+    if (MV.err === "setup") return '<div class="card inv-shop"><h3>💃 ' + T("学新动作", "New moves") + '</h3><div class="muted">' + T("还没开放（老师要先跑 setup_v892_moves.sql）。", "Not available yet.") + "</div></div>";
+    if (!MV.list) return "";
+    var h = '<div class="card inv-shop" id="mvShop"><div class="row" style="align-items:center"><h3 style="margin:0">💃 ' + T("学新动作", "New moves") + "</h3>"
+      + (typeof tipI === "function" ? tipI(T("花能量教" + petName + "跳舞。学会了按「▶ 跳给我看」，它就会在房间里表演；点它的时候也会偶尔跳一下。", "Spend energy to teach " + petName + " a dance. Tap ▶ to watch it perform.")) : "")
+      + '<span class="sp"></span><span class="pill">⚡ ' + ST.bones + '</span></div><div class="mv-grid">';
+    MV.list.forEach(function (x) {
+      var nm = T(x.nm, MV_EN[x.id] || x.nm), btn;
+      if (x.learned) btn = '<button type="button" class="btn sm" onclick="INVENT.play(' + "'" + x.id + "'" + ')">▶ ' + T("跳给我看", "Perform") + "</button>";
+      else if (MV.stage < x.stage) btn = '<span class="inv-st lock">🔒 ' + T("长到「" + x.stage_nm + "」才学得会", "Grows to “" + x.stage_nm + "” first") + "</span>";
+      else btn = '<button type="button" class="btn ghost sm"' + (ST.bones < x.price ? " disabled" : "") + ' onclick="INVENT.learn(' + "'" + x.id + "'" + ',this)">' + T("学", "Learn") + " · " + x.price + " ⚡</button>";
+      h += '<div class="mv-card' + (x.learned ? " own" : "") + (!x.learned && MV.stage < x.stage ? " locked" : "") + '"><span class="mv-ic mv-demo-' + x.id + '">' + x.ic + '</span><b>' + esc(nm) + "</b>" + btn + "</div>";
+    });
+    return h + "</div></div>";
+  }
+  async function learn(id, btn) {
+    if (btn) { if (btn.disabled) return; btn.disabled = true; }
+    var r = await sb.rpc("move_learn", { p_move: id }), d = r.data || {};
+    if (r.error || !d.ok) { if (btn) btn.disabled = false; alertBox((r.error && friendlyDbError(r.error)) || d.error || T("没学成", "Failed")); return; }
+    toast("💃 " + T("学会了！马上跳给你看", "Learned! Watch this"));
+    MV.list = null; ST.list = null;
+    if (typeof stuPet === "function") await stuPet();
+    setTimeout(function () { play(id); }, 900);
+  }
+  function play(id) {
+    var room = document.querySelector("#petView .p4b-room"); if (room) room.scrollIntoView({ behavior: "smooth", block: "center" });
+    var ok = window.PetRoom4B && PetRoom4B.perform(id, MS[id] || 2200);
+    if (!ok) toast(T("它现在不能跳（在休息或生病）", "It can't dance right now"), true);
+  }
+  function learned() { return (MV.list || []).filter(function (x) { return x.learned; }).map(function (x) { return x.id; }); }
+  // 点宠物的时候，偶尔（三分之一）跳一个学会的动作
+  function maybeDance() { var l = learned(); if (!l.length || Math.random() > 0.34) return false; var id = l[Math.floor(Math.random() * l.length)]; return !!(window.PetRoom4B && PetRoom4B.perform(id, MS[id] || 2200)); }
 
   /* ---------------- 样式 ---------------- */
   var CSS = [
@@ -201,10 +255,10 @@
     "@media (prefers-reduced-motion:reduce){.inv *{animation:none!important}.inv .iv-down,.inv .iv-f1,.inv .iv-night,.inv .iv-halo,.inv .iv-fly,.inv .iv-sky .m{opacity:0}}",
     /* 房间 */
     ".inv-layer{position:absolute;inset:0;z-index:3;pointer-events:none}",
-    ".inv-place{position:absolute;width:13%;transform:translate(-50%,-100%) scale(var(--s,1));transform-origin:50% 100%;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 3px 2px rgba(90,60,30,.18))}",
+    ".inv-place{position:absolute;width:13%;transform:translate(-50%,-100%) scale(calc(var(--s,1)*var(--sqx,1)),calc(var(--s,1)*var(--sqy,1)));transform-origin:50% 100%;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 3px 2px rgba(90,60,30,.18))}",
     ".inv-layer.edit .inv-place{cursor:grab;touch-action:none;outline:2px dashed rgba(106,90,200,.55);outline-offset:4px;border-radius:10px}",
-    ".inv-place.dragging{cursor:grabbing;filter:drop-shadow(0 10px 8px rgba(90,60,30,.3))}",
-    "@keyframes ivPop{0%{transform:translate(-50%,-100%) scale(var(--s,1))}40%{transform:translate(-50%,-108%) scale(calc(var(--s,1)*1.08))}100%{transform:translate(-50%,-100%) scale(var(--s,1))}}.inv-place.pop{animation:ivPop .4s ease-out}",
+    ".inv-place.dragging{cursor:grabbing;filter:drop-shadow(0 14px 10px rgba(90,60,30,.32));--sqx:1.06;--sqy:1.06}",
+    
     /* 商店 */
     ".inv-shop h3{font-size:17px}.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}",
     ".inv-card{border:1px solid var(--line,#e6e1f2);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:4px;background:var(--card,#fff)}",
@@ -212,9 +266,39 @@
     ".inv-thumb .inv{height:118px;width:auto;margin-bottom:6px}.inv-thumb .inv.inv-radar{height:auto;width:96%}",
     ".inv-nm{font-size:14px}.inv-st{font-size:12px;color:var(--mute,#7a7396);line-height:1.4}.inv-st.ok{color:#2e8a4f}.inv-st.bad{color:#a86200;font-weight:700}.inv-st.lock{color:var(--mute,#7a7396)}",
     ".inv-make{margin-top:4px}",
-    "html[data-theme=dark] .inv-thumb{background:linear-gradient(#2c2a3a,#24222f)}"
+    "html[data-theme=dark] .inv-thumb{background:linear-gradient(#2c2a3a,#24222f)}",
+    /* 学新动作：卡片 */
+    ".mv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-top:10px}",
+    ".mv-card{border:1px solid var(--line,#e6e1f2);border-radius:14px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;background:var(--card,#fff)}",
+    ".mv-card.own{border-color:#b9e3c6;background:linear-gradient(#fff,#f2fbf5)}.mv-card.locked{opacity:.6}.mv-card b{font-size:14px}",
+    ".mv-ic{font-size:30px;display:inline-block;transform-origin:50% 100%}.mv-card:hover .mv-ic{animation:mvJelly .9s ease-in-out}",
+    "html[data-theme=dark] .mv-card.own{background:linear-gradient(#24302a,#1f2a24)}",
+    /* 宠物：点一下压扁回弹（--sqx/--sqy 由 spring.js 控制） */
+    ".petpg .p4b-room .p5-sprite{transform:scale(var(--p91-fit,1)) scale(var(--sqx,1),var(--sqy,1));transform-origin:50% 100%}",
+    /* 学新动作：宠物在房间里表演 */
+    "@keyframes mvJelly{0%,100%{transform:scale(var(--p91-fit,1)) scale(1,1)}12%{transform:scale(var(--p91-fit,1)) scale(1.25,.75)}24%{transform:scale(var(--p91-fit,1)) scale(.8,1.22)}36%{transform:scale(var(--p91-fit,1)) scale(1.15,.88)}48%{transform:scale(var(--p91-fit,1)) scale(.92,1.08)}60%{transform:scale(var(--p91-fit,1)) scale(1.05,.96)}72%{transform:scale(var(--p91-fit,1)) scale(.98,1.02)}}",
+    "@keyframes mvHop{0%,100%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1,1)}8%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.18,.82)}18%{transform:scale(var(--p91-fit,1)) translateY(-34%) scale(.9,1.12)}28%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.2,.8)}36%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.1,.9)}46%{transform:scale(var(--p91-fit,1)) translateY(-30%) scale(.9,1.12)}56%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.2,.8)}64%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.1,.9)}76%{transform:scale(var(--p91-fit,1)) translateY(-38%) scale(.88,1.14)}88%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.22,.78)}94%{transform:scale(var(--p91-fit,1)) scale(.96,1.04)}}",
+    "@keyframes mvWiggle{0%,100%{transform:scale(var(--p91-fit,1)) rotate(0)}10%,30%,50%,70%{transform:scale(var(--p91-fit,1)) rotate(-13deg) translateX(-4%)}20%,40%,60%,80%{transform:scale(var(--p91-fit,1)) rotate(13deg) translateX(4%)}90%{transform:scale(var(--p91-fit,1)) rotate(-4deg)}}",
+    "@keyframes mvSpin{0%{transform:scale(var(--p91-fit,1)) scaleX(1) translateY(0)}15%{transform:scale(var(--p91-fit,1)) scaleX(.2) translateY(-10%)}30%{transform:scale(var(--p91-fit,1)) scaleX(-1) translateY(-16%)}45%{transform:scale(var(--p91-fit,1)) scaleX(-.2) translateY(-10%)}60%{transform:scale(var(--p91-fit,1)) scaleX(1) translateY(0)}70%{transform:scale(var(--p91-fit,1)) scale(1.15,.85)}80%{transform:scale(var(--p91-fit,1)) scale(.95,1.06)}100%{transform:scale(var(--p91-fit,1)) scale(1)}}",
+    "@keyframes mvWave{0%,100%{transform:scale(var(--p91-fit,1)) skewX(0) translateY(0)}12%{transform:scale(var(--p91-fit,1)) skewX(14deg) translateY(-4%)}25%{transform:scale(var(--p91-fit,1)) skewX(-14deg) translateY(0)}37%{transform:scale(var(--p91-fit,1)) skewX(14deg) translateY(-4%)}50%{transform:scale(var(--p91-fit,1)) skewX(-14deg) translateY(0)}62%{transform:scale(var(--p91-fit,1)) skewX(14deg) translateY(-4%)}75%{transform:scale(var(--p91-fit,1)) skewX(-14deg) translateY(0)}87%{transform:scale(var(--p91-fit,1)) skewX(6deg)}}",
+    "@keyframes mvRoll{0%{transform:scale(var(--p91-fit,1)) translateY(0) rotate(0) scale(1)}12%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.15,.85)}50%{transform:scale(var(--p91-fit,1)) translateY(-42%) rotate(180deg) scale(.9)}82%{transform:scale(var(--p91-fit,1)) translateY(0) rotate(360deg) scale(1)}90%{transform:scale(var(--p91-fit,1)) scale(1.18,.82) rotate(360deg)}100%{transform:scale(var(--p91-fit,1)) scale(1) rotate(360deg)}}",
+    "@keyframes mvMoon{0%,100%{transform:scale(var(--p91-fit,1)) translateX(0) translateY(0)}10%,30%,50%,70%{transform:scale(var(--p91-fit,1)) translateY(-4%)}20%{transform:scale(var(--p91-fit,1)) translateX(-14%)}40%{transform:scale(var(--p91-fit,1)) translateX(-28%)}60%{transform:scale(var(--p91-fit,1)) translateX(-14%)}80%{transform:scale(var(--p91-fit,1)) translateX(-4%)}}",
+    "@keyframes mvStar{0%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1)}15%{transform:scale(var(--p91-fit,1)) translateY(0) scale(1.25,.75)}45%{transform:scale(var(--p91-fit,1)) translateY(-60%) rotate(-360deg) scale(1.08)}70%{transform:scale(var(--p91-fit,1)) translateY(0) rotate(-360deg) scale(1.28,.72)}80%{transform:scale(var(--p91-fit,1)) rotate(-360deg) scale(.9,1.1)}90%{transform:scale(var(--p91-fit,1)) rotate(-360deg) scale(1.05,.95)}100%{transform:scale(var(--p91-fit,1)) rotate(-360deg) scale(1)}}",
+    ".p892-move .p5-sprite{transform-origin:50% 100%}",
+    "#petEl.p892-move[data-move=jelly] .p5-sprite,.petpg #petEl.p892-move[data-move=jelly] .p5-sprite{animation:mvJelly 2s ease-in-out!important}",
+    "#petEl.p892-move[data-move=hop] .p5-sprite,.petpg #petEl.p892-move[data-move=hop] .p5-sprite{animation:mvHop 2.2s cubic-bezier(.3,.6,.4,1)!important}",
+    "#petEl.p892-move[data-move=wiggle] .p5-sprite,.petpg #petEl.p892-move[data-move=wiggle] .p5-sprite{animation:mvWiggle 2.4s ease-in-out!important}",
+    "#petEl.p892-move[data-move=spin] .p5-sprite,.petpg #petEl.p892-move[data-move=spin] .p5-sprite{animation:mvSpin 1s ease-in-out 2!important}",
+    "#petEl.p892-move[data-move=wave] .p5-sprite,.petpg #petEl.p892-move[data-move=wave] .p5-sprite{animation:mvWave 2.6s ease-in-out!important}",
+    "#petEl.p892-move[data-move=roll] .p5-sprite,.petpg #petEl.p892-move[data-move=roll] .p5-sprite{transform-origin:50% 60%;animation:mvRoll 1.8s cubic-bezier(.4,.1,.4,1)!important}",
+    "#petEl.p892-move[data-move=moon] .p5-sprite,.petpg #petEl.p892-move[data-move=moon] .p5-sprite{animation:mvMoon 2.8s linear!important}",
+    "#petEl.p892-move[data-move=star] .p5-sprite,.petpg #petEl.p892-move[data-move=star] .p5-sprite{animation:mvStar 2.2s cubic-bezier(.3,.6,.4,1)!important}",
+    "@keyframes mvSpark{0%{opacity:0;transform:translate(-50%,0) scale(.4)}30%{opacity:1}100%{opacity:0;transform:translate(-50%,-140%) scale(1.4)}}",
+    ".p892-move[data-move=star]::after,.p892-move[data-move=hop]::after,.p892-move[data-move=jelly]::after{content:'✨';position:absolute;left:50%;top:0;font-size:28px;pointer-events:none;animation:mvSpark 1.1s ease-out 3}",
+    "@media (prefers-reduced-motion:reduce){.p892-move .p5-sprite{animation:none!important}}"
   ].join("\n");
   function css() { if (document.getElementById("invCss")) return; var s = document.createElement("style"); s.id = "invCss"; s.textContent = CSS; document.head.appendChild(s); }
   if (typeof document !== "undefined") css();
-  window.INVENT = { DEF: DEF, render: render, load: load, shopHTML: shopHTML, make: make, attach: attach, commit: commit, state: ST, css: css };
+  window.INVENT = { DEF: DEF, render: render, load: load, shopHTML: shopHTML, make: make, attach: attach, commit: commit, state: ST, css: css,
+    moves: MV, loadMoves: loadMoves, movesHTML: movesHTML, learn: learn, play: play, maybeDance: maybeDance, MS: MS };
 })();

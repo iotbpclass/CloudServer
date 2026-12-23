@@ -1044,6 +1044,16 @@
       cancelTrip();actor.classList.remove('p4b-moving');away=false;startAction('celebrate');wait=2600;
       say(L('庆祝！','Celebrating!'));paint();
     }
+    // V8.9.2 学会的新动作：停下来表演一次（动作本身是 CSS，在 invent.js；这里负责让它停步、换姿势）
+    function perform(name,ms){
+      if(weak||evoNode||disposed)return false;
+      if(seated||resting)rest(false);
+      cancelTrip();actor.classList.remove('p4b-moving');away=false;
+      startAction(name==='wave'||name==='wiggle'?'greet':'celebrate',ms);wait=ms+900;
+      actor.classList.remove('p892-move');void actor.offsetWidth;actor.dataset.move=name;actor.classList.add('p892-move');
+      later(()=>{actor.classList.remove('p892-move');delete actor.dataset.move;},ms);
+      paint();return true;
+    }
     (function newWins(){
       const log=Array.isArray(p.log)?p.log:[];if(!p.id)return;
       const key='iot-v91-seen:'+encodeURIComponent(String(p.id));
@@ -1054,7 +1064,7 @@
       if(seen===null||!newest||newest<=seen||evolution)return;
       later(celebrate,700);
     })();
-    active={destroy,react,charge,celebrate,evolving:()=>!!evoNode};
+    active={destroy,react,charge,celebrate,perform,evolving:()=>!!evoNode};
     actor.classList.add('p4b-actor');actor.setAttribute('role','button');actor.tabIndex=0;actor.setAttribute('aria-label',L('与伙伴互动','Interact'));
     actor.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();finishEvolution();if(!weak&&(resting||transition))wake();onPoke();}});
     actor.addEventListener('click',e=>{e.stopPropagation();finishEvolution();if(!weak&&(resting||transition))wake();onPoke();});
@@ -1071,5 +1081,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();(function clock(){later(()=>{const h=new Date().getHours(),n=h<7||h>=18;if(preferences.night===null&&n!==night){night=n;light();}clock();},60000);})();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={icon,say,askHTML,popup,closePopup,poseSrc,poseList,loadManifests,frameAnimator,celebrate:()=>{if(active&&active.celebrate)active.celebrate();},observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,say,askHTML,popup,closePopup,poseSrc,poseList,loadManifests,frameAnimator,celebrate:()=>{if(active&&active.celebrate)active.celebrate();},perform:(n,ms)=>!!(active&&active.perform&&active.perform(n,ms)),observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();
