@@ -960,7 +960,7 @@ body.proj .pin,#qrace .pin,#projector .pin,.petwall .pin{display:none!important}
 #projector .pj-wrap .pj-url{font-size:min(3.2vw,40px)}#projector .pj-wrap .pj-code{font-size:min(11vw,130px)}
 .infotip{position:fixed;z-index:9900;background:var(--panel);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:var(--ink2);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 3px var(--accent-soft);pointer-events:none;animation:fade .12s both}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=112">
+<link rel="stylesheet" href="ui-refresh.css?v=114">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1750,7 +1750,8 @@ function uiIcon(name) { return '<span class="ui-glyph" data-ui-icon="' + name + 
 function paintTop() {
   var dark = document.documentElement.classList.contains("dark");
   var role = ME && ME.role;
-  var h = '<div class="brand">' + chipSVG() + "<span>" + (role === "student" || !role ? esc(tx("title")) : "自动工程实作课") + "</span><small>CLOUD</small></div><span class=\"sp\"></span>";
+  // V8.7：左上角 Logo + 课程名字，点一下回主页
+  var h = '<a class="brand v87-home" href="' + homeHash() + '" onclick="event.preventDefault();closeSheets(true);go(homeHash())" aria-label="' + esc(LANG === "en" && role !== "teacher" ? "Home" : "回主页") + '">' + chipSVG() + "<span>" + (role === "student" || !role ? esc(tx("title")) : "自动工程实作课") + "</span><small>CLOUD</small></a><span class=\"sp\"></span>";
   if (role === "teacher") h += '<button class="ibtn gs-top" type="button" onclick="gsOpen()" title="全局搜索（Ctrl + K）" aria-label="全局搜索">' + uiIcon("search") + '<span class="gs-topk">Ctrl K</span></button>';
   if (role === "teacher") h += '<span class="save" id="saveState"></span><button class="ibtn" onclick="toggleSound()" title="有人交 Code、举手时响一声" aria-label="提示声" aria-pressed="' + soundOn() + '">' + uiIcon(soundOn() ? "bell" : "bell-off") + "</button>";
   if (role !== "teacher") h += '<button class="ibtn" onclick="setLang(LANG===\'zh\'?\'en\':\'zh\')">' + (LANG === "zh" ? "EN" : "中") + "</button>";
@@ -1921,11 +1922,55 @@ function paintNav(prefix, items, active, dots) {
 /* =================================================================
    路由
    ================================================================= */
-function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
-window.addEventListener("hashchange", function () { closeSheets(true); route(); });   // 换页：面板马上清掉，不留遮罩
+// V8.7 换页不再一页一页叠进浏览器纪录（手机返回键见下面 navBack）；照样发 hashchange，其他程序的清理照旧
+function go(hash) {
+  if (location.hash === hash) { route(); return; }
+  try { history.replaceState(history.state, "", hash); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+  catch (e) { location.hash = hash; }
+}
+var NAV_IGNORE_UNTIL = 0;
+window.addEventListener("hashchange", function () { if (Date.now() < NAV_IGNORE_UNTIL) return; closeSheets(true); route(); });   // 换页：面板马上清掉，不留遮罩
 
+/* ---------- V8.7 手机返回键（2026-12-23 林伟航定）：
+   有弹出层 → 先关弹出层；没有 → 回主页；已经在主页 → 再按一次就离开 app（不会一页一页倒回去） ---------- */
+function homeHash() { var r = ME && ME.role; return r === "teacher" ? "#/t/classes" : (r === "student" || r === "demo") ? "#/s/submit" : "#/login"; }
+function isHomeHash(h) {
+  h = h || location.hash || "#/";
+  var r = ME && ME.role;
+  if (r === "teacher") return /^#\/t\/classes\/?$/.test(h) || h === "#/" || h === "#/t" || h === "#/t/";
+  if (r === "student" || r === "demo") return /^#\/s\/submit\/?$/.test(h) || h === "#/" || h === "#/s" || h === "#/s/";
+  return h === "#/" || h === "#" || h === "" || /^#\/(login|demo)/.test(h);
+}
+function closeTopOverlay() {
+  var tip = $("infoTip"); if (tip) { tip.remove(); return true; }
+  if (document.querySelector(".v91-pop") && window.PetRoom4B && PetRoom4B.closePopup) { PetRoom4B.closePopup(); return true; }
+  var backs = document.querySelectorAll("#modals .back");
+  if (backs.length) { var b = backs[backs.length - 1]; if (b.close) b.close(); else b.remove(); return true; }
+  if (typeof v861CurrentLayer === "function" && v861CurrentLayer()) { v861Close(false); return true; }
+  var wb = $("v821Workbench"); if (wb && wb.dataset.layer) { v821CloseLayer(true); return true; }
+  if ($("projector") && typeof closeProjector === "function") { closeProjector(); return true; }
+  return false;
+}
+var NAV_LEAVING = false;
+function navArm(hash) {   // 底下一笔「主页 / 现在这页」，上面一笔陷阱；按返回键只会碰到陷阱
+  try { history.replaceState({ v87base: 1 }, "", hash || location.hash || "#/"); history.pushState({ v87trap: 1 }, "", hash || location.hash || "#/"); } catch (e) {}
+}
+window.addEventListener("popstate", function (e) {
+  if (NAV_LEAVING) { history.back(); return; }
+  if (!e.state) return;   // 点了 #/… 连结或 location.hash = …（新的一笔纪录）：交给 hashchange 换页，不是按返回键
+  var cur = ROUTED_HASH || location.hash;
+  NAV_IGNORE_UNTIL = Date.now() + 400;
+  if (closeTopOverlay()) { navArm(cur); return; }
+  if (!isHomeHash(cur)) { var h = homeHash(); navArm(h); closeSheets(true); route(); return; }
+  NAV_LEAVING = true; history.back();   // 主页再按一次：离开 app
+  setTimeout(function () { if (NAV_LEAVING) { NAV_LEAVING = false; navArm(); } }, 900);   // 离不开（例如浏览器第一页）就恢复
+});
+if (!(history.state && history.state.v87trap)) navArm();
+
+var ROUTED_HASH = "";
 function route() {
   if (LOGGING_OUT) return;
+  ROUTED_HASH = location.hash;
   if(window.PetRoom4B)PetRoom4B.stop(false);
   if (STU.busy && $("sSend")) {
     if (location.hash !== "#/s/submit") { location.hash = "#/s/submit"; toast(LANG === "en" ? "Please wait for submission to finish." : "请等提交完成再切换页面。"); }
@@ -1972,15 +2017,30 @@ function route() {
    ================================================================= */
 var LOGIN_MSG = "";
 try { LOGIN_MSG = sessionStorage.getItem("iot_logout_notice") || ""; sessionStorage.removeItem("iot_logout_notice"); } catch (e) {}
+/* V8.7.2 登录页外观（只改样子；输入、PIN、验证、错误、重试、会话恢复都没动） */
+var V87_IC = {
+  stu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v4c0 1.5 2.5 3 5 3s5-1.5 5-3v-4"/></svg>',
+  demo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10l8-6 8 6v10"/><path d="M9 20v-6h6v6"/></svg>',
+  teacher: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>'
+};
+function loginShell(kind, card) {
+  var en = LANG === "en" && kind !== "teacher";
+  var hero = kind === "teacher"
+    ? '<h1>老师登入</h1><p>教学管理后台</p>'
+    : "<h1>" + esc(tx("title")) + "</h1><p>" + esc(en ? "Build real projects, step by step, and become a little engineer" : "动手做作品，一步一步变成小小工程师") + '</p><div class="v87-chips"><span>Arduino</span><span>ESP32</span><span>IoT</span></div>';
+  return '<div class="v87-login v87-' + kind + '"><div class="v87-hero"><span class="v87-art" aria-hidden="true"></span>' + hero + '</div><div class="card login v87-card">' + card + "</div></div>";
+}
+function v87TeacherLink() { return '<div class="v87-alt"><a href="#/teacher">' + V87_IC.teacher + esc(tx("teacher_link").replace(/\s*→\s*$/, "")) + "</a></div>"; }
 function renderStudentLogin() {
   var app = $("app");
-  app.innerHTML = '<div class="hero">' + chipSVG() + "<h1>" + esc(tx("title")) + '</h1><div class="muted mono">IoT · ARDUINO · ESP32</div></div>'
-    + '<div class="card login glow">' + loginTabs() + '<h2>🎓 ' + esc(tx("stu_login")) + '</h2><div class="muted">' + esc(tx("stu_sub")) + "</div>"
+  app.innerHTML = loginShell("stu", loginTabs() + '<h2 class="v87-h">' + esc(tx("stu_login")) + '</h2><div class="muted v87-sub">' + esc(tx("stu_sub")) + "</div>"
     + (LOGIN_MSG ? '<div class="okbox">' + esc(LOGIN_MSG) + "</div>" : "")
     + "<label>" + esc(tx("name")) + '</label><input id="lgName" autocomplete="off" autocapitalize="words" placeholder="' + esc(tx("name_ph")) + '">'
+    + '<div class="v87-hint">' + esc(LANG === "en" ? "If the name is wrong you can't sign in — ask your teacher." : "名字打错会登不进去，可以问老师") + "</div>"
     + "<label>" + esc(tx("pin")) + '</label><input id="lgPin" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">'
-    + '<div id="lgErr"></div><button class="btn wide" style="margin-top:14px" id="lgGo" onclick="studentLogin()">' + esc(tx("go")) + "</button>"
-    + '<div style="text-align:right;margin-top:14px"><a href="#/teacher" class="muted">' + esc(tx("teacher_link")) + "</a></div></div>";
+    + '<div id="lgErr"></div><button class="btn wide v87-go" id="lgGo" onclick="studentLogin()">' + esc(tx("go")) + "</button>"
+    + v87TeacherLink());
   $("lgPin").addEventListener("keydown", function (e) { if (e.key === "Enter") studentLogin(); });
   $("lgName").addEventListener("keydown", function (e) { if (e.key === "Enter") $("lgPin").focus(); });
   $("lgPin").addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); });
@@ -2017,11 +2077,10 @@ async function studentLogin() {
   } finally { AUTH_BUSY = false; }
 }
 function renderTeacherLogin() {
-  $("app").innerHTML = '<div class="hero">' + chipSVG() + '<h1>老师登入</h1><div class="muted mono">TEACHER CONSOLE</div></div>'
-    + '<div class="card login glow"><label>Email</label><input id="tEmail" type="email" autocomplete="username">'
+  $("app").innerHTML = loginShell("teacher", '<h2 class="v87-h">老师账号</h2><label>Email</label><input id="tEmail" type="email" autocomplete="username">'
     + '<label>密码</label><input id="tPass" type="password" autocomplete="current-password">'
-    + '<div id="tErr">' + (LOGIN_MSG ? '<div class="err">' + esc(LOGIN_MSG) + '</div>' : '') + '</div><button class="btn wide" style="margin-top:14px" id="tGo" onclick="teacherLogin()">登入</button>'
-    + '<div style="margin-top:14px"><a href="#/login" class="muted">← 学生登入</a></div></div>';
+    + '<div id="tErr">' + (LOGIN_MSG ? '<div class="err">' + esc(LOGIN_MSG) + '</div>' : '') + '</div><button class="btn wide v87-go" id="tGo" onclick="teacherLogin()">登入</button>'
+    + '<div class="v87-alt"><a href="#/login">' + V87_IC.back + '学生登入</a></div>');
   $("tPass").addEventListener("keydown", function (e) { if (e.key === "Enter") teacherLogin(); });
 }
 async function teacherLogin() {
@@ -5018,16 +5077,15 @@ var TX3 = {
 function t3(k) { return (TX3[LANG] && TX3[LANG][k] != null) ? TX3[LANG][k] : (TX3.zh[k] || k); }
 var LOGIN_TAB = "stu", DEMO_PREFILL = "";
 function loginTabs() {   // D01：身份卡（学生 / 体验班），下面一行说要准备什么
-  return '<div class="seg lg-roles" role="tablist" style="margin-bottom:6px"><button role="tab" aria-selected="' + (LOGIN_TAB === "stu") + '" class="' + (LOGIN_TAB === "stu" ? "on" : "") + '" onclick="LOGIN_TAB=\'stu\';route()"><span>' + esc(t3("tab_stu")) + "</span><small>" + esc(studentText("名字 + PIN", "Name + PIN")) + '</small></button><button role="tab" aria-selected="' + (LOGIN_TAB === "demo") + '" class="' + (LOGIN_TAB === "demo" ? "on" : "") + '" onclick="LOGIN_TAB=\'demo\';route()"><span>' + esc(t3("tab_demo")) + "</span><small>" + esc(studentText("班级 Code + 名字", "Class code + name")) + "</small></button></div>";
+  return '<div class="seg lg-roles" role="tablist" style="margin-bottom:6px"><button role="tab" aria-selected="' + (LOGIN_TAB === "stu") + '" class="' + (LOGIN_TAB === "stu" ? "on" : "") + '" onclick="LOGIN_TAB=\'stu\';route()"><span>' + V87_IC.stu + esc(t3("tab_stu").replace(/^\S+\s/, "")) + "</span><small>" + esc(studentText("名字 + PIN", "Name + PIN")) + '</small></button><button role="tab" aria-selected="' + (LOGIN_TAB === "demo") + '" class="' + (LOGIN_TAB === "demo" ? "on" : "") + '" onclick="LOGIN_TAB=\'demo\';route()"><span>' + V87_IC.demo + esc(t3("tab_demo").replace(/^\S+\s/, "")) + "</span><small>" + esc(studentText("班级 Code + 名字", "Class code + name")) + "</small></button></div>";
 }
 function renderDemoLogin() {
-  $("app").innerHTML = '<div class="hero">' + chipSVG() + "<h1>" + esc(tx("title")) + '</h1><div class="muted mono">IoT · ARDUINO · ESP32</div></div>'
-    + '<div class="card login glow">' + loginTabs() + '<h2>🎪 ' + esc(t3("tab_demo").replace("🎪 ", "")) + '</h2><div class="muted">' + esc(t3("demo_sub")) + "</div>"
+  $("app").innerHTML = loginShell("stu", loginTabs() + '<h2 class="v87-h">' + esc(t3("tab_demo").replace(/^\S+\s/, "")) + '</h2><div class="muted v87-sub">' + esc(t3("demo_sub")) + "</div>"
     + (LOGIN_MSG ? '<div class="okbox">' + esc(LOGIN_MSG) + "</div>" : "")
     + "<label>" + esc(t3("demo_code")) + '</label><input id="dmCode" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••">'
     + "<label>" + esc(tx("name")) + '</label><input id="dmName" autocomplete="off" autocapitalize="words">'
-    + '<div id="dmErr"></div><button class="btn wide" style="margin-top:14px" id="dmGo" onclick="demoLogin()">' + esc(t3("demo_go")) + "</button>"
-    + '<div style="text-align:right;margin-top:14px"><a href="#/teacher" class="muted">' + esc(tx("teacher_link")) + "</a></div></div>";
+    + '<div id="dmErr"></div><button class="btn wide v87-go" id="dmGo" onclick="demoLogin()">' + esc(t3("demo_go")) + "</button>"
+    + v87TeacherLink());
   $("dmCode").addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); });
   if (DEMO_PREFILL) { $("dmCode").value = DEMO_PREFILL; setTimeout(function () { if ($("dmName")) $("dmName").focus(); }, 50); }
   $("dmCode").addEventListener("keydown", function (e) { if (e.key === "Enter") $("dmName").focus(); });

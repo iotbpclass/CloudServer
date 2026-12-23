@@ -2058,3 +2058,51 @@ body:has(#app .v861-layer:not([hidden])){overflow:hidden}
   body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #tcClass {width:100%;max-width:100%}
   body[data-p51-role=t]:not(.playing,.proj,.printpage):has(#nav a.on[href="#/t/classes"]):not(:has(#projector,#app .quizpg,#app .petpg,#app .playbox)) #app #v821Workbench #v821-manage {width:100%;justify-content:center}
 }
+
+/* V8.7 左上角 Logo + 课程名字：点一下回主页 */
+#topbar a.brand.v87-home{color:inherit;text-decoration:none;display:flex;align-items:center;cursor:pointer;border-radius:12px}
+#topbar a.brand.v87-home:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* V8.7.2 登录页：学生低饱和薰衣草紫，老师藏蓝；手机由上往下，电脑左右两栏 */
+.v87-login{--v87:#6a5ac8;--v87-soft:#ece8fb;--v87-ink:#231f36;--v87-ink2:#6b6584;--v87-line:#e4e0f0;max-width:980px;margin:0 auto;padding:18px 2px 28px;display:grid;gap:18px}
+.v87-login.v87-teacher{--v87:#1f3a5f;--v87-soft:#e6edf6;--v87-ink:#152238;--v87-ink2:#5b6b80;--v87-line:#dce3ec}
+.dark .v87-login{--v87:#a99ae4;--v87-soft:#2f2a45;--v87-ink:#f1eefb;--v87-ink2:#bdb6d4;--v87-line:#3d3654}
+.dark .v87-login.v87-teacher{--v87:#8fb1dc;--v87-soft:#22314a;--v87-ink:#eef3fa;--v87-ink2:#aab7c8;--v87-line:#33435c}
+.v87-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.v87-art{width:150px;aspect-ratio:1;background:url("assets/student-v832/logo-mascots.webp") 0 0/300% 200% no-repeat}
+.v87-teacher .v87-art{width:110px}
+.v87-hero h1{margin:4px 0 0;font-size:24px;color:var(--v87-ink)}
+.v87-hero p{margin:0;color:var(--v87-ink2);font-size:14px}
+.v87-chips{display:flex;gap:6px;justify-content:center;margin-top:4px}
+.v87-chips span{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--v87-soft);color:var(--v87);font-weight:650}
+.v87-login .v87-card{margin:0;border:1px solid var(--v87-line);border-radius:20px;padding:18px;box-shadow:0 6px 20px #2a1f6a10}
+.v87-login .lg-roles{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:14px;background:var(--v87-soft)}
+.v87-login .lg-roles button{border:0;background:transparent;border-radius:10px;padding:9px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;color:var(--v87-ink2)}
+.v87-login .lg-roles button span{display:flex;align-items:center;gap:6px;font-weight:700;font-size:15px;color:var(--v87-ink)}
+.v87-login .lg-roles button.on{background:var(--panel);box-shadow:0 2px 6px #2a1f6a14}
+.v87-login .lg-roles button.on span{color:var(--v87)}
+.v87-login svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.v87-login .v87-h{font-size:16px;margin:14px 0 2px;color:var(--v87-ink)}
+.v87-login .v87-sub{font-size:13px}
+.v87-login label{font-weight:650}
+.v87-login input{font-size:16px;padding:13px 14px;border-radius:13px}
+.v87-login input:focus{border-color:var(--v87);box-shadow:0 0 0 3px var(--v87-soft);outline:none}
+.v87-login .pinbox{letter-spacing:.5em;text-align:center}
+.v87-hint{font-size:12px;color:var(--v87-ink2);margin-top:5px}
+.v87-login .v87-go{margin-top:16px;padding:14px;border-radius:14px;background:var(--v87);border-color:var(--v87);color:#fff;font-size:16px;font-weight:700}
+.dark .v87-login .v87-go{color:#14111f}
+.v87-alt{display:flex;justify-content:center;margin-top:12px}
+.v87-alt a{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--v87-ink2);text-decoration:none;border:1px solid var(--v87-line);padding:8px 13px;border-radius:10px;min-height:40px}
+.v87-alt a:hover{color:var(--v87);border-color:var(--v87)}
+@media(min-width:900px){
+  .v87-login{grid-template-columns:1fr 420px;align-items:center;min-height:calc(100vh - 120px);gap:48px;padding-top:24px}
+  .v87-hero{align-items:flex-start;text-align:left}
+  .v87-art{width:220px}.v87-teacher .v87-art{width:150px}
+  .v87-hero h1{font-size:34px}
+  .v87-chips{justify-content:flex-start}
+}
+.v87-login{--accent:var(--v87);--accent-soft:var(--v87-soft)}
+.v87-login .card.login .btn.v87-go{background:var(--v87);border-color:var(--v87);color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--v87) 28%,transparent)}
+.dark .v87-login .card.login .btn.v87-go{color:#14111f}
+.v87-login .card.login>label::before{background:var(--v87)}
+.dark .v87-login .card.login>label::before{color:#14111f}
