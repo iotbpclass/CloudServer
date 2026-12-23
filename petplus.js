@@ -34,24 +34,37 @@ function psItemAttrs(it, own, wearing) {
   return ' data-ps-nm="' + esc(nm) + '" data-ps-own="' + (own || wearing ? 1 : 0) + '" data-ps-wear="' + (wearing ? 1 : 0) + '"';
 }
 function psCatName(slot, bot) {
-  var m = bot ? { hat: cT("头部零件", "Head"), neck: cT("胸口", "Chest"), face: cT("面罩", "Visor"), back: cT("推进器", "Thrusters"), toy: cT("工具", "Tools"), paper: cT("墙板", "Wall panels"), wall: cT("墙上", "Wall"), furn: cT("设备", "Equipment"), bed: cT("充电舱", "Pod"), rug: cT("地板", "Floor") }
-    : { hat: cT("帽子", "Hats"), neck: cT("脖子", "Neck"), face: cT("脸", "Face"), back: cT("背后", "Back"), toy: cT("玩具", "Toys"), paper: cT("墙纸", "Wallpaper"), wall: cT("墙上", "Wall"), furn: cT("家具", "Furniture"), bed: cT("小窝", "Bed"), rug: cT("地毯", "Rug") };
+  var g = { hat: cT("头部", "Head"), neck: cT("颈部", "Neck"), face: cT("眼部", "Eyes"), back: cT("侧身", "Side") };   // V9.3 独立装备
+  if (g[slot]) return g[slot];
+  var m = bot ? { toy: cT("工具", "Tools"), paper: cT("墙板", "Wall panels"), wall: cT("墙上", "Wall"), furn: cT("设备", "Equipment"), bed: cT("充电舱", "Charging pod"), rug: cT("地板", "Floor") }
+    : { toy: cT("玩具", "Toys"), paper: cT("墙纸", "Wallpaper"), wall: cT("墙上", "Wall"), furn: cT("家具", "Furniture"), bed: cT("小窝", "Bed"), rug: cT("地毯", "Rug") };
   return m[slot] || slot;
 }
 
 /* ---------- E02 试穿：临时副本，不扣能量、不写装备 ---------- */
-var PT_WEARABLE = {};   // V9：身上不再穿任何装备，试穿停用
+var PT_WEARABLE = { hat: 1, face: 1, neck: 1, back: 1 };   // V9.3：独立装备可以试穿（不扣能量、不写资料库）
 function petTryBtn(it, own, wearing) {
   if (!PT_WEARABLE[it.slot] || wearing) return "";
   return '<button type="button" class="ps-try" onclick="petTry(' + jsq(it.id) + ')" aria-label="' + cT("试穿 ", "Try on ") + esc(it.nm) + '">👀 ' + cT("试穿", "Try on") + "</button>";
 }
-function petTryArt(p, dir) {
-  var html = window.PetRoom4B && PetRoom4B.character ? PetRoom4B.character(p, false) : IOTPET.svg(p, { size: 220 });
-  return '<div class="p5-adopt-art pt-art' + (dir === "left" ? " p4b-left" : "") + '">' + html + "</div>";
+// V9.3：试穿跟房间用同一个装备渲染器；可以看左右、不同动作（走路会四帧轮播）
+var PT_POSES = [["idle", "待机", "Idle"], ["move", "走路", "Walk"], ["greet", "打招呼", "Greet"], ["sleep", "睡觉", "Sleep"], ["celebrate", "庆祝", "Celebrate"], ["think", "思考", "Think"], ["debug", "排错", "Debug"], ["help", "求助", "Help"]];
+function petTryArt(p, dir, pose, frame) {
+  var R = window.PetRoom4B, st = Math.max(0, Math.min(4, Number(p.stage) || 0)), still = R.formAsset(p.species, st), key = pose || "idle";
+  var list = key === "idle" ? [still] : R.poseList(p.species, st, key), i = key === "move" ? (frame || 0) % 4 : 0, src = list[i] || still;
+  var gp = key === "move" ? "move-0" + (i + 1) : key;
+  return '<div class="p5-adopt-art pt-art' + (dir === "left" ? " p4b-left" : "") + '"><span class="p5-art" style="--growth:1"><img class="p5-sprite" alt="" src="' + src + '" onerror="this.onerror=null;this.src=\'' + still + '\'">' + R.gearSVG(p, src === still ? "idle" : gp, p.wear || {}) + "</span></div>";
+}
+function petTryWear(p, it) {   // 试穿后的穿戴：同一部位换掉；头灯跟眼部装备互斥
+  var w = {}; ["hat", "face", "neck", "back"].forEach(function (k) { if ((p.wear || {})[k]) w[k] = p.wear[k]; });
+  w[it.slot] = it.id;
+  if (it.id === "headlamp") delete w.face;
+  if (it.slot === "face" && w.hat === "headlamp") delete w.hat;
+  return w;
 }
 function petTry(id) {
   var p = PD && PD.pet, it = itemOf(id); if (!p || !it || !PT_WEARABLE[it.slot]) return;
-  PT_TRY = { id: id, stage: p.stage, dir: "right" };
+  PT_TRY = { id: id, stage: p.stage, dir: "right", pose: "idle", frame: 0 };
   var b = openSheet('<div class="petpg pt-sheet" id="ptSheet"></div>');
   b.querySelector(".sheet").classList.add("pt-sheet-wrap");
   petTryDraw();
@@ -61,16 +74,21 @@ function petTryDraw() {
   var it = itemOf(PT_TRY.id), own = (p.owned || []).indexOf(it.id) >= 0, BOT = IOTPET.isBot(p);
   // 两份临时副本：「现在」和「试穿后」，阶段可以切换看看长大以后的样子
   var base = JSON.parse(JSON.stringify(p)); base.stage = PT_TRY.stage; base.hospital = false;
-  var tryp = JSON.parse(JSON.stringify(base)); tryp.wear = Object.assign({}, base.wear || {}); tryp.wear[it.slot] = it.id;
+  var tryp = JSON.parse(JSON.stringify(base)); tryp.wear = petTryWear(base, it);
+  var fits = !window.PetRoom4B || !PetRoom4B.gearFits || !PetRoom4B.gearReady() || PetRoom4B.gearFits(p.species, it.id);
+  clearTimeout(PT_TRY.timer);
+  if (PT_TRY.pose === "move" && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) PT_TRY.timer = setTimeout(function () { if (!$("ptSheet") || !PT_TRY) return; PT_TRY.frame = (PT_TRY.frame + 1) % 4; petTryDraw(); }, 200);
   var stages = IOTPET.STAGES.map(function (s, i) { return '<button type="button" class="' + (PT_TRY.stage === i ? "on" : "") + '" aria-pressed="' + (PT_TRY.stage === i) + '" onclick="PT_TRY.stage=' + i + ';petTryDraw()">' + esc(IOTPET.stageName(p, i)) + (i === p.stage ? " 📍" : "") + "</button>"; }).join("");
   var act;
-  if (own) act = '<button class="btn" type="button" onclick="closeSheets();petWear(' + jsq(it.slot) + "," + jsq(it.id) + ')">' + cT("穿上", "Wear it") + "</button>";
-  else if (it.stage) act = '<span class="pill">' + cT((BOT ? "升到" : "长到") + "「" + IOTPET.stageName(p, it.stage) + "」送你", "Unlocks at \"" + IOTPET.stageName(p, it.stage) + "\"") + "</span>";
+  if (!fits) act = '<span class="pill">' + cT("不适合 " + esc(p.name), "Does not fit " + esc(p.name)) + "</span>";
+  else if (own) act = '<button class="btn" type="button" onclick="closeSheets();petWear(' + jsq(it.slot) + "," + jsq(it.id) + ')">' + cT("穿上", "Wear it") + "</button>";
+  else if (it.stage && p.stage < it.stage) act = '<span class="pill">' + cT((BOT ? "升到" : "长到") + "「" + IOTPET.stageName(p, it.stage) + "」送你", "Unlocks at \"" + IOTPET.stageName(p, it.stage) + "\"") + "</span>";
   else if (it.earn) act = '<span class="pill">🏅 ' + cT("买不到，只能赚", "Earn only") + "</span>";
   else act = '<button class="btn" type="button"' + (p.bones < salePrice(it) ? " disabled" : "") + ' onclick="closeSheets();petBuy(' + jsq(it.id) + ')">' + cT("买（", "Buy (") + priceTxt(it) + cT(" ⚡）", " ⚡)") + "</button>" + (p.bones < salePrice(it) ? '<small class="muted">' + cT("能量不够", "Not enough energy") + "</small>" : "");
   box.innerHTML = "<h2>👀 " + cT("试穿", "Try on") + " · " + esc(it.nm) + "</h2>"
-    + '<div class="pt-cols"><figure><figcaption>' + cT("现在", "Now") + "</figcaption>" + petTryArt(base, PT_TRY.dir) + '</figure><figure class="pt-new"><figcaption>' + cT("试穿后", "With it") + "</figcaption>" + petTryArt(tryp, PT_TRY.dir) + "</figure></div>"
+    + '<div class="pt-cols"><figure><figcaption>' + cT("现在", "Now") + "</figcaption>" + petTryArt(base, PT_TRY.dir, PT_TRY.pose, PT_TRY.frame) + '</figure><figure class="pt-new"><figcaption>' + cT("试穿后", "With it") + "</figcaption>" + petTryArt(tryp, PT_TRY.dir, PT_TRY.pose, PT_TRY.frame) + "</figure></div>"
     + '<div class="pt-ctl"><span class="muted">' + cT("方向", "Facing") + '</span><div class="seg"><button type="button" class="' + (PT_TRY.dir === "right" ? "on" : "") + '" onclick="PT_TRY.dir=\'right\';petTryDraw()">' + cT("→ 往右", "→ Right") + '</button><button type="button" class="' + (PT_TRY.dir === "left" ? "on" : "") + '" onclick="PT_TRY.dir=\'left\';petTryDraw()">' + cT("← 往左", "← Left") + "</button></div></div>"
+    + '<div class="pt-ctl"><span class="muted">' + cT("动作", "Pose") + '</span><div class="seg pt-poses">' + PT_POSES.map(function (x) { return '<button type="button" class="' + (PT_TRY.pose === x[0] ? "on" : "") + '" aria-pressed="' + (PT_TRY.pose === x[0]) + '" onclick="PT_TRY.pose=\'' + x[0] + '\';PT_TRY.frame=0;petTryDraw()">' + cT(x[1], x[2]) + "</button>"; }).join("") + "</div></div>"
     + '<div class="pt-ctl"><span class="muted">' + cT("成长阶段", "Stage") + '</span><div class="seg pt-stages">' + stages + "</div></div>"
     + '<div class="rules" style="margin:10px 0 0">' + cT("只是看看：不会扣能量，也不会真的穿上。关掉就恢复原样。", "Preview only: no energy is spent and nothing is worn. Close to go back.") + "</div>"
     + '<div class="acts">' + act + '<button class="btn ghost" type="button" onclick="closeSheets()">' + cT("关掉", "Close") + "</button></div>";

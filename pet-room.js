@@ -340,7 +340,7 @@
     const st=pet?clamp(Number(pet.stage)||0,0,4):0,still=pet&&species.includes(pet.species)?formAsset(pet.species,st):'';
     const src=still&&pose?(poseSrc(pet.species,st,pose)||still):still;
     const img=still?'<img class="v9-ask-pet'+(pose?' v91-pose':'')+'" alt="" data-pose="'+(pose||'idle')+'" src="'+src+'"'+(src!==still?' onerror="this.onerror=null;this.src=\''+still+'\'"':'')+'>':'<span class="v9-ask-pet v9-ask-emoji" aria-hidden="true">🐾</span>';
-    return '<div class="v9-ask">'+img+'<div class="v9-bub">'+String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div></div>';
+    return '<div class="v9-ask">'+(still?'<span class="v93-wrap">'+img+gearSVG(pet,pose||'idle')+'</span>':img)+'<div class="v9-bub">'+String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div></div>';
   }
   function shopPreview(it,bot,svg,paper){
     const slot=it.slot, id=it.id;
@@ -634,11 +634,21 @@
       ['move','greet','sleep','celebrate',...LEARN_KEYS].forEach(k=>poseList(id,stage,k).forEach(want));
     }
     loadManifests().then(()=>{if(!disposed)preload();});
-    function set(url,scale){
+    // V9.3 装备层：跟底图同一帧更新（走路四帧每帧都换定位）
+    const gsvg=actor.querySelector('.p5-art > svg.v93-gear'),gwear=gearWearOf(p);let gpose=null;
+    function gear(pose){
+      if(!gsvg||disposed)return;
+      if(!Object.keys(gwear).length){gsvg.innerHTML='';return;}
+      if(!GEAR.m){gearWhenReady(()=>{gpose=null;gear(pose);});return;}
+      if(pose===gpose)return;gpose=pose;gsvg.innerHTML=gearInner(id,stage,pose,gwear);gsvg.dataset.gearDone='1';
+    }
+    if(Object.keys(gwear).length)gearWhenReady(()=>{if(disposed)return;Object.values(gwear).forEach(gid=>{const it=gearItem(gid);if(it){const im=new Image();im.src=rel(it.src);}});});
+    function set(url,scale,pose){
       if(url!==shown){shown=url;img.src=url;}
       actor.style.setProperty('--p91-fit',String(scale||1));
+      gear(url===still?'idle':(pose||'idle'));
     }
-    img.addEventListener('error',function onErr(){if(disposed){img.removeEventListener('error',onErr);return;}if(img.src!==still){bad.add(shown);shown=still;img.src=still;}});
+    img.addEventListener('error',function onErr(){if(disposed){img.removeEventListener('error',onErr);return;}if(img.src!==still){bad.add(shown);shown=still;img.src=still;gear('idle');}});
     function scheduleBlink(){
       clearTimeout(blinkT);clearTimeout(blinkEnd);blinking=false;
       if(disposed||reduceMotion())return;
@@ -646,7 +656,9 @@
         if(disposed)return;
         if(activity!=='idle'||document.hidden){scheduleBlink();return;}
         const b=poseSrc(id,stage,'blink');
-        if(b&&ok.has(b)){blinking=true;set(b,fit('learn'));blinkEnd=setTimeout(()=>{blinking=false;if(!disposed&&activity==='idle')set(still,1);scheduleBlink();},150);}
+        // 眨眼那一帧如果有装备要藏起来（例如猫头鹰 s2 的眼镜），就不眨，免得装备闪一下
+        const n=x=>(x.match(/<image/g)||[]).length,gearOk=!Object.keys(gwear).length||!GEAR.m||n(gearInner(id,stage,'blink',gwear))===n(gearInner(id,stage,'idle',gwear));
+        if(b&&ok.has(b)&&gearOk){blinking=true;set(b,fit('learn'),'blink');blinkEnd=setTimeout(()=>{blinking=false;if(!disposed&&activity==='idle')set(still,1);scheduleBlink();},150);}
         else scheduleBlink();
       },4000+Math.random()*4000);
     }
@@ -666,12 +678,87 @@
       if(key==='idle'){if(!blinking||prev!=='idle'){blinking=false;set(still,1);}return;}
       const list=poseList(id,stage,key);
       const url=want(list[i%Math.max(1,list.length)]);
-      set(url,url===still?1:(key==='move'?fit('move'):LEARN_KEYS.includes(key)?fit('learn'):1));
+      set(url,url===still?1:(key==='move'?fit('move'):LEARN_KEYS.includes(key)?fit('learn'):1),key==='move'?'move-0'+(i%4+1):key);
     }
     scheduleBlink();
     return {draw,ready:()=>true,destroy(){disposed=true;clearTimeout(blinkT);clearTimeout(blinkEnd);loaders.forEach(l=>{l.onload=l.onerror=null;});if(img.src!==still)img.src=still;actor.classList.remove('p91-frames','p91-bot');actor.style.removeProperty('--p91-fit');}};
   }
 
+
+  // ── V9.3 独立装备：一个渲染器，房间、商店试穿、跳出来讲话、小头像共用 ──
+  //   定位资料 equipment-v9/gear-manifest.json（进宠物相关页面才抓，约 340KB）。坐标是 192×192 底图上的像素。
+  //   图层顺序：侧身 → 颈 → 眼 → 头。往左走整个 actor（底图 + 装备）一起镜像。
+  //   定位是 null、低置信度（review）、或这只宠物不适合 → 只藏起那一层，不改拥有、不改穿戴纪录。
+  const GEAR={m:null,p:null,cbs:[]};
+  const GEAR_SLOTS=[['back','side'],['neck','neck'],['face','face'],['hat','head']];
+  const GEAR_SIDE=['cat','dog','fox','rabbit','mechdog','mechdino','orb','tank'];
+  const GEAR_DRONE=['helmet','santa','cap','beanie','crown','headlamp'];
+  const GEAR_SLEEP_NECK=['cat','dog','fox','rabbit','penguin','owl'];
+  function gearLoad(){
+    if(GEAR.p)return GEAR.p;
+    GEAR.p=fetch(base+'equipment-v9/gear-manifest.json').then(r=>r.ok?r.json():null).catch(()=>null).then(m=>{GEAR.m=m;if(m){fillGear(document);GEAR.cbs.splice(0).forEach(f=>{try{f();}catch(_){}});}return m;});
+    return GEAR.p;
+  }
+  const gearItem=id=>GEAR.m&&GEAR.m.catalog&&GEAR.m.catalog[id]||null;
+  // 这只宠物能不能穿（跟服务器 pet_gear_ok 同一套规则）
+  function gearFits(sp,id){
+    const it=gearItem(id);if(!it)return false;
+    if(it.onlySpecies&&!it.onlySpecies.includes(sp))return false;
+    if(it.slot==='side'&&!GEAR_SIDE.includes(sp))return false;
+    if(sp==='drone'&&it.slot!=='head')return false;
+    if(sp==='drone'&&it.slot==='head'&&!GEAR_DRONE.includes(id))return false;
+    return true;
+  }
+  function gearPlace(sp,pose,it){
+    const slot=it.slot,a=pose&&pose[slot];
+    if(!a||!gearFits(sp,it.id)||a.status==='review')return null;
+    let x,y,w,h,ang=0;const [iw,ih]=it.size;
+    if(it.id==='helmet'&&pose.pilotHelmet)[x,y,w,h]=pose.pilotHelmet;
+    else if(it.id==='goggles'&&a.pilotGoggles)[x,y,w,h]=a.pilotGoggles;
+    else if(slot==='face'){
+      const [[u,v],[U,V]]=it.lens,[nx,ny]=a.near,[fx,fy]=a.far,dx=(U-u)*iw,dy=(V-v)*ih;
+      const d=Math.hypot(fx-nx,fy-ny)/Math.hypot(dx,dy),r=Math.atan2(fy-ny,fx-nx)-Math.atan2(dy,dx);
+      w=iw*d;h=ih*d;ang=r*180/Math.PI;x=nx-(u*w*Math.cos(r)-v*h*Math.sin(r));y=ny-(u*w*Math.sin(r)+v*h*Math.cos(r));
+    }else{w=a.width*(it.scale||1);h=w*ih/iw;x=a.at[0]-it.mount[0]*w;y=a.at[1]-it.mount[1]*h;}
+    if(![x,y,w,h,ang].every(Number.isFinite)||w<=0||h<=0||w>180||h>180)return null;
+    return {x,y,w,h,ang};
+  }
+  // wear：数据库的穿戴（hat / face / neck / back）。pose：idle、move-01…04、greet、sleep、celebrate、think…blink
+  function gearInner(sp,stage,pose,wear){
+    const m=GEAR.m;if(!m||!wear)return '';
+    const P=m.poses&&m.poses[sp]&&m.poses[sp]['s'+clamp(Math.floor(Number(stage)||0),0,4)];
+    const ps=P&&(P[pose]||P.idle);if(!ps)return '';
+    let out='';
+    for(const [db] of GEAR_SLOTS){
+      const id=wear[db];if(!id)continue;
+      const it=gearItem(id);if(!it)continue;
+      if(db==='face'&&wear.hat==='headlamp')continue;
+      if(db==='neck'&&pose==='sleep'&&GEAR_SLEEP_NECK.includes(sp))continue;
+      const g=gearPlace(sp,ps,it);if(!g)continue;
+      const f=n=>Math.round(n*100)/100;
+      out+='<image href="'+rel(it.src)+'" x="'+f(g.x)+'" y="'+f(g.y)+'" width="'+f(g.w)+'" height="'+f(g.h)+'" preserveAspectRatio="none"'+(g.ang?' transform="rotate('+f(g.ang)+' '+f(g.x)+' '+f(g.y)+')"':'')+' onerror="this.remove()"/>';
+    }
+    return out;
+  }
+  const gearWearOf=p=>{const w=(p&&p.wear)||{},o={};for(const [db] of GEAR_SLOTS)if(w[db])o[db]=w[db];return o;};
+  // 静态版：先放一个空的 <svg>，资料到了再填（fillGear）
+  function gearSVG(p,pose,wearOverride){
+    if(!p||!species.includes(p.species))return '';
+    const wear=wearOverride||gearWearOf(p);if(!Object.keys(wear).length)return '';
+    const st=clamp(Number(p.stage)||0,0,4);
+    const data=encodeURIComponent(JSON.stringify({sp:p.species,st,pose:pose||'idle',wear}));
+    gearLoad();
+    return '<svg class="v93-gear" viewBox="0 0 192 192" overflow="visible" aria-hidden="true" data-gear="'+data+'">'+gearInner(p.species,st,pose||'idle',wear)+'</svg>';
+  }
+  function fillGear(root){
+    if(!GEAR.m||!root||!root.querySelectorAll)return;
+    root.querySelectorAll('svg.v93-gear[data-gear]').forEach(el=>{
+      if(el.dataset.gearDone)return;
+      try{const d=JSON.parse(decodeURIComponent(el.dataset.gear));el.innerHTML=gearInner(d.sp,d.st,d.pose,d.wear);el.dataset.gearDone='1';}catch(_){}
+    });
+  }
+  function gearWhenReady(f){if(GEAR.m)f();else{GEAR.cbs.push(f);gearLoad();}}
+  const GEAR_POSE_OF={think:'think',expect:'expect',happy:'happy',encourage:'encourage',help:'help',debug:'debug',celebrate:'celebrate',blink:'blink'};
   // V9.1 宠物跳出来讲话：画面中间一层，点任何地方关掉，学生才开始做。
   //   同一个 key 在这一页只跳一次（换页就重算），所以作答时重画画面不会一直跳。
   const popShown=new Set();let popNode=null;
@@ -687,7 +774,7 @@
     const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     const n=document.createElement('div');
     n.className='v91-pop'+(reduceMotion()?' v91-still':'');n.setAttribute('role','dialog');n.setAttribute('aria-modal','true');n.tabIndex=-1;
-    n.innerHTML='<div class="v91-pop-card"><div class="v91-pop-bub">'+esc(text)+'</div><img class="v91-pop-pet" alt="" src="'+src+'"'+(src!==still?' onerror="this.onerror=null;this.src=\''+still+'\'"':'')+'><div class="v91-pop-name">'+esc(pet.name||'')+'</div><div class="v91-pop-hint">'+L('点任何地方继续','Tap anywhere to continue')+'</div></div>';
+    n.innerHTML='<div class="v91-pop-card"><div class="v91-pop-bub">'+esc(text)+'</div><span class="v93-wrap v91-pop-petwrap"><img class="v91-pop-pet" alt="" src="'+src+'"'+(src!==still?' onerror="this.onerror=null;this.src=\''+still+'\'"':'')+'>'+gearSVG(pet,pose||'idle')+'</span><div class="v91-pop-name">'+esc(pet.name||'')+'</div><div class="v91-pop-hint">'+L('点任何地方继续','Tap anywhere to continue')+'</div></div>';
     n.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();closePopup();});
     document.body.appendChild(n);popNode=n;document.addEventListener('keydown',popKey,true);
     try{n.focus({preventScroll:true});}catch(_){}
@@ -699,7 +786,7 @@
     const old=window.IOTPET.svg(display,{size:300});
     if(classic||p.hospital)return old;
     const wear=wardrobe(p);
-    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(display,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:1">${wearSVG("back",wear.back)}<img class="p5-sprite" src="${formAsset(id,stage)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')">${wearSVG('front',wear.front)}</span>`;
+    return old+(mechanical(id)?'<span class="p621-classic-standby">'+window.IOTPET.svg(display,{size:300,mood:'standby'})+'</span>':'')+`<span class="p5-art" style="--growth:1">${wearSVG("back",wear.back)}<img class="p5-sprite" src="${formAsset(id,stage)}" alt="" draggable="false" onerror="this.parentElement.classList.add('p5-missing');this.closest('.petwalk,.p5-adopt-art').classList.add('p5-fallback')">${gearSVG(p,'idle')||(species.includes(id)?'<svg class="v93-gear" viewBox="0 0 192 192" overflow="visible" aria-hidden="true"></svg>':'')}${wearSVG('front',wear.front)}</span>`;
   }
   // Atlas contract: 8 frames, each 192 x 192, common baseline; rows packed horizontally.
   const frameSize=192, frameCount=8, stride=9;
@@ -1071,5 +1158,5 @@
     if(weak){for(const n of ['pause','rest','play'])if(btn(n))btn(n).disabled=true;rest(true);}
     paint();light();classicLabel();pauseLabel();restLabel();(function clock(){later(()=>{const h=new Date().getHours(),n=h<7||h>=18;if(preferences.night===null&&n!==night){night=n;light();}clock();},60000);})();say(weak?L('休息中','Resting'):paused?L('已暂停','Paused'):L('自由走动','Free roaming'));showEvolution();frame=requestAnimationFrame(tick);
   }
-  window.PetRoom4B={icon,say,askHTML,popup,closePopup,poseSrc,poseList,loadManifests,frameAnimator,celebrate:()=>{if(active&&active.celebrate)active.celebrate();},observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
+  window.PetRoom4B={icon,say,askHTML,popup,closePopup,gearReady:()=>!!GEAR.m,gearSlots:GEAR_SLOTS,gearSVG,gearLoad,gearItem,gearFits,gearWhenReady,gearInner,fillGear,poseSrc,poseList,loadManifests,frameAnimator,celebrate:()=>{if(active&&active.celebrate)active.celebrate();},observeEvolution,evolutionMarkup,evolving:()=>!!(active&&active.evolving()),formStage,formAsset,evolutionGeometry,evolutionDetail,formPalettes,lighting,growth,faceFit,floorToy,toySpot,wardrobe,shopPreview,gait,gaitSVG,dockGeometry,motionFrame,actionPose,smoothPath,shell,bowl,depth,footprint,findSpot,layout,overlaps,wallOverlap,decoration,route,point,inside,valid,offset,character,mount,stop,top:TOP,height:HEIGHT,nightDefault(hr){return preferences.night===null?(hr<7||hr>=18):preferences.night;},react(kind){if(active)active.react(kind);},charge(){if(active)active.charge();}};
 })();

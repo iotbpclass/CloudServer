@@ -216,6 +216,8 @@
   }
   function svg(pet, opt){
     injectCSS(); opt = opt || {};
+    // V9.3：头、眼、颈、侧身装备只由新的装备层画（pet-room.js），手绘版不画，免得出现两种画风
+    if(pet && pet.wear){ var ww = {}; if(pet.wear.toy) ww.toy = pet.wear.toy; if(pet.wear.paper) ww.paper = pet.wear.paper; pet = Object.assign({}, pet, {wear: ww}); }
     if(pet && SP[pet.species] && SP[pet.species].img){
       var s2 = opt.stage!==undefined ? opt.stage : (pet.stage!=null ? Number(pet.stage)||0 : stageOf(pet.xp||0)), z = opt.size||200;
       s2 = Math.max(0, Math.min(4, s2));
