@@ -8,7 +8,7 @@ var REP_B = "report-photos";
 var REP_TX = {
   zh: {
     center: "自动工程实作课", title: "学习月报", attend: "出席", of: "{P} / {T} 堂", full: "全勤 🎉", weeks: "这个月做了什么",
-    sum: "老师的总结", nosum: "（这周没有总结）", photos: "作品照片", words: "老师的话", sign: "—— {T}",
+    learned: "学到", sk_h: "宠物技能（孩子教会宠物的）", sk_month: "这个月学会 {N} 个新技能", sk_total: "到现在一共学会 {N} 个技能", sk_best: "记得最牢的", sum: "老师的总结", nosum: "（这周没有总结）", photos: "作品照片", words: "老师的话", sign: "—— {T}",
     a_ok: "出席", a_late: "迟到", a_make: "补课", a_abs: "缺席", a_none: "没记录",
     expires: "这个链接到 {D} 失效。需要的话可以存成 PDF（浏览器的「分享 → 打印 / 存成 PDF」）。",
     e_none: "找不到这份月报。请确认链接是完整的，或联络老师。", e_off: "这份月报已经关闭了。需要的话请联络老师。",
@@ -19,7 +19,7 @@ var REP_TX = {
   },
   en: {
     center: "自动工程实作课 · Automation Engineering Class", title: "Monthly Report", attend: "Attendance", of: "{P} of {T} classes", full: "Full attendance 🎉", weeks: "What we built this month",
-    sum: "Teacher's notes", nosum: "(No notes for this week)", photos: "Project photos", words: "A word from the teacher", sign: "— {T}",
+    learned: "Learned", sk_h: "Pet skills (taught by your child)", sk_month: "{N} new skills learned this month", sk_total: "{N} skills learned so far", sk_best: "Remembers best", sum: "Teacher's notes", nosum: "(No notes for this week)", photos: "Project photos", words: "A word from the teacher", sign: "— {T}",
     a_ok: "Present", a_late: "Late", a_make: "Make-up", a_abs: "Absent", a_none: "Not recorded",
     expires: "This link works until {D}. You can save it as a PDF (browser Share → Print / Save as PDF).",
     e_none: "We couldn't find this report. Please check the link is complete, or contact the teacher.", e_off: "This report has been closed. Please contact the teacher if you need it.",
@@ -30,7 +30,7 @@ var REP_TX = {
   },
   ms: {
     center: "自动工程实作课 · Kelas Kejuruteraan Automasi", title: "Laporan Bulanan", attend: "Kehadiran", of: "{P} daripada {T} kelas", full: "Hadir penuh 🎉", weeks: "Apa yang dibina bulan ini",
-    sum: "Catatan guru", nosum: "(Tiada catatan minggu ini)", photos: "Foto projek", words: "Kata-kata guru", sign: "— {T}",
+    learned: "Dipelajari", sk_h: "Kemahiran haiwan peliharaan (diajar oleh anak anda)", sk_month: "{N} kemahiran baharu bulan ini", sk_total: "{N} kemahiran setakat ini", sk_best: "Paling diingati", sum: "Catatan guru", nosum: "(Tiada catatan minggu ini)", photos: "Foto projek", words: "Kata-kata guru", sign: "— {T}",
     a_ok: "Hadir", a_late: "Lewat", a_make: "Kelas ganti", a_abs: "Tidak hadir", a_none: "Tiada rekod",
     expires: "Pautan ini sah sehingga {D}. Anda boleh simpan sebagai PDF (Kongsi → Cetak / Simpan sebagai PDF).",
     e_none: "Laporan ini tidak dijumpai. Sila pastikan pautan lengkap, atau hubungi guru.", e_off: "Laporan ini telah ditutup. Sila hubungi guru jika perlu.",
@@ -88,6 +88,8 @@ function repAtt(a, lang) { return a === "✓" ? ["ok", repT(lang, "a_ok")] : a =
     + ".rp-wk .w{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:900;color:#fff;background:linear-gradient(90deg,var(--rp-acc),var(--rp-acc2));border-radius:8px;padding:1px 8px;font-size:13px}"
     + ".rp-wk .d{color:var(--rp-ink2);font-size:13px}.rp-wk .t{font-weight:800;flex:1;min-width:140px}"
     + ".rp-tag{font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 8px;background:#f1f5f9;color:var(--rp-ink2)}.rp-tag.abs{background:#fef2f2;color:#b91c1c}"
+    + ".rp-learn{margin-top:6px;font-size:14.5px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:6px 10px}.rp-learn b{color:#0369a1;margin-right:6px}"
+    + ".rp-skc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.rp-skc span{font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}.rp-skn{font-size:15px;font-weight:800;margin:2px 0}.rp-skn small{font-weight:600;color:var(--rp-ink2);margin-left:8px}"
     + ".rp-sum{white-space:pre-wrap;margin-top:6px;font-size:15px}.rp-sum.no{color:#94a3b8;font-size:13.5px}"
     + ".rp-ph{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}"
     + ".rp-ph a{display:block;border-radius:12px;overflow:hidden;background:#f1f5f9;aspect-ratio:4/3;border:1px solid var(--rp-line)}"
@@ -137,6 +139,7 @@ function repRender(d, words, lang, expires) {
     var a = repAtt(x.att, lang);
     h += '<div class="rp-wk"><div class="h"><span class="w">' + repE(x.w) + '</span><span class="d">' + repE(repDateLabel(x.date, lang)) + '</span><span class="t">' + repE(repWorkLabel(x, lang)) + "</span>"
       + (a[0] === "abs" ? '<span class="rp-tag abs">' + repE(a[1]) + "</span>" : "") + "</div>"
+      + (x.learn ? '<div class="rp-learn"><b>📘 ' + repE(T("learned")) + "</b>" + repE(x.learn) + "</div>" : "")
       + (x.sum ? '<div class="rp-sum">' + repE(x.sum) + "</div>" : '<div class="rp-sum no">' + repE(T("nosum")) + "</div>")
       + ((x.ph || []).length ? '<div class="rp-ph">' + x.ph.map(function (p) { return '<a data-p="' + repE(p) + '" target="_blank" rel="noopener"><img data-p="' + repE(p) + '" alt="' + repE(T("photos")) + '" loading="lazy"></a>'; }).join("") + "</div>" : "")
       + "</div>";
@@ -669,7 +672,7 @@ function pvWeeks(m) {
   Object.keys(D.sessions || {}).forEach(function (w) { var d = String(D.sessions[w] || ""); if (d.slice(0, 7) === m && d <= today) { out.push({ w: w, date: d }); seen[w] = 1; } });
   (D.progress || []).forEach(function (p) { if (!seen[p.w] && p.att && String(p.date || "").slice(0, 7) === m) { out.push({ w: p.w, date: p.date }); seen[p.w] = 1; } });
   out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-  return out.map(function (x) { var p = P[x.w] || {}, wo = repWorkOf(D.level, x.w); return { w: x.w, date: x.date, work: wo.work, skill: wo.skill, att: p.att || "", sum: (p.sum || "").trim(), ph: (p.ph || []).slice(0, 8) }; });
+  return out.map(function (x) { var p = P[x.w] || {}, wo = repWorkOf(D.level, x.w); return { w: x.w, date: x.date, work: wo.work, skill: wo.skill, att: p.att || "", sum: (p.sum || "").trim(), ph: (p.ph || []).slice(0, 8), learn: (D.learn || {})[x.w] || "" }; });
 }
 function pvMonths() {
   var set = {}, D = PV.d, today = repToday();
@@ -683,8 +686,24 @@ function pvDraw() {
   var ms = pvMonths();
   var bar = '<div class="pv-bar"><select aria-label="' + (en ? "Month" : "月份") + '" onchange="PV.m=this.value;pvDraw()">' + (ms.length ? ms : [PV.m]).map(function (m) { return '<option value="' + m + '"' + (m === PV.m ? " selected" : "") + ">" + esc(repMonthLabel(m, PV.lang)) + "</option>"; }).join("") + "</select>"
     + '<div class="seg">' + REP_LANGS.map(function (l) { return '<button type="button" class="' + (PV.lang === l[0] ? "on" : "") + '" onclick="PV.lang=\'' + l[0] + '\';pvDraw()">' + l[1] + "</button>"; }).join("") + "</div></div>";
-  var body = wk.length ? repRender(d, (D.words || {})[PV.m] || "", PV.lang) : '<div class="card">' + emptyState("none", en ? "No classes this month yet" : "这个月还没有上课", en ? "Pick another month above." : "可以在上面换别的月份。") + "</div>";
+  var body = wk.length ? pvWithSkills(repRender(d, "", PV.lang), (D.words || {})[PV.m] || "", d) : '<div class="card">' + emptyState("none", en ? "No classes this month yet" : "这个月还没有上课", en ? "Pick another month above." : "可以在上面换别的月份。") + "</div>";
   $("app").innerHTML = '<div class="pv">' + bar + body + "</div>";
   var root = $("app").querySelector(".pv"); if (root && wk.length) repFillPhotos(root);
 }
 (function () { var st = document.createElement("style"); st.textContent = ".pv .rp-sum.no{display:none}.pv-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 12px}.pv-bar select{width:auto;flex:1;min-width:150px;margin:0}.pv-bar .seg{margin:0}"; document.head.appendChild(st); })();
+
+// 宠物技能：只放「学会了什么」，不放答错、快忘了
+function pvSkillName(level, w) { return String(topicOf(level, w) || w).replace(/[（(]前段[）)]/, "").replace(/【[^】]*】/g, "").trim(); }
+function pvWithSkills(html, words, d) {
+  var D = PV.d, L = PV.lang, sk = D.skills || [], T = function (k) { return repT(L, k); };
+  var mon = sk.filter(function (k) { return String(k.at || "").slice(0, 7) === PV.m; });
+  var best = sk.filter(function (k) { return k.box >= 3; }).sort(function (a, b) { return b.box - a.box; }).slice(0, 5);
+  var card = "";
+  if (sk.length) card = '<div class="rp-card"><h2>🧠 ' + repE(T("sk_h")) + "</h2>"
+    + '<div class="rp-skn">' + repE(T("sk_month").replace("{N}", mon.length)) + "<small>" + repE(T("sk_total").replace("{N}", sk.length)) + "</small></div>"
+    + (mon.length ? '<div class="rp-skc">' + mon.map(function (k) { return "<span>✅ " + repE(pvSkillName(D.level, k.w)) + "</span>"; }).join("") + "</div>" : "")
+    + (best.length ? '<div style="margin-top:10px;font-size:13px;font-weight:800;color:#475569">⭐ ' + repE(T("sk_best")) + '</div><div class="rp-skc">' + best.map(function (k) { return "<span>" + repE(pvSkillName(D.level, k.w)) + "</span>"; }).join("") + "</div>" : "")
+    + "</div>";
+  var wc = words && words.trim() ? '<div class="rp-card"><h2>💬 ' + repE(T("words")) + '</h2><div class="rp-words">' + repE(words.trim()) + "</div>" + (d.teacher ? '<div class="rp-sign">' + repE(T("sign").replace("{T}", d.teacher)) + "</div>" : "") + "</div>" : "";
+  return html.replace(/<\/div>$/, "") + card + wc + "</div>";
+}

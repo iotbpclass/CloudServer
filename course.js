@@ -65,7 +65,9 @@ async function crsLoad() {
     sb.from("inv_items").select("id,name"),
     sb.from("app_settings").select("value").eq("key", "drive_scan").maybeSingle(),
     sb.from("course_links").select("scanned_at").order("scanned_at", { ascending: false }).limit(1),
+    sb.from("course_learn").select("week,learn").eq("level", lv),
   ]);
+  CRS.learn = {}; if (res[6] && !res[6].error) (res[6].data || []).forEach(function (x) { CRS.learn[x.week] = x.learn; });
   if (res[0].error) { CRS.err = /course_weeks|relation|does not exist|schema cache/i.test(res[0].error.message || "") ? "还没跑 setup_course.sql（在 Supabase SQL Editor 跑一次）。" : friendlyDbError(res[0].error); return; }
   CRS.err = "";
   CRS.rows = res[0].data || [];
@@ -202,12 +204,20 @@ function crsEdit(wk) {
     + '<label>挑战 2</label><textarea id="ceCh2" maxlength="500" rows="2"' + dis + ">" + esc(r.ch2 || "") + "</textarea>"
     + '<div class="grid2"><div><label>作品名（家长月报用）</label><input id="ceWork" maxlength="100" value="' + esc(r.work || "") + '"' + dis + "></div>"
     + '<div><label>类型</label><select id="ceKind"' + dis + ">" + ["", "作品", "技能", "其他"].map(function (k) { return '<option value="' + k + '"' + (k === (r.kind || "") ? " selected" : "") + ">" + (k || "—") + "</option>"; }).join("") + "</select></div></div>"
+    + '<label>学到什么（给家长看，上过的周也可以改）</label><input id="ceLearn" maxlength="120" placeholder="例如：超声波测距 · if / else · 串口除错" value="' + esc((CRS.learn || {})[wk] || "") + '">'
     + '<label>备注（只有老师看得到）</label><textarea id="ceNote" maxlength="1000" rows="2"' + dis + ">" + esc(r.note || "") + "</textarea>"
-    + '<div class="acts">' + (locked ? "" : '<button class="btn" id="ceSave">✔ 存</button>') + '<button class="btn ghost" onclick="closeSheets()">' + (locked ? "关掉" : "取消") + "</button></div>");
+    + '<div class="acts"><button class="btn" id="ceSave">✔ 存</button><button class="btn ghost" onclick="closeSheets()">取消</button></div>');
   var sv = b.querySelector("#ceSave"); if (!sv) return;
   sv.onclick = async function () {
     sv.disabled = true;
     var v = function (id) { return b.querySelector(id).value; };
+    var newLearn = v("#ceLearn").trim();
+    if (newLearn !== ((CRS.learn || {})[wk] || "")) {
+      var rl = await sb.rpc("course_learn_set", { p_level: lv, p_week: wk, p_learn: newLearn });
+      if (rl.error) { sv.disabled = false; toast(/course_learn/.test(rl.error.message || "") ? "还没跑 setup_v8910_learn.sql" : friendlyDbError(rl.error), true); return; }
+      CRS.learn[wk] = newLearn;
+    }
+    if (locked) { b.close(); toast("✔ 学到什么存好了"); crsDraw(); return; }
     var r2 = await sb.rpc("course_week_set", { p_level: lv, p_week: wk, p_topic: v("#ceTopic"), p_ch1: v("#ceCh1"), p_ch2: v("#ceCh2"), p_work: v("#ceWork"), p_kind: v("#ceKind"), p_note: v("#ceNote") });
     var j = r2.error ? { ok: false, error: friendlyDbError(r2.error) } : r2.data;
     if (!j || !j.ok) { sv.disabled = false; toast((j && j.error) || "不成功", true); return; }
