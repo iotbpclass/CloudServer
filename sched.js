@@ -159,8 +159,11 @@ function schYearInfo(c, rows) {
     + "− 第五个" + wd + " " + fifth.length + " 个" + esc(list(fifth)) + "<br>"
     + "− 公共假期 " + hol.length + " 个" + esc(list(hol)) + "<br>"
     + "= 可以上课 <b>" + avail + "</b> 个" + wd + "<br><br>"
-    + "其中：📦 成品化 " + fin.length + " · 📚 复习周 " + rev.length + " · ⛔ 停课 " + can.length + (extra.length ? " · ＋补课 " + extra.length : "") + "<br>"
-    + "→ 上课程内容 <b>" + content + "</b> 堂<br>"
+    + "− 📦 成品化 " + fin.length + " 个" + esc(list(fin)) + "<br>"
+    + "− 📚 复习周 " + rev.length + " 个" + esc(list(rev)) + "<br>"
+    + "− ⛔ 停课 " + can.length + " 个" + esc(list(can)) + "<br>"
+    + (extra.length ? "＋ 补课 " + extra.length + " 个" + esc(list(extra)) + "<br>" : "")
+    + "= 上课程内容 <b>" + content + "</b> 堂（学生的进度就用这个当总数）<br>"
     + "课程需要 <b>" + need + "</b> 堂（W1–W36" + (schOff(c.level).length ? "，" + esc(c.level) + " 停用 " + esc(schOff(c.level).join("、")) : "") + (sk.length ? "，这班跳过 " + esc(sk.join("、")) : "") + "）<br>"
     + (diff === 0 ? "✅ 刚好" : diff > 0 ? "🟡 多 " + diff + " 堂（可以插复习周）" : "🔴 不够 " + (-diff) + " 堂（会补到 12 月）")
     + (dec.length ? "<br>12 月补课：" + dec.length + " 堂" : "") + "<br><br>"
