@@ -995,7 +995,12 @@ body[data-p51-role=s] .p53-growth-chapter{border:0!important;box-shadow:none!imp
 body[data-p51-role=s] .lrow{border-radius:12px;box-shadow:none;padding:9px 12px;min-height:52px}
 body[data-p51-role=s] .fold{border-radius:16px;box-shadow:none}
 body[data-p51-role=s] .st-growth .acts,body[data-p51-role=s] .st-growth .row{gap:6px}
-body[data-p51-role=s] .st-growth .btn{min-height:36px;padding:6px 12px;font-size:13px}
+body[data-p51-role=s] .sx-mini{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+body[data-p51-role=s] .st-growth .btn,body[data-p51-role=s] .sx-mini .btn{min-height:34px!important;padding:5px 12px!important;font-size:13px!important;width:auto!important;flex:none!important}
+body[data-p51-role=s] .st-growth-detail{padding:12px!important;border-radius:14px!important}
+body[data-p51-role=s] .st-growth-detail h3{margin:2px 0 6px!important;font-size:17px!important}
+body[data-p51-role=s] .st-growth-detail p{margin:4px 0!important}
+body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(--line2) 0 3px,transparent 3px 7px)!important;color:var(--ink3)!important}
 </style>
 <link rel="stylesheet" href="ui-refresh.css?v=116">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
@@ -5750,13 +5755,13 @@ function growthState(p) {
 }
 function growthDetailHTML(w,p) {
   p=p||{}; var st=growthState(p);
-  return '<div class="st-growth-detail"><div class="st-kicker">' + esc(w) + ' · ' + studentText("周次详情","WEEK DETAILS") + '</div><h3>' + esc(topicOf(ME.level,w) || w) + '</h3><div class="row"><span class="st-week-state st-' + st.key + '">' + esc(st.icon+" "+st.label) + '</span><span class="muted">' + esc(studentText("出席：","Attendance: ") + attLabel(p.attend)) + '</span></div>' + (p.complete?'<p class="muted">'+esc(studentText("完成度：","Completion: ")+p.complete)+'</p>':"") + (p.summary?'<p class="st-summary">'+esc(p.summary)+'</p>':'<p class="muted">'+studentText("暂无老师总结。","No teacher note yet.")+'</p>') + '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="stuWeekJump(' + jsq(w) + ')">' + studentText("查看原周次记录","View week record") + '</button><button class="btn ghost sm" onclick="navStuWeekFiles(' + jsq(w) + ')">📚 ' + studentText("这周资料","This week\'s files") + '</button>' + (ME.role === "student" ? '<button class="btn ghost sm" onclick="navStuWeekCode(' + jsq(w) + ')">💾 ' + studentText("我这周的 Code","My code this week") + '</button>' : "") + '</div></div>';
+  return '<div class="st-growth-detail"><div class="st-kicker">' + esc(w) + ' · ' + studentText("周次详情","WEEK DETAILS") + '</div><h3>' + esc(topicOf(ME.level,w) || w) + '</h3><div class="row"><span class="st-week-state st-' + st.key + '">' + esc(st.icon+" "+st.label) + '</span><span class="muted">' + esc(studentText("出席：","Attendance: ") + attLabel(p.attend)) + '</span></div>' + (p.complete?'<p class="muted">'+esc(studentText("完成度：","Completion: ")+p.complete)+'</p>':"") + (p.summary?'<p class="st-summary">'+esc(p.summary)+'</p>':'<p class="muted">'+studentText("暂无老师总结。","No teacher note yet.")+'</p>') + '<div class="sx-mini"><button class="btn ghost sm" onclick="navStuWeekFiles(' + jsq(w) + ')">📚 ' + studentText("这周资料","This week\'s files") + '</button>' + (ME.role === "student" ? '<button class="btn ghost sm" onclick="navStuWeekCode(' + jsq(w) + ')">💾 ' + studentText("我这周的 Code","My code this week") + '</button>' : "") + '</div></div>';
 }
 function growthMapHTML(P,cur) {
   var selected=WEEKS.indexOf(STU.growthWeek)>=0?STU.growthWeek:WEEKS.indexOf(cur)>=0?cur:"W1";
   var h='<section class="card st-growth"><div class="st-kicker">36 WEEKS · ' + studentText("成长地图","GROWTH MAP") + '</div><h2>'+studentText("我的学习旅程","My learning journey")+' '+tipI(studentText("点选任意一周查看学习主题、出席状态和老师总结。","Select any week to see its topic, attendance and teacher notes."))+'</h2>';
   WEEKS.forEach(function(w,i){if(i%12===0)h+='<section class="p53-growth-chapter"><h3>'+esc(w+' – '+WEEKS[Math.min(i+11,WEEKS.length-1)])+'</h3><div class="st-week-grid">';var st=growthState(P[w]); h+='<button type="button" class="st-week st-'+st.key+(w===cur?" current":"")+'" data-growth-week="'+esc(w)+'" aria-pressed="'+(w===selected)+'" aria-label="'+esc(w+" · "+st.label+(w===cur?studentText(" · 当前周"," · Current week"):""))+'" onclick="growthSelect('+jsq(w)+')"><small>'+esc(w)+'</small><b>'+esc(st.icon)+'</b></button>';if(i%12===11||i===WEEKS.length-1)h+='</div></section>';});
-  h+='<div class="st-growth-legend">'+["basic","challenge","pending","present","absent","empty"].map(function(k){var labels={basic:"✓ "+studentText("基础","Basic"),challenge:"★ "+studentText("挑战","Challenge"),pending:"○ "+studentText("待检查","Pending"),present:"• "+studentText("出席","Attended"),absent:"– "+studentText("缺席","Absent"),empty:"· "+studentText("无记录","No record")};return '<span class="st-week-state st-'+k+'">'+esc(labels[k])+'</span>';}).join("")+'</div><div id="stGrowthDetail">'+growthDetailHTML(selected,P[selected])+'</div></section>';
+  h+='<div class="st-growth-legend">'+["basic","challenge","pending","present","absent","empty"].map(function(k){var labels={basic:"✓ "+studentText("基础","Basic"),challenge:"★ "+studentText("挑战","Challenge"),pending:"○ "+studentText("待检查","Pending"),present:"• "+studentText("出席","Attended"),absent:"– "+studentText("缺席","Absent"),empty:"· "+studentText("还没上 / 没记录","Not yet / no record")};return '<span class="st-week-state st-'+k+'">'+esc(labels[k])+'</span>';}).join("")+'<span class="st-week-state sx-skipl">'+studentText("斜线 = 停用周（不上课）","Striped = no class that week")+'</span></div><div id="stGrowthDetail">'+growthDetailHTML(selected,P[selected])+'</div></section>';
   return h;
 }
 function growthSelect(w) {
@@ -5797,16 +5802,7 @@ function stuProgress() {
     ["chart",att,tx("attended")],["check",done,tx("done")],["puzzle",chal,studentText("挑战完成","Challenges checked")],["clipboard",streak,studentText("连续出席（周）","Consecutive weeks attended")]
   ].map(function(x){return '<div><span class="ui-glyph" data-ui-icon="'+x[0]+'" aria-hidden="true"></span><b>'+x[1]+'</b><small>'+esc(x[2])+'</small></div>';}).join("")+'</section>'+growthMapHTML(P,cur);
   if (!rows.length) h += '<div class="card">' + emptyState("none", tx("no_rec"), studentText("上课交了 Code、老师记了出席，这里就会有。", "It fills up once you hand in code in class.")) + "</div>";
-  h += '<div id="repStu"></div><div class="flist one">';
-  rows.slice().reverse().forEach(function (w, i) {
-    var p = P[w], rk = completeRank(p.complete);
-    var cp = rk ? '<span class="pill ok">' + esc(p.complete) + "</span>" : (p.pending ? '<span class="pill warn">🟡 ' + esc(tx("waiting")) + "</span>" : '<span class="pill">' + esc(tx("not_done")) + "</span>");
-    var ap = '<span class="pill ' + (isPresent(p.attend) ? "acc" : (p.attend === "缺" ? "bad" : "")) + '">' + esc(attLabel(p.attend)) + "</span>";
-    var head = '<span class="wk">' + w + '</span><span class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(topicOf(ME.level, w)) + "</span>" + ap + cp + (p.summary ? "<span>💬</span>" : "");
-    var body = p.summary ? '<div style="white-space:pre-wrap">💬 ' + esc(p.summary) + "</div>" : '<div class="muted">' + (en ? "No note from teacher yet." : "老师还没写总结。") + "</div>";
-    h += foldHTML("sp:" + w, i === 0 && !!p.summary, head, body, "", false).replace('class="fold', 'id="spw_' + w + '" class="fold');
-  });
-  h += "</div>";
+  h += '<div id="repStu"></div>';   // V9.0：下面那串「每周一张卡」跟成长地图重复，拿掉了（点地图上的周就看得到）
   $("app").innerHTML = h + '<div id="quizPast"></div>';
   countUp($("app"));
   if (typeof repStuFill === "function") repStuFill();
