@@ -179,5 +179,89 @@
     "@media (prefers-reduced-motion:reduce){.spr-pull{display:none}}"
   ].join("\n");
   (document.head || document.documentElement).appendChild(st);
-  window.SPRING.press = bounceTo; window.SPRING.popIn = popIn;
+  /* ---------- V8.9.4 更多弹弹：答题、能量、徽章、导航、列表 ---------- */
+  // 答对：弹一下 + 闪光；答错：左右抖
+  function judge(el, ok, delay) {
+    if (!el || reduced() || el.dataset.sprJudged) return; el.dataset.sprJudged = "1";
+    setTimeout(function () {
+      if (ok) {
+        el.style.scale = "0.9"; bounceTo(el, 1, { k: 380, c: 10 });
+        var sp = document.createElement("i"); sp.className = "spr-spark"; sp.textContent = "✨"; el.style.position = el.style.position || (getComputedStyle(el).position === "static" ? "relative" : ""); el.appendChild(sp);
+        setTimeout(function () { sp.remove(); }, 900);
+      } else {
+        animate(14, 0, function (x, v) { el.style.translate = Math.abs(x) > 0.3 ? (Math.sin(Date.now() / 22) * x).toFixed(1) + "px 0" : ""; }, function () { el.style.translate = ""; }, { k: 140, c: 9 });
+      }
+    }, delay || 0);
+  }
+  function judgeAll(root) {
+    var i = 0;
+    root.querySelectorAll(".q.ok,.q.bad,.bt-res.ok,.bt-res.bad").forEach(function (el) { judge(el, el.classList.contains("ok"), (i++) * 110); });
+  }
+  // 能量：数字弹一下，「+N ⚡」往上飘
+  function gain(n, anchor) {
+    if (!n || n <= 0 || reduced()) return;
+    var r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+    var d = document.createElement("div"); d.className = "spr-gain"; d.textContent = "+" + n + " ⚡";
+    if (r && r.width) { d.style.left = (r.left + r.width / 2) + "px"; d.style.top = (r.top) + "px"; } else { d.style.left = "50%"; d.style.top = "40%"; }
+    document.body.appendChild(d); setTimeout(function () { d.remove(); }, 1300);
+    if (anchor) { anchor.style.scale = "1.35"; bounceTo(anchor, 1, { k: 300, c: 9 }); }
+  }
+  function uidKey() { try { return "iot-energy:" + ((window.ME && ME.id) || ""); } catch (e) { return "iot-energy:"; } }
+  function scanEnergy(root) {
+    var el = root.querySelector && root.querySelector(".v84-energy"); if (!el) return;
+    var n = parseInt(String(el.textContent).replace(/\D/g, ""), 10); if (isNaN(n)) return;
+    var k = uidKey(), old = null; try { old = localStorage.getItem(k); } catch (e) {}
+    try { localStorage.setItem(k, String(n)); } catch (e) {}
+    if (old !== null && n > +old) setTimeout(function () { gain(n - (+old), el); }, 350);
+  }
+  function scanWins(root) {
+    root.querySelectorAll(".score span,.win b").forEach(function (el) {
+      if (el.dataset.sprGain) return; var m = String(el.textContent).match(/\+\s?(\d+)\s?⚡/); if (!m) return;
+      el.dataset.sprGain = "1"; setTimeout(function () { gain(+m[1], el); }, 500);
+    });
+  }
+  // 徽章：一个一个从小弹到大
+  function scanBadges(root) {
+    var i = 0; root.querySelectorAll(".bdg-new .bdg").forEach(function (el) { el.style.scale = "0.3"; el.style.opacity = "0"; setTimeout(function () { el.style.opacity = ""; bounceTo(el, 1, { k: 260, c: 9 }); }, 200 + (i++) * 180); });
+  }
+  // 换页：选中的导航图标跳一下；列表一张一张弹进来
+  var lastRoute = 0, cascaded = "";
+  window.addEventListener("hashchange", function () {
+    lastRoute = Date.now(); cascaded = "";
+    setTimeout(function () { var a = document.querySelector("#nav a.on"); if (!a || reduced()) return; var ic = a.querySelector("i,svg,.ic") || a; ic.style.scale = "0.6"; bounceTo(ic, 1, { k: 340, c: 9 }); }, 30);
+  });
+  function cascade(app) {
+    if (reduced() || Date.now() - lastRoute > 1500 || cascaded === location.hash) return;
+    var items = Array.prototype.filter.call(app.querySelectorAll(".card,.lrow,.ccard,.inv-card,.mv-card,.g4-hero,.v84-hub"), function (el) {
+      if (el.closest("#modals") || el.parentElement.closest(".card,.lrow,.ccard")) return false;
+      var r = el.getBoundingClientRect(); return r.height > 0 && r.top < window.innerHeight;
+    }).slice(0, 12);
+    if (!items.length) return; cascaded = location.hash;
+    items.forEach(function (el, i) {
+      el.style.opacity = "0"; el.style.translate = "0 18px";
+      setTimeout(function () {
+        el.style.opacity = "";
+        animate(18, 0, function (y) { el.style.translate = Math.abs(y) > 0.3 ? "0 " + y.toFixed(1) + "px" : ""; }, function () { el.style.translate = ""; }, { k: 260, c: 16 });
+      }, 40 + i * 45);
+    });
+  }
+  var mo2 = new MutationObserver(function (list) {
+    var app = document.getElementById("app"); if (!app) return;
+    var hit = false;
+    list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { hit = true; judgeAll(n.parentElement || n); scanWins(n.parentElement || n); } }); });
+    if (hit) { scanEnergy(app); cascade(app); }
+  });
+  function watch2() { var app = document.getElementById("app"); if (app) mo2.observe(app, { childList: true, subtree: true }); }
+  if (document.getElementById("app")) watch2(); else document.addEventListener("DOMContentLoaded", watch2);
+  var oldPop = popIn;
+  popIn = function (el, from) { oldPop(el, from); if (el && el.querySelector) scanBadges(el); };
+
+  st.textContent += [
+    "",
+    "@keyframes sprSpark{0%{opacity:0;transform:translate(-50%,-30%) scale(.4)}30%{opacity:1}100%{opacity:0;transform:translate(-50%,-140%) scale(1.3)}}",
+    ".spr-spark{position:absolute;right:10px;top:6px;font-style:normal;font-size:20px;pointer-events:none;animation:sprSpark .9s ease-out both}",
+    "@keyframes sprGain{0%{opacity:0;transform:translate(-50%,0) scale(.6)}20%{opacity:1;transform:translate(-50%,-8px) scale(1.15)}100%{opacity:0;transform:translate(-50%,-64px) scale(1)}}",
+    ".spr-gain{position:fixed;z-index:90;pointer-events:none;font-weight:900;font-size:20px;color:#f0a400;text-shadow:0 2px 0 #fff,0 0 10px rgba(255,200,60,.7);animation:sprGain 1.3s ease-out both}"
+  ].join("\n");
+  window.SPRING.press = bounceTo; window.SPRING.popIn = function (e, f) { popIn(e, f); }; window.SPRING.judge = judge; window.SPRING.gain = gain;
 })();

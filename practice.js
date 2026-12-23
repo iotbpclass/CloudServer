@@ -175,6 +175,9 @@ async function prSubmit(week, no) {
   delete PR["again_" + key];
   var wobj = ((PR.data && PR.data.weeks) || []).filter(function (x) { return x.week === week; })[0], sec = $("prW_" + week);
   if (sec && wobj) sec.outerHTML = prWeekHTML(wobj, true);
+  // V8.9.4 弹弹：答对弹一下、答错抖一抖
+  var qel = document.querySelector('.pr-in[data-q="' + key + '"]'); qel = qel && qel.closest(".pr-q");
+  if (window.SPRING && qel) SPRING.judge(qel, !!j.correct);
   if (j.bones > 0) { prFx("+" + j.bones + " ⚡"); toast("🎉 " + prT("一次就对！+" + j.bones + " ⚡", "First try! +" + j.bones + " ⚡")); }
   else if (j.correct) toast("✓ " + prT("对了", "Correct"));
   else toast(prT("有空格不对，看看正确写法", "Some blanks are wrong — check the correct code"), true);

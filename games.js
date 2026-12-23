@@ -683,8 +683,9 @@ function petDraw(){
   // V8.9 宠物发明：商店 + 房间里的作品（资料另外抓，抓到再补上）
   if(window.INVENT&&!p.hospital){
     if(INVENT.state.list) INVENT.attach(v,!!PEDIT);
+    if(INVENT.moves.list&&!PEDIT) INVENT.attachBar(v);
     if(!INVENT.state.busy){ INVENT.state.busy=true; var ep=SESSION_EPOCH;
-      Promise.all([INVENT.load(),INVENT.loadMoves()]).then(function(){ INVENT.state.busy=false; var ms=document.getElementById('mvSlot'); if(ms&&ep===SESSION_EPOCH) ms.innerHTML=INVENT.movesHTML(p.name); if(ep!==SESSION_EPOCH||location.hash!=='#/s/pet')return; var slot=document.getElementById('invSlot'); if(slot) slot.innerHTML=INVENT.shopHTML(p.name); INVENT.attach(document.getElementById('petView'),!!PEDIT); }, function(){ INVENT.state.busy=false; });
+      Promise.all([INVENT.load(),INVENT.loadMoves()]).then(function(){ INVENT.state.busy=false; var ms=document.getElementById('mvSlot'); if(ms&&ep===SESSION_EPOCH) ms.innerHTML=INVENT.movesHTML(p.name); if(ep===SESSION_EPOCH&&!PEDIT) INVENT.attachBar(document.getElementById('petView')); if(ep!==SESSION_EPOCH||location.hash!=='#/s/pet')return; var slot=document.getElementById('invSlot'); if(slot) slot.innerHTML=INVENT.shopHTML(p.name); INVENT.attach(document.getElementById('petView'),!!PEDIT); }, function(){ INVENT.state.busy=false; });
     }
   }
 }

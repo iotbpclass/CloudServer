@@ -172,7 +172,7 @@
     var r = await sb.rpc("move_learn", { p_move: id }), d = r.data || {};
     if (r.error || !d.ok) { if (btn) btn.disabled = false; alertBox((r.error && friendlyDbError(r.error)) || d.error || T("没学成", "Failed")); return; }
     toast("💃 " + T("学会了！马上跳给你看", "Learned! Watch this"));
-    MV.list = null; ST.list = null;
+    MV.list = null; ST.list = null; JUST = id; setTimeout(function () { JUST = ""; }, 8000);
     if (typeof stuPet === "function") await stuPet();
     setTimeout(function () { play(id); }, 900);
   }
@@ -180,6 +180,20 @@
     var room = document.querySelector("#petView .p4b-room"); if (room) room.scrollIntoView({ behavior: "smooth", block: "center" });
     var ok = window.PetRoom4B && PetRoom4B.perform(id, MS[id] || 2200);
     if (!ok) toast(T("它现在不能跳（在休息或生病）", "It can't dance right now"), true);
+  }
+  // 房间上面的快捷按钮：学会的动作一按就跳（刚学会的那个会闪一下）
+  var JUST = "";
+  function barHTML() {
+    var l = (MV.list || []).filter(function (x) { return x.learned; }); if (!l.length) return "";
+    return '<div class="mv-bar" role="group" aria-label="' + T("跳舞", "Dance") + '"><span class="mv-bar-t">💃</span>' + l.map(function (x) {
+      return '<button type="button" class="mv-chip' + (x.id === JUST ? " new" : "") + '" onclick="INVENT.play(' + "'" + x.id + "'" + ')">' + x.ic + " " + esc(T(x.nm, MV_EN[x.id] || x.nm)) + "</button>";
+    }).join("") + "</div>";
+  }
+  function attachBar(view) {
+    var room = view && view.querySelector(".p4b-room"); if (!room) return;
+    var old = view.querySelector(".mv-bar"); if (old) old.remove();
+    var h = barHTML(); if (!h) return;
+    room.insertAdjacentHTML("beforebegin", h);
   }
   function learned() { return (MV.list || []).filter(function (x) { return x.learned; }).map(function (x) { return x.id; }); }
   // 点宠物的时候，偶尔（三分之一）跳一个学会的动作
@@ -273,6 +287,10 @@
     ".mv-card.own{border-color:#b9e3c6;background:linear-gradient(#fff,#f2fbf5)}.mv-card.locked{opacity:.6}.mv-card b{font-size:14px}",
     ".mv-ic{font-size:30px;display:inline-block;transform-origin:50% 100%}.mv-card:hover .mv-ic{animation:mvJelly .9s ease-in-out}",
     "html[data-theme=dark] .mv-card.own{background:linear-gradient(#24302a,#1f2a24)}",
+    ".mv-bar{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}.mv-bar::-webkit-scrollbar{display:none}",
+    ".mv-bar-t{font-size:20px;flex:none}.mv-chip{flex:none;border:1px solid var(--line,#e6e1f2);background:var(--card,#fff);border-radius:999px;padding:7px 14px;font-weight:800;font-size:14px;cursor:pointer;color:inherit;box-shadow:0 2px 6px rgba(60,40,120,.08)}",
+    "@keyframes mvNew{0%,100%{box-shadow:0 0 0 0 rgba(255,184,0,.55)}50%{box-shadow:0 0 0 8px rgba(255,184,0,0)}}.mv-chip.new{border-color:#f5b400;background:#fff6d6;animation:mvNew 1.2s ease-out 4}",
+    "html[data-theme=dark] .mv-chip.new{background:#4a3a0e}",
     /* 宠物：点一下压扁回弹（--sqx/--sqy 由 spring.js 控制） */
     ".petpg .p4b-room .p5-sprite{transform:scale(var(--p91-fit,1)) scale(var(--sqx,1),var(--sqy,1));transform-origin:50% 100%}",
     /* 学新动作：宠物在房间里表演 */
@@ -300,5 +318,5 @@
   function css() { if (document.getElementById("invCss")) return; var s = document.createElement("style"); s.id = "invCss"; s.textContent = CSS; document.head.appendChild(s); }
   if (typeof document !== "undefined") css();
   window.INVENT = { DEF: DEF, render: render, load: load, shopHTML: shopHTML, make: make, attach: attach, commit: commit, state: ST, css: css,
-    moves: MV, loadMoves: loadMoves, movesHTML: movesHTML, learn: learn, play: play, maybeDance: maybeDance, MS: MS };
+    moves: MV, loadMoves: loadMoves, movesHTML: movesHTML, learn: learn, play: play, maybeDance: maybeDance, MS: MS, attachBar: attachBar };
 })();
