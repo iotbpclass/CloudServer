@@ -1924,17 +1924,38 @@ function paintNav(prefix, items, active, dots) {
    ================================================================= */
 // V8.7.3 换页：浏览器纪录最多两层 —— 第 0 层「今日」、第 1 层「其他页面」（再上面一层只在有弹出层时才放）。
 // 手机返回键因此是真的往下一层走，不靠程序硬挡（手机 Chrome 会跳过程序自己加、没有人点过的纪录）。
+// 子页面（每日 3 题、徽章、我的 Code…）的上一层 = 它在底部导航那一页；导航那几页的上一层 = 今日（老师：课堂）
+function navParentHash(h) {
+  h = (h || "").split("?")[0];
+  var seg = h.split("/"), r = ME && ME.role, p = seg[2] || "", deep = seg.length > 3 && seg[3] !== "";
+  if (isHomeHash(h)) return homeHash();
+  if (r === "teacher") {
+    var t = p === "code" ? "classes" : ["games", "stars", "play", "quiz", "prac", "chal", "pets", "petskills", "friends"].indexOf(p) >= 0 ? "quiz"
+          : (p === "precheck" || p === "tests") ? "settings" : p === "inv" ? "takehome" : p === "course" ? "files" : p;
+    var tabs = TEACHER_NAV.map(function (x) { return x[0]; });
+    if (tabs.indexOf(t) < 0 || t === "classes") return homeHash();
+    return (t !== p || deep) ? "#/t/" + t : homeHash();
+  }
+  if (r === "student" || r === "demo") {
+    var n = stuNavActive(p), stabs = studentNav().map(function (x) { return x[0]; });
+    if (stabs.indexOf(n) < 0 || n === "submit") return homeHash();
+    return (n !== p || deep) ? "#/s/" + n : homeHash();
+  }
+  return homeHash();
+}
+function navLevel(h) { if (isHomeHash(h)) return 0; return isHomeHash(navParentHash(h)) ? 1 : 2; }
 function navD() { var st = history.state; return st && typeof st.v88 === "number" ? st.v88 : -1; }
-var NAV_GOHOME = false;
+var NAV_PENDING = "";
+// 纪录层数 = 页面层级：0 今日、1 导航页、2 子页面（有弹出层时再多一层）
 function go(hash) {
   if (location.hash === hash) { route(); return; }
-  var d = navD();
+  var d = navD(), L = navLevel(hash);
   try {
-    if (isHomeHash(hash)) {
-      if (d > 0) { NAV_GOHOME = true; history.go(-d); return; }       // 回到第 0 层，popstate 那边画今日
-      history.replaceState({ v88: 0 }, "", hash);
-    } else if (d <= 0) { history.pushState({ v88: 1 }, "", hash); NAV_ARMED = false; }
-    else { history.replaceState({ v88: d }, "", hash); NAV_ARMED = false; }
+    if (d < 0) { history.replaceState({ v88: 0 }, "", location.hash || "#/"); d = 0; }
+    if (d > L) { NAV_PENDING = hash; history.go(L - d); return; }   // 往下退几层，到了在 popstate 换成目标页
+    if (d === L) history.replaceState({ v88: L }, "", hash);
+    else for (var k = d + 1; k <= L; k++) history.pushState({ v88: k }, "", k === L ? hash : navParentHash(hash));
+    NAV_ARMED = false;
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   } catch (e) { location.hash = hash; }
 }
@@ -1978,20 +1999,24 @@ setInterval(function () {
 window.addEventListener("popstate", function (e) {
   if (NAV_LEAVING) { history.back(); return; }
   var d = navD();
-  if (d < 0) return;                       // 不是我们的纪录（例如点了旧式连结）：交给 hashchange
-  var prev = ROUTED_HASH, gohome = NAV_GOHOME; NAV_GOHOME = false; NAV_ARMED = false;
-  NAV_IGNORE_UNTIL = Date.now() + 400;
-  if (!gohome && closeTopOverlay()) { if (prev) try { history.replaceState({ v88: d }, "", prev); } catch (x) {} return; }   // 有弹出层：只关它
-  if (d >= 1) { NAV_GOHOME = true; history.go(-d); return; }                              // 其他页面：回今日
-  if (gohome || !isHomeHash(prev)) { try { history.replaceState({ v88: 0 }, "", homeHash()); } catch (x) {} closeSheets(true); route(); return; }
-  NAV_LEAVING = true; history.back();      // 已经在今日：离开 app
-  setTimeout(function () { NAV_LEAVING = false; }, 1500);
+  if (d < 0) return;                       // 不是我们的纪录：交给 hashchange
+  NAV_IGNORE_UNTIL = Date.now() + 400; NAV_ARMED = false;
+  var prev = ROUTED_HASH, show = function (h) { try { history.replaceState({ v88: d }, "", h); } catch (x) {} closeSheets(true); route(); };
+  if (NAV_PENDING) { var t = NAV_PENDING; NAV_PENDING = ""; show(t); return; }        // go() 往下退到位了
+  if (closeTopOverlay()) { if (prev) try { history.replaceState({ v88: d }, "", prev); } catch (x) {} return; }   // 有弹出层：只关它
+  if (navLevel(prev) === 0) {              // 已经在今日：离开 app
+    NAV_LEAVING = true; if (d > 0) history.go(-d); else history.back();
+    setTimeout(function () { NAV_LEAVING = false; }, 1500); return;
+  }
+  var target = navParentHash(prev), Lt = navLevel(target);   // 往上一层：子页面 → 导航页 → 今日
+  if (Lt < d) { NAV_PENDING = target; history.go(Lt - d); return; }
+  show(target);
 });
 (function navInit() {
   if (navD() >= 0) return;
   var h = location.hash || "#/";
   var home = /^#?\/?$/.test(h) || /^#\/(login|demo)/.test(h) || /^#\/[st]\/?$/.test(h) || /^#\/s\/submit\/?$/.test(h) || /^#\/t\/classes\/?$/.test(h);
-  try { history.replaceState({ v88: 0 }, "", h); if (!home) history.pushState({ v88: 1 }, "", h); } catch (e) {}
+  try { history.replaceState({ v88: 0 }, "", h); if (!home) history.pushState({ v88: 1 }, "", h); } catch (e) {}   // 重新整理在别页：先当第 1 层，返回时会照规则往上走
 })();
 // 底部导航、页面里的 #/… 连结：改成不叠纪录的换页（跟 go() 一样）
 document.addEventListener("click", function (e) {
