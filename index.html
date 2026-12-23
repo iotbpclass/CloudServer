@@ -5858,7 +5858,9 @@ async function stuPathPet() {
     p = typeof v861PetData === "function" ? v861PetData() : null;
   }
   el = $("sxPet"); if (!el || !p || typeof IOTPET === "undefined") return;
-  try { el.innerHTML = IOTPET.svg(p, { size: 40 }); } catch (e) {}
+  // 用新画风（C 批）的静态图，不用旧的手绘向量版
+  var stg = Math.max(0, Math.min(4, Number(p.stage) || 0)), sp = String(p.species || "dog").replace(/[^a-z]/g, "");
+  el.innerHTML = '<img src="assets/isometric/evolution/s' + stg + '/' + sp + '.webp" alt="" width="40" height="40" style="width:40px;height:40px;object-fit:contain" onerror="this.remove()">';
 }
 function growthSelect(w) {
   if(WEEKS.indexOf(w)<0 || !S || !ME) return;
