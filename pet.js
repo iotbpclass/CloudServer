@@ -214,8 +214,20 @@
     if(sp==="rabbit") return '<g transform="translate(134 166)"><g class="ip-wag"><circle r="11" fill="#fff" stroke="'+c.dark+'" stroke-width="2"/></g></g>';
     return '<g transform="translate(134 160)"><g class="ip-wag"><path d="M0 0 q14 -4 16 -18" stroke="'+c.dark+'" stroke-width="4" fill="none"/><circle cx="16" cy="-20" r="5" fill="#FF7043"/></g></g>';
   }
+  // V9.4 Boss 战「战斗脸」（林伟航用 Gemini 画）：每种宠物画 s0、s2、s4，s1 借 s2、s3 借 s4；还没画的退回一般图
+  var FIGHT = {s0:"dog cat rabbit fox penguin owl robot mechdog tank drone mecha mechdino mechcrab orb", s2:"dog cat rabbit fox penguin robot mechdog tank drone mecha mechdino mechcrab orb", s4:"cat rabbit fox penguin robot mechdog tank drone mecha mechdino mechcrab orb"};
+  function fightSrc(sp, st){
+    var order = st<=0 ? [0] : st<=2 ? [2] : [4];
+    for(var i=0;i<order.length;i++){ if((" "+FIGHT["s"+order[i]]+" ").indexOf(" "+sp+" ")>=0) return "assets/isometric/evolution/fight/s"+order[i]+"/"+sp+".webp"; }
+    return null;
+  }
   function svg(pet, opt){
     injectCSS(); opt = opt || {};
+    if(pet && opt.mood==="fight" && SP[pet.species]){
+      var fs = Math.max(0, Math.min(4, pet.stage!=null ? Number(pet.stage)||0 : stageOf(pet.xp||0))), src = fightSrc(pet.species, fs), fz = opt.size||200;
+      if(src) return '<svg class="ipet m-fight ipet-img" viewBox="0 0 192 192" width="'+fz+'" height="'+fz+'" aria-hidden="true"><image href="'+src+'" width="192" height="192" onerror="this.setAttribute(\'href\',\'assets/isometric/evolution/s'+fs+'/'+pet.species+'.webp\')"/></svg>';
+      if(!SP[pet.species].img) return '<svg class="ipet m-fight ipet-img" viewBox="0 0 192 192" width="'+fz+'" height="'+fz+'" aria-hidden="true"><image href="assets/isometric/evolution/s'+fs+'/'+pet.species+'.webp" width="192" height="192"/></svg>';
+    }
     if(pet && SP[pet.species] && SP[pet.species].img){
       var s2 = opt.stage!==undefined ? opt.stage : (pet.stage!=null ? Number(pet.stage)||0 : stageOf(pet.xp||0)), z = opt.size||200;
       s2 = Math.max(0, Math.min(4, s2));
