@@ -672,7 +672,7 @@ function petDraw(){
   h+='</div>';
   if(PTAB!=='food') h+='<div class="rules" id="psEmpty" hidden>'+cT('没有符合的东西。换个名字，或按「全部」。','Nothing matches. Try another name or tap "All".')+'</div>';
   if(splitLayout) h+='</div></section></div><section class="v842-records">';
-  h+=petGrowthHTML(p)+petSkillsHTML(p);
+  h+=petGrowthHTML(p)+petSkillsHTML(p)+(window.INVENT&&!PEDIT&&!p.hospital?'<div id="invSlot">'+INVENT.shopHTML(p.name)+'</div>':'');
   if(typeof bondBar==='function') h+=bondBar(p);
   h+='<div class="log"><b>📖 '+cT(esc(p.name)+' 的日记',esc(p.name)+"'s diary")+'</b>'+(p.log||[]).map(function(x){ return '<div><small>'+esc(x.t.slice(5,16))+'</small>'+esc(petLogText(x.msg))+'</div>'; }).join('')+'</div>';
   h+='<div class="rules">'+cT('<b>怎样照顾它？</b><br>🧠 <b>教它</b>：📝 每日 3 题、当堂问答答对，它就学会那一周的技能；学会 3 / 8 / 16 / 28 个就长大。学会的要复习，不然会慢慢忘记（不会扣健康）。<br>⚡ <b>赚能量</b>：📝 每日 3 题（每对 1 题 +3）、🕵️ 侦探 / 🔌 接线（一次就过 +20）、✅ 作品验收（基础 +30、每个挑战 +20）、📝 当堂问答（每对 1 题 +3）、⭐ 小游戏（1 颗星 = 10）<br>❤️ <b>健康</b>：每天自然饿 −3%，吃东西会回来，小游戏过 Boss +10%、作品挑战过关 +10%<br>💔 小游戏 Boss 没过 −10%；当堂 Boss 战答错一题 −3%、大爆炸 −10%<br>🏥 健康到 0% 会住院：每日 3 题答对 2 题、侦探 / 接线过关一题、或小游戏过 Boss，就能接回家<br>🏠 能量也可以买墙纸、家具、小窝、地毯，把房间布置成你喜欢的样子<br>😊 每日 3 题、侦探、接线、练习做错都不会扣健康，放心试！','<b>How to look after it</b><br>🧠 <b>Teach it</b>: right answers in Daily 3 and class quizzes teach it that week\'s skill; it grows at 3 / 8 / 16 / 28 skills. Review them or it slowly forgets (no health loss).<br>⚡ <b>Earn energy</b>: 📝 Daily 3 (+3 per right answer), 🕵️ detective / 🔌 wiring (+20 on first try), ✅ project check (basic +30, each challenge +20), 📝 class quiz (+3 per right answer), ⭐ mini games (1 star = 10)<br>❤️ <b>Health</b>: −3% hunger each day; food brings it back; beating a mini-game Boss +10%, passing a project challenge +10%<br>💔 Losing a mini-game Boss −10%; each wrong answer in a class Boss battle −3%, a Boss explosion −10%<br>🏥 At 0% health it goes to hospital: get 2 right in Daily 3, pass one detective / wiring challenge, or beat a mini-game Boss to bring it home<br>🏠 Energy also buys wallpaper, furniture, beds and rugs — decorate the room your way<br>😊 Mistakes in Daily 3, detective, wiring and practice never cost health — try freely!')+'</div>';
@@ -680,6 +680,13 @@ function petDraw(){
   v.innerHTML=h;
   if(PTAB!=='food')psApply();
   if(!p.hospital)PetRoom4B.mount(v,p,ROOMFREE,petPoke,PEDIT?null:PetRoom4B.observeEvolution(p,typeof ME!=='undefined'&&ME?ME.id:null));
+  // V8.9 宠物发明：商店 + 房间里的作品（资料另外抓，抓到再补上）
+  if(window.INVENT&&!PEDIT&&!p.hospital){
+    if(INVENT.state.list) INVENT.attach(v);
+    if(!INVENT.state.busy){ INVENT.state.busy=true; var ep=SESSION_EPOCH;
+      INVENT.load().then(function(){ INVENT.state.busy=false; if(ep!==SESSION_EPOCH||location.hash!=='#/s/pet')return; var slot=document.getElementById('invSlot'); if(slot) slot.innerHTML=INVENT.shopHTML(p.name); INVENT.attach(document.getElementById('petView')); }, function(){ INVENT.state.busy=false; });
+    }
+  }
 }
 function petPoke(){
   var p=PD && PD.pet; if(!p || location.hash!=="#/s/pet") return;
