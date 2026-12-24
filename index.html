@@ -3287,14 +3287,14 @@ function studentsHTML(c) {
     + '<button class="btn ghost sm" onclick="openImport()" title="Excel / 复制贴上 / 报名表 CSV"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 导入名单</button></div>';
   if (UI.pickMode) h += rosterBarHTML();   // B01：勾选列（全选 / 取消 / 换班 / 导出 / 删除）
   if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "按右上角「＋ 加学生」或「导入名单」。") + "</div>";
-  var rq = String(UI.rosterQ || "").trim().toLowerCase(), rmatch = function (s) { return !rq || [s.name, s.grade, s.school].filter(Boolean).join(" ").toLowerCase().includes(rq); };
+  var rq = String(UI.rosterQ || "").trim().toLowerCase(), rmatch = function (s) { return !rq || [s.name, ageNow(s), s.school].filter(Boolean).join(" ").toLowerCase().includes(rq); };
   var nShow = list.filter(rmatch).length;
   h += '<div class="p52-roster-search"><label for="p52RosterSearch">查找本班学生</label><input id="p52RosterSearch" type="search" placeholder="姓名 / 年龄 / 学校" value="' + esc(UI.rosterQ || "") + '" oninput="filterTeacherRoster(this.value)"><span id="p52RosterCount" class="muted" role="status">显示 ' + nShow + ' 位</span></div>';
   // D06：排序 + 表头固定 + 紧凑模式
   var rs = UI.rosterSort || "name", rd = UI.rosterDir || 1;
   list = list.slice().sort(function (a, b) {
-    var x = rs === "start" ? (a.start_date || "9999") : rs === "grade" ? ("000" + gradeToAge(a.grade || "") || "~").slice(-3) : String(a.name || "").toLowerCase();
-    var y = rs === "start" ? (b.start_date || "9999") : rs === "grade" ? ("000" + gradeToAge(b.grade || "") || "~").slice(-3) : String(b.name || "").toLowerCase();
+    var x = rs === "start" ? (a.start_date || "9999") : rs === "grade" ? ("000" + ageNow(a)).slice(-3) : String(a.name || "").toLowerCase();
+    var y = rs === "start" ? (b.start_date || "9999") : rs === "grade" ? ("000" + ageNow(b)).slice(-3) : String(b.name || "").toLowerCase();
     if (rs === "start" && !a.start_date !== !b.start_date) return a.start_date ? -1 : 1;   // 没填开课日期的永远排最后
     return (x < y ? -1 : x > y ? 1 : 0) * rd;
   });
@@ -3304,7 +3304,7 @@ function studentsHTML(c) {
   list.forEach(function (s, i) {
     h += '<div class="lrow" data-sid="' + esc(s.id) + '"' + (rmatch(s) ? "" : " hidden") + ' data-roster-search="' + esc([s.name,s.grade,s.school].filter(Boolean).join(" ")) + '" style="animation-delay:' + Math.min(i * 20, 300) + 'ms">'
       + (UI.pickMode ? '<input type="checkbox" class="pickbox" aria-label="选 ' + esc(s.name) + '"' + (UI.picks[s.id] ? " checked" : "") + ' onchange="rosterPick(' + jsq(s.id) + ',this.checked)">' : '<span class="muted mono">' + (i + 1) + "</span>")
-      + '<div class="sp"><button type="button" class="nm p52-name" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + '</button><div class="muted" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([ageText(s.grade), s.school, s.start_date ? "开课 " + s.start_date : ""].filter(Boolean).join(" · ") || "—") + "</div></div>"
+      + '<div class="sp"><button type="button" class="nm p52-name" onclick="openStudent(' + jsq(s.id) + ')">' + esc(s.name) + '</button><div class="muted" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([ageText(s), s.school, s.start_date ? "开课 " + s.start_date : ""].filter(Boolean).join(" · ") || "—") + "</div></div>"
       + '<span class="pill acc mono">PIN ' + esc(s.pin) + "</span></div>";
   });
   return h + '</div><div id="p52RosterEmpty"' + (nShow ? " hidden" : "") + '>' + emptyState("search", "没有符合的学生", "换个名字试试，或清空搜索。", '<button class="btn ghost" type="button" onclick="filterTeacherRoster(\'\');$(\'p52RosterSearch\').value=\'\'">清空搜索</button>') + "</div>";
@@ -3409,7 +3409,7 @@ function openStudent(sid, tab, keepNav) {
   });
   var info = '<div class="tile" style="text-align:center"><small>学生 PIN（登入用）</small><b class="mono" style="font-size:32px;letter-spacing:6px" id="pinShow">' + esc(s.pin) + '</b>' + (s.pin_changed_at ? '<small class="muted" style="display:block">学生 ' + esc(String(s.pin_changed_at).slice(5, 10).replace("-", "/")) + ' 自己改过</small>' : "") + '<button class="btn ghost sm" style="margin-top:6px" onclick="regenPin(' + jsq(sid) + ')"><span class=ui-glyph data-ui-icon=refresh aria-hidden=true></span> 重设 PIN</button></div>'
     + '<div class="grid2">' + f("name", "学生姓名") + "<div><label>班</label>" + classSelect("e_class", s.level, s.class_id || "").replace("<select ", '<select onchange="saveStudentField(' + jsq(sid) + ",'class_id',this.value)\" ") + "</div>"
-    + f("grade", "年龄", "number", "例如 10") + f("school", "学校") + f("join_date", "加入日期", "date") + f("start_date", "开课日期（自动算，可以改）", "date") + "</div>"
+    + f("grade", "年龄（每年自动加一）", "number", "例如 10").replace('value="' + esc(s.grade || "") + '"', 'value="' + esc(ageNow(s)) + '"') + f("school", "学校") + f("join_date", "加入日期", "date") + f("start_date", "开课日期（自动算，可以改）", "date") + "</div>"
     + '<label>备注</label><input value="' + esc(s.note || "") + '" onchange="saveStudentField(' + jsq(sid) + ",'note',this.value)\">"
     + '<div class="muted sp-note">✎ 输入框改了会自动存。</div>';
   // 出席 / 成长（只能看）
@@ -3486,11 +3486,13 @@ async function saveStudentField(sid, field, value) {
   value = field === "name" ? cleanName(value) : String(value || "").trim();
   if (field === "name" && !value) { alertBox("名字不能空白"); return; }
   if (field === "class_id" || field === "join_date" || field === "start_date") patch[field] = value || null; else patch[field] = value;
+  if (field === "grade") patch.grade = gradeToAge(value);   // 年龄：资料库会记下今年是输入那年
   if (field === "join_date") { patch.start_date = firstClassDay(value, s && s.class_id) || null; var sd = $("e_start_date"); if (sd) sd.value = patch.start_date || ""; }
   setSaving("● 保存中…");
   var r = await sb.from("students").update(patch).eq("id", sid);
   if (r.error) { setSaving("❌ 没存到"); alertBox(friendlyDbError(r.error)); return; }
   Object.keys(patch).forEach(function (k) { s[k] = patch[k]; });
+  if (field === "grade") s.age_year = /^\d+$/.test(patch.grade) ? parseInt(String(todayMYT()).slice(0, 4), 10) : null;
   setSaving("● 已保存 " + nowHM());
 }
 async function regenPin(sid) {
@@ -3827,7 +3829,7 @@ async function exportExcel(onlyIds) {
             rows.push([s.name, names[p.class_id] || cn, level, w, p.date || "", topicOf(level, w), p.attend || "", p.complete || "", p.pending || "", p.stuck || "", p.ai_summary || "", p.teacher_note || ""]);
           }
         });
-        overview.push([level, cn, s.name, gradeToAge(s.grade), s.school, s.parent, s.phone].concat(only ? [] : [s.pin]).concat([s.start_date || "", wk, att, done, latest]));
+        overview.push([level, cn, s.name, ageNow(s), s.school, s.parent, s.phone].concat(only ? [] : [s.pin]).concat([s.start_date || "", wk, att, done, latest]));
       });
       if (!only || rows.length > 1) sheets.push([level, rows]);
     });
@@ -5840,7 +5842,14 @@ function gradeToAge(g) {
   if ((m = low.match(/^([1-6一二三四五六])(?:年级|年級)$/))) return String(num(m[1]) + 6);
   return t;
 }
-function ageText(v) { var a = gradeToAge(v); return a ? (/^\d+$/.test(a) ? a + " 岁" : a) : ""; }
+// 现在几岁：输入的年龄 + (今年 − 输入那年)；传学生或直接传年龄都可以
+function ageNow(s) {
+  if (!s || typeof s !== "object") return gradeToAge(s);
+  var a = gradeToAge(s.grade); if (!/^\d+$/.test(a)) return a;
+  var y = parseInt(String(todayMYT()).slice(0, 4), 10), ay = parseInt(s.age_year, 10);
+  return String(parseInt(a, 10) + (ay && y > ay ? y - ay : 0));
+}
+function ageText(v) { var a = ageNow(v); return a ? (/^\d+$/.test(a) ? a + " 岁" : a) : ""; }
 function gradeLevel() { return (COURSE && COURSE.grade_level) || {}; }
 function entryLevels() { var out = []; Object.keys(gradeLevel()).forEach(function (g) { var l = gradeLevel()[g]; if (l && out.indexOf(l) < 0) out.push(l); }); return out.length ? out : LEVELS.slice(); }
 function parseCSV(text) {
