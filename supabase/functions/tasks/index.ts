@@ -290,6 +290,20 @@ async function runChatPush() {
   });
 }
 
+// ⏰ 下课前 15 分钟：推播给老师，谁还没交 Code / 成品照片（setup_v9_photo_task.sql）
+async function runEndRemind() {
+  const due = await rpc("svc_end_remind_due");
+  if (!due || !due.items || !due.items.length || !due.subs || !due.subs.length) return 0;
+  let sent = 0;
+  for (const it of due.items as { name: string; end: string; nocode: string[]; nophoto: number; n: number }[]) {
+    const nc = it.nocode || [];
+    const body = (nc.length ? "还没交 Code：" + nc.slice(0, 6).join("、") + (nc.length > 6 ? " 等 " + nc.length + " 人" : "") : "Code 全部交了 ✅")
+      + " · " + (it.nophoto ? "还没交照片 " + it.nophoto + " 人" : "照片全部交了 ✅");
+    sent += await sendPush(due.subs, { title: "⏰ " + it.name + " " + it.end + " 下课，还有 15 分钟", body, url: APP_URL + "#/t/classes" });
+  }
+  return sent;
+}
+
 async function runReminder() {
   const subs = await rpc("svc_reminder_due");
   if (!subs || !subs.length) return 0;
@@ -322,6 +336,7 @@ Deno.serve(async (req) => {
       const out: Record<string, unknown> = {};
       try { out.reminder = await runReminder(); } catch (e) { out.reminder_error = String((e as Error).message); }
       try { out.chat = await runChatPush(); } catch (e) { out.chat_error = String((e as Error).message); }
+      try { out.end_remind = await runEndRemind(); } catch (e) { out.end_remind_error = String((e as Error).message); }
       out.backup = await runBackup(false);
       return reply({ ok: true, ...out });
     }

@@ -28,7 +28,7 @@ function v861TaskList(tasks,states,selected){
   var first=tasks.find(function(t){return !states[t.id];});
   return '<section id="stTasks" class="v861-panel v861-tasks"><div class="v861-panelhead"><h2>'+v861Text("今天的任务","Today’s tasks")+'</h2></div><div class="v861-tasklist">'+tasks.map(function(t,i){
     return '<article class="v861-taskrow" data-v861-task="'+esc(t.id)+'"><input type="radio" name="task" value="'+esc(t.id)+'" '+(t.id===selected?"checked":"")+' hidden><span class="v861-task-art v861-art-'+(t.id==='挑战1'?1:t.id==='挑战2'?2:0)+'" aria-hidden="true"></span><div class="v861-taskcopy"><h3>'+esc(t.name)+'</h3><small>'+esc(t.desc||"")+'</small></div><div class="v861-taskactions" data-state="'+String(states[t.id]||0)+'|'+String(!!first&&first.id===t.id)+'">'+v861TaskActions(t,states[t.id]||0,first&&first.id===t.id)+'</div></article>';
-  }).join("")+'</div></section>';
+  }).join("")+(typeof phRowHTML==="function"?phRowHTML():"")+'</div></section>';
 }
 function v861SyncTaskRows(){
   if(!$("v861Page")||!ME)return;
