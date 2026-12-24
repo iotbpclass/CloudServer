@@ -88,12 +88,17 @@ async function pageCourse() {
   crsDraw();
 }
 function crsHead() {
-  var ip = infoPair("每一周一张卡：主题、挑战、作品、零件、简报和程序的链接都在这里。<br>"
-    + "<b>🔒 锁住</b>：有任何一个班（含已归档，不含体验班）上过那一周，就不能再改。真的要改：在 Supabase 跑 <code>update public.course_weeks set unlocked = true where level='L1' and week='W5';</code><br>"
-    + "<b>链接</b>：按「🔄 重新扫描链接」，叫你 IoT 账号的 Apps Script 去扫 Google Drive，按文件名（L1_W01_…、W02_Task01…）对进每一周。文件删了重传、ID 变了，按一下就对回来。<br>"
-    + "虚线的是<b>老师</b>的文件；红色 🔒 = 学生的文件还没开「知道链接的人可以查看」。<br>"
-    + "<b>零件</b>跟「🧰 零件库存 → 每周零件」是同一份。");
-  return '<div class="row" style="margin-top:6px;gap:8px"><button class="btn ghost sm" onclick="go(\'#/t/files\')">‹ 教学资源</button><h1 style="margin:0">📘 课程编辑</h1>' + ip.btn + "</div>" + ip.box;
+  var ip = infoPair("一课一行：简报、程序链接有没有开好、零件、开给学生到哪里。按 <b>▾</b> 看全部链接和每个班的开放进度。<br>"
+    + "<b>🔒 上过了</b>：有任何一个班上过那一课，内容就锁住不能改（每周「学到什么」还是可以改）。<br>"
+    + "<b>链接</b>：按「🔄 扫描简报链接」，叫 Apps Script 扫 Google Drive，按文件名（L1_W01_…、W02_Task01…）对进每一课。红色 🔒 = 学生的文件还没开「知道链接的人可以查看」。<br>"
+    + "<b>零件</b>跟「零件库存 → 每周零件」是同一份。");
+  return resNavHTML("course", ip);
+}
+// V9.0 教学资源导航：每一课 / 发文件（发文件页也用）
+function resNavHTML(tab, ip) {
+  return '<div class="t2-head"><h1>📚 教学资源</h1><span class="sp"></span><div class="row t2-tools">' + (ip ? ip.btn : "")
+    + (tab === "course" ? '<button class="btn ghost sm" type="button" onclick="crsCfgSheet()">⚙️ 扫描设定</button><button class="btn sm" id="crsScanBtn" type="button" onclick="crsScan(true)"' + (CRS.busy ? " disabled" : "") + ">🔄 扫描简报链接</button>" : "")
+    + '</div></div><div class="t2-bar"><div class="seg t2-tabs"><button type="button" class="' + (tab === "course" ? "on" : "") + '" onclick="go(\'#/t/course\')">每一课</button><button type="button" class="' + (tab === "files" ? "on" : "") + '" onclick="go(\'#/t/files\')">发文件</button></div></div>' + (ip ? ip.box : "");
 }
 
 function crsDraw() {
@@ -110,32 +115,72 @@ function crsDraw() {
       + '<div class="muted" style="margin-top:6px">已经上过的周不会被盖掉。</div></div>';
   }
 
-  // ---- 链接扫描 ----
+  // ---- 链接扫描：有消息才显示 ----
   var L = CRS.links || [], stuClosed = L.filter(function (l) { return l.audience === "student" && !l.link_ok; }).length;
   var teaOpen = L.filter(function (l) { return l.audience === "teacher" && l.link_ok; }).length;
-  h += '<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>🔗 简报 / 程序链接</b><span class="muted" style="font-size:13px">'
-    + (CRS.lastScan ? "上次扫描 " + esc(fmtTime(CRS.lastScan)) : "还没扫描过") + "</span></div>"
-    + '<div id="crsScanSt">' + crsScanStHTML() + "</div>"
-    + (teaOpen ? '<div class="err" style="margin-top:8px">🚨 ' + lv + " 有 " + teaOpen + " 个老师的文件，知道链接的人就看得到。去 Drive 把上层文件夹的共享改回「受限制」。</div>" : "")
-    + (stuClosed ? '<div class="err" style="margin-top:8px">' + lv + " 有 " + stuClosed + " 个学生的文件还没开链接（学生点不开）。在 Apps Script 跑 shareStudentFiles。</div>" : "")
-    + '<div class="crs-bar"><button class="btn" id="crsScanBtn" onclick="crsScan(true)"' + (CRS.busy ? " disabled" : "") + ">🔄 重新扫描链接</button>"
-    + '<button class="btn ghost" onclick="crsCfgSheet()">⚙️ 扫描设定</button></div></div>';
+  var scanMsg = crsScanStHTML() + (teaOpen ? '<div class="err" style="margin-top:8px">🚨 ' + lv + " 有 " + teaOpen + " 个老师的文件，知道链接的人就看得到。去 Drive 把上层文件夹的共享改回「受限制」。</div>" : "")
+    + (stuClosed ? '<div class="err" style="margin-top:8px">' + lv + " 有 " + stuClosed + " 个学生的文件还没开链接（学生点不开）。在 Apps Script 跑 shareStudentFiles。</div>" : "");
+  h += '<div id="crsScanSt">' + (scanMsg ? '<div class="card" style="margin-bottom:10px">' + scanMsg + "</div>" : "") + "</div>";
 
-  // ---- Level + 筛选 ----
-  h += '<div class="seg" style="margin:12px 0 4px">' + LEVELS.map(function (l) { return '<button class="' + (lv === l ? "on" : "") + '" onclick="CRS.lv=\'' + l + '\';pageCourse()">' + l + "</button>"; }).join("") + "</div>"
-    + '<label class="row" style="gap:6px;font-size:14px;margin:6px 2px"><input type="checkbox" ' + (CRS.onlyIssue ? "checked" : "") + ' onchange="CRS.onlyIssue=this.checked;crsDraw()"> 只看有问题的周</label>';
+  // ---- Level ----
+  h += '<div class="t2-clsrow"><div class="seg t2-cls">' + LEVELS.map(function (l) { return '<button type="button" class="' + (lv === l ? "on" : "") + '" onclick="CRS.lv=\'' + l + '\';CRS.open={};pageCourse()">' + l + "</button>"; }).join("") + "</div></div>";
 
-  // ---- 36 周 ----
-  var shown = 0;
-  WEEKS.forEach(function (wk) {
-    if (CRS.onlyIssue && !crsIssues(wk).length) return;
-    shown++;
-    h += crsWeekHTML(lv, wk);
-  });
-  if (!shown) h += '<div class="card">' + emptyState("search", "没有问题", "每一周都有主题、学生简报，链接也都开好了。") + "</div>";
+  // ---- 左：数字　右：一课一行 ----
+  var offN = WEEKS.filter(function (w) { return crsOff(lv, w); }).length;
+  var issueW = WEEKS.filter(function (w) { return !crsOff(lv, w) && crsIssues(w).length; });
+  var noBom = WEEKS.filter(function (w) { return !crsOff(lv, w) && !crsBomOf(w).length; });
+  var left = '<div class="card t2-m"><small>' + esc(lv) + ' 课程</small><b>' + (WEEKS.length - offN) + ' 课</b>' + (offN ? '<div class="r2-sub">' + esc(WEEKS.filter(function (w) { return crsOff(lv, w); }).join("、")) + " 停用</div>" : "") + "</div>"
+    + '<div class="card t2-m"><small>链接有问题</small><b' + (issueW.length ? ' style="color:#b42318"' : "") + ">" + issueW.length + "</b>" + '<div class="r2-sub">' + (issueW.length ? esc(issueW.slice(0, 6).join("、")) + (issueW.length > 6 ? " …" : "") + " · " : "") + (CRS.lastScan ? "最后扫描 " + esc(fmtTime(CRS.lastScan)) : "还没扫描过") + "</div></div>"
+    + '<div class="card t2-m"><small>没零件清单</small><b' + (noBom.length ? ' style="color:#b45309"' : "") + ">" + noBom.length + "</b></div>"
+    + '<div class="card t2-m"><label class="t2-only"><input type="checkbox" ' + (CRS.onlyIssue ? "checked" : "") + ' onchange="CRS.onlyIssue=this.checked;crsDraw()"> 只看有问题的</label></div>';
+  var cls = ((T && T.classes) || []).filter(function (c) { return c.level === lv && !c.archived && !c.demo; });
+  var rows = WEEKS.filter(function (wk) { return !CRS.onlyIssue || crsIssues(wk).length; }).map(function (wk) { return crsRow2HTML(lv, wk, cls); }).join("");
+  if (!rows) rows = '<div class="muted" style="padding:16px">没有问题 👍 每一课都有主题、学生简报，链接也都开好了。</div>';
+  h += '<div class="t2-grid"><div class="t2-left">' + left + '</div><div class="card t2-tbl r2-tbl"><div class="r2-tr r2-th"><span>课</span><span>课程</span><span>简报 / 程序</span><span>零件</span><span>开给学生</span><span></span></div>' + rows + "</div></div>";
   el.innerHTML = h;
 }
 
+CRS.open = CRS.open || {};
+function crsRow2HTML(lv, wk, cls) {
+  var r = crsRow(wk) || {}, locked = crsLocked(lv, wk), off = crsOff(lv, wk), L = crsLinks(wk), b = crsBomOf(wk);
+  var decks = L.filter(function (l) { return (l.kind === "deck" || l.kind === "pdf") && l.audience === "student"; });
+  var codes = L.filter(function (l) { return l.kind === "code" && l.audience === "student"; });
+  var scanned = (CRS.links || []).length > 0;
+  var st = function (name, list) {
+    if (!scanned) return '<span class="r2-mu">' + name + " —</span>";
+    if (!list.length) return '<span class="r2-bad">' + name + " ✗</span>";
+    return list.some(function (l) { return !l.link_ok; }) ? '<span class="r2-bad" title="有学生的文件链接还没开">' + name + " 🔒</span>" : '<span class="r2-ok">' + name + " ✓</span>";
+  };
+  var rel = off ? '<span class="pl gr">⛔ 停用</span>' : cls.map(function (c) {
+    var ch = crsChain(lv, wk), txt, k;
+    if (crsAutoOpen(c, wk)) { var chs = ch.filter(function (t) { return /^挑战/.test(t); }), on = chs.filter(function (t) { return crsIsRel(c.id, wk, t); }).length; txt = "上过了" + (chs.length ? " · 挑战 " + on + "/" + chs.length : ""); k = "g"; }
+    else if (!ch.length) { txt = "没有程序"; k = "gr"; }
+    else { var n = crsOpenN(c, wk); txt = n >= ch.length ? "全开了" : n ? "开了 " + n + "/" + ch.length : (((c.sessions || {})[wk]) ? "还没开" : "还没上"); k = n >= ch.length ? "g" : n ? "y" : "gr"; }
+    return '<span class="pl ' + k + '" title="' + esc(c.name) + '">' + (cls.length > 1 ? esc(c.name) + " " : "") + esc(txt) + "</span>";
+  }).join("");
+  var open = !!CRS.open[wk];
+  var h = '<div class="r2-row' + (off ? " off" : "") + (open ? " open" : "") + '" id="crs-' + wk + '"><div class="r2-tr">'
+    + '<span class="r2-w">' + wk + "</span>"
+    + '<div class="r2-t"><b>' + esc(r.topic || "—") + "</b>" + (locked ? ' <span class="r2-tag" title="有班上过，内容锁住">🔒</span>' : "")
+    + ((r.ch1 || r.ch2) ? '<div class="r2-ch">' + [r.ch1, r.ch2].filter(Boolean).map(function (x, i) { return "★" + (i + 1) + " " + esc(x); }).join(" · ") + "</div>" : "") + "</div>"
+    + "<span>" + st("简报", decks) + " · " + st("程序", codes) + "</span>"
+    + "<span>" + (b.length ? "🧰 " + b.length + " 项" : '<span class="r2-mu">没设</span>') + "</span>"
+    + '<span class="r2-rel">' + (rel || '<span class="r2-mu">没有班</span>') + "</span>"
+    + '<span class="r2-acts"><button type="button" class="t2-b" title="看全部链接、开放进度" onclick="CRS.open[\'' + wk + '\']=!CRS.open[\'' + wk + '\'];crsDraw()">' + (open ? "▴" : "▾") + "</button>"
+    + '<button type="button" class="t2-b" onclick="crsEdit(\'' + wk + '\')">' + (locked ? "🔒 内容" : "✎ 内容") + "</button>"
+    + '<button type="button" class="t2-b" onclick="crsBom(\'' + wk + '\')">🧰 零件</button></span></div>';
+  if (open) {
+    var allD = L.filter(function (l) { return l.kind === "deck" || l.kind === "pdf"; });
+    var allC = L.filter(function (l) { return l.kind === "code"; }).sort(function (a, b) { return crsTaskRank(a.task) - crsTaskRank(b.task) || String(a.task).localeCompare(String(b.task)) || (a.audience === "student" ? -1 : 1); });
+    h += '<div class="r2-more">'
+      + (r.work ? '<div class="crs-ln"><i>作品</i>' + esc(r.work) + "</div>" : "") + (r.note ? '<div class="crs-ln"><i>备注</i>' + esc(r.note) + "</div>" : "")
+      + '<div class="crs-sec"><small>简报</small>' + (allD.length ? allD.map(crsChip).join("") : '<span class="muted" style="font-size:12.5px">没有</span>') + "</div>"
+      + '<div class="crs-sec"><small>程序</small>' + (allC.length ? allC.map(crsChip).join("") : '<span class="muted" style="font-size:12.5px">没有</span>') + "</div>"
+      + '<div class="crs-sec"><small>零件</small>' + (b.length ? b.map(function (x) { return '<span class="crs-chip"><span>' + esc(crsItemName(x.item)) + " ×" + x.qty + "</span></span>"; }).join("") : '<span class="muted" style="font-size:12.5px">没有零件清单</span>') + "</div>"
+      + crsRelRowHTML(lv, wk) + "</div>";
+  }
+  return h + "</div>";
+}
 function crsScanStHTML() {
   var s = CRS.scan;
   if (!s) return "";
@@ -303,7 +348,7 @@ function crsCfgSheet() {
 
 /* ---------- 🔄 扫描 ---------- */
 function crsScanPaint() {
-  var e = $("crsScanSt"); if (e) e.innerHTML = crsScanStHTML();
+  var e = $("crsScanSt"), m = crsScanStHTML(); if (e) e.innerHTML = m ? '<div class="card" style="margin-bottom:10px">' + m + "</div>" : "";
   var btn = $("crsScanBtn"); if (btn) btn.disabled = CRS.busy;
 }
 // restart = true：丢掉旧进度从头扫；false：接着上次的进度（▶ 继续扫）

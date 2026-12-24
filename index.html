@@ -1097,6 +1097,17 @@ body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(
 .t2-thr{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap;white-space:nowrap}.t2-thr .t2-only{width:auto;margin:0!important;font-size:12.5px}
 .t2-yr{display:inline-flex;align-items:center;gap:6px}.t2-legtip{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-bottom:6px}.t2-legtip i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .t2-legtip i.h-c{background:#059669}.t2-legtip i.h-b{background:#6ee7b7}.t2-legtip i.h-p{background:#b45309}.t2-legtip i.h-a{border:1.5px solid #3b82f6}.t2-legtip i.h-x{background:#cbd5e1}.t2-legtip i.h-rv{border:1.5px dashed #60a5fa}.t2-legtip i.h-fn{background:#e9d5ff}.t2-legtip i.h-cx{background:repeating-linear-gradient(45deg,#fecaca 0 2px,transparent 2px 4px)}.t2-legtip i.h-ov{border:1px solid #cbd5e1}
+.r2-tbl{padding:4px 0!important;overflow:hidden;min-width:0}
+.r2-tr{display:grid;grid-template-columns:36px minmax(110px,1fr) 128px 58px minmax(84px,150px) 166px;align-items:center;gap:12px;padding:9px 16px;font-size:13.5px}
+.r2-row{border-top:1px solid var(--line)}.r2-th{font-size:12px;color:var(--muted);font-weight:700}.r2-row.off{opacity:.55}.r2-row.open{background:color-mix(in srgb,var(--accent,#1e40af) 4%,transparent)}
+.r2-w{font-family:ui-monospace,monospace;font-weight:800;color:var(--accent,#1e40af)}
+.r2-t{min-width:0}.r2-ch{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r2-tag{font-size:12px}
+.r2-ok{color:#15803d;font-weight:700}.r2-bad{color:#b42318;font-weight:700}.r2-mu{color:var(--muted)}
+.r2-rel{display:flex;flex-direction:column;gap:3px;align-items:flex-start}.r2-rel .pl{display:inline-block;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;white-space:nowrap}
+.r2-rel .pl.g{background:#dcfce7;color:#166534}.r2-rel .pl.y{background:#fef3c7;color:#92400e}.r2-rel .pl.gr{background:color-mix(in srgb,var(--line) 60%,transparent);color:var(--muted)}
+.r2-acts{display:flex;gap:5px;justify-content:flex-end}.r2-acts .t2-b{font-size:12.5px;white-space:nowrap}
+.r2-more{padding:2px 16px 14px 70px}.r2-sub{font-size:12px;color:var(--muted);margin-top:2px}
+@media (max-width:900px){.r2-th{display:none}.r2-tr{grid-template-columns:40px 1fr;gap:6px 10px;padding:12px 14px}.r2-tr>span:nth-child(n+3){grid-column:2}.r2-acts{justify-content:flex-start}.r2-more{padding:2px 14px 14px}}
 .ph-art{display:flex!important;align-items:center;justify-content:center;font-size:30px;background:color-mix(in srgb,#f59e0b 14%,var(--panel))!important}
 .ph-prev{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ph-th{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.ph-th img{width:100%;height:100%;object-fit:cover}.ph-th button{all:unset;cursor:pointer;position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:12px;text-align:center;line-height:22px}
 .ph-endbar{position:sticky;top:0;z-index:20;background:#fde68a;color:#3b2f00;font-weight:800;padding:10px 14px;border-radius:12px;margin:0 0 10px;text-align:center}.ph-endbar.done{background:#dcfce7;color:#14532d}
@@ -3769,7 +3780,7 @@ function pageFiles() {
   levels.forEach(function (l) { opts += '<option value="level:' + esc(l) + '">📢 全部 ' + esc(l) + " 班</option>"; });
   if (!opts) opts = '<option value="">（先开一个班）</option>';
   var ip = infoPair("选发给哪个班（或某个 Level 的全部班）、第几周。学生登入后在「文件」看得到他们班<b>整年</b>所有周的文件。<br>同一个班、同一周、同一个文件名再发一次，会换成新的。单个文件最多 30 MB。");
-  var h = '<div class="tc-shortcuts"><span class="tc-kicker">教学资源</span><button class="btn ghost sm" onclick="go(\'#/t/quiz\')">📝 问答 / 题库</button><button class="btn ghost sm" onclick="go(\'#/t/chal\')">🧩 挑战</button><button class="btn ghost sm" onclick="go(\'#/t/course\')">📘 课程编辑</button></div>' + '<div class="p52-pagehead"><div><div class="p52-eyebrow">TEACHING RESOURCES / 教学资源</div><h1>教学资源</h1><p>发放本周资料，管理已发布文件</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box
+  var h = (typeof resNavHTML === "function" ? resNavHTML("files", ip) : ip.btn + ip.box)
     + '<div class="p52-files-grid"><section class="p52-publish card"><div class="p52-sectionhead"><h2>发布资料</h2><span class="pill">最多 30 MB / 文件</span></div><div class="grid2"><div><label for="fTarget">发给哪个班</label><select id="fTarget" onchange="UI.filesTarget=this.value;fillFileWeeks()">' + opts + '</select><div id="fExtra" class="bk-xcls"></div></div>'
     + '<div><label for="fWeek">第几周</label><select id="fWeek" onchange="UI.filesWeek=this.value"></select></div>'
     + '<div><label for="fName">文件名（例如 W05_FL.ino）</label><input id="fName"></div><div><label for="fDesc">说明（可选）</label><input id="fDesc" placeholder="例如：今天的范例程序"></div></div>'
