@@ -1112,6 +1112,12 @@ body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(
 .fl-car{transition:transform .15s;color:var(--muted)}.fl-grp[open] .fl-car{transform:rotate(180deg)}
 .fl-list .file{margin:0!important;border:none!important;border-top:1px solid var(--line)!important;border-radius:0!important;padding:7px 16px!important;box-shadow:none!important;background:transparent!important}
 .fl-list .file .btn{padding:4px 8px!important;min-height:30px!important}
+.qg-nav+.row>h1,.noproj:has(.qg-nav)+.gpg>.row>h1{display:none}.qg-nav+.row{margin-top:0!important;min-height:0}.noproj:has(.qg-nav)+.gpg #pills{display:none}
+.qg-tabs{flex-wrap:wrap}.qg-sep{width:1px;align-self:stretch;margin:6px 4px;background:var(--line)}
+.qg-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.qg-tile{padding:14px 16px!important;margin:0!important;display:flex;flex-direction:column}.qg-wide{grid-column:1/-1}
+.qg-th{display:flex;align-items:center;gap:8px;font-size:15px}.qg-th>.sp{flex:1}.qg-sub{font-size:13px;color:var(--muted);margin:6px 0 12px;flex:1}.qg-btns{display:flex;gap:6px;flex-wrap:wrap}
+.qg-pl{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800}.qg-pl.g{background:#dcfce7;color:#166534}.qg-pl.y{background:#fef3c7;color:#92400e}.qg-pl.gr{background:color-mix(in srgb,var(--line) 60%,transparent);color:var(--muted)}
+@media (max-width:900px){.qg-tiles{grid-template-columns:1fr}}
 .ph-art{display:flex!important;align-items:center;justify-content:center;font-size:30px;background:color-mix(in srgb,#f59e0b 14%,var(--panel))!important}
 .ph-prev{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ph-th{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.ph-th img{width:100%;height:100%;object-fit:cover}.ph-th button{all:unset;cursor:pointer;position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:12px;text-align:center;line-height:22px}
 .ph-endbar{position:sticky;top:0;z-index:20;background:#fde68a;color:#3b2f00;font-weight:800;padding:10px 14px;border-radius:12px;margin:0 0 10px;text-align:center}.ph-endbar.done{background:#dcfce7;color:#14532d}
@@ -1144,7 +1150,7 @@ html.dark .s2-warn{background:#3a3000;color:#ffe9a8;border-color:#7a6300}html.da
 @media (max-width:900px){.s2-cal .mc-grid{grid-auto-rows:56px}.s2-grid{grid-template-columns:1fr;gap:10px}.s2-left{display:contents}.s2-day{flex:none;order:1}.s2-cal{order:2}.s2-prog{order:3}.s2-time{order:4}.s2-head{gap:10px}.s2-tools{width:100%;flex-wrap:wrap}}
 #topbar{flex-wrap:nowrap!important}@media (max-width:520px){#topbar .ibtn:not(.v861-logout){width:40px!important;height:40px!important;min-width:40px!important;padding:0!important}#topbar .brand>span{font-size:15px;white-space:nowrap}#topbar .brand small{display:none}#topbar{gap:6px!important}}.chat-top{position:relative}.chat-top .chat-top-dot{display:none;position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 2px var(--card,#fff)}.chat-top.has .chat-top-dot{display:block}
 </style>
-<link rel="stylesheet" href="ui-refresh.css?v=116">
+<link rel="stylesheet" href="ui-refresh.css?v=117">
 <!-- Version-paired navigation and icons: always load with this HTML, even with old cached base CSS. -->
 <style id="p51-critical">
 /* Phase 5.1: local, theme-aware line icons. Decorative; labels stay textual. */
@@ -1473,6 +1479,7 @@ body[data-p51-role=s] .st-step{padding-top:16px;border-top:1px solid var(--line)
 <script src="invent.js"></script>
 <script src="chat.js"></script>
 <script src="photo.js"></script>
+<script src="qg.js"></script>
 <script src="games.js"></script>
 <script src="quiz.js"></script>
 <script src="chal.js"></script>
@@ -1979,7 +1986,7 @@ function paintTop() {
   if (role === "student" || role === "demo") h += '<button type="button" class="ibtn v861-logout" onclick="studentLogoutAsk()" aria-label="' + esc(tx("not_me")) + '">' + esc(tx("not_me")) + '</button>';
   $("topbar").innerHTML = h;
 }
-var TEACHER_NAV = [["classes", "🏫", "课堂"], ["sched", "📅", "时间表"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["quiz", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
+var TEACHER_NAV = [["classes", "🏫", "课堂"], ["sched", "📅", "时间表"], ["tracker", "👥", "学生"], ["files", "📚", "教学资源"], ["qg", "🎮", "互动"], ["takehome", "📦", "运营"], ["settings", "⚙️", "设定"]];
 // Student workflow: the original submit route doubles as the Today workspace.
 var STU_DOTS = {}, STU_DOTS_T = 0;   // 6.1：学生底部导航红点（新碎片）
 function studentNav() {
@@ -2022,7 +2029,7 @@ function stuPinSheet() {
 function navActive() {
   var p = (location.hash.split("/")[2] || "");
   if (p === "code") return "classes";
-  if (["games", "stars", "play", "quiz", "prac", "chal", "pets", "petskills", "friends"].indexOf(p) >= 0) return "quiz";
+  if (["qg", "games", "stars", "play", "quiz", "prac", "chal", "pets", "petskills", "friends"].indexOf(p) >= 0) return "qg";
   if (p === "precheck" || p === "tests") return "settings";
   if (p === "inv") return "takehome";
   if (p === "chat") return "tracker";
@@ -2094,7 +2101,7 @@ function navDots() {
   var p = teacherClassPending();
   var rep = typeof repDueAny === "function" && repDueAny();
   return { classes: dotTop.apply(null, p.map(function (x) { return dotOf(x.kind); })), code: p.some(function (x) { return x.kind === "code" || x.kind === "home"; }) && "red",
-    quiz: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }) && "yellow",
+    qg: typeof gamesDue === "function" && T.classes.some(function (c) { return gamesDue(c).length > 0; }) && "yellow",
     takehome: dotTop(invDotLevel(), rep && "orange", typeof trPending === "function" && dotTop.apply(null, trPending(T.classes || []).map(function (x) { return dotOf(x.kind); })), (T.takehome || []).some(function (r) { return r.can_free; }) && "yellow"), tracker: dotTop(!!(T && T.chatUnread) && "red", rep && "orange", p.some(function (x) { return x.kind === "attend"; }) && "red") };
 }
 function teacherPendingHTML(codeOnly) {
@@ -2118,6 +2125,7 @@ function teacherPendingHTML(codeOnly) {
 }
 // 教师二级导航：课堂、互动、设定、运营。保留原页面路由。
 function moreSeg(active) {
+  if (typeof qgNavHTML === "function" && QG_KEYS.indexOf(active) >= 0) return qgNavHTML(active);   // V9.0 问答与游戏：共用导航
   var groups = [[["classes", "🏫 控制中心"], ["code", "📥 Code 检查"]], [["quiz", "📝 问答"], ["prac", "✏️ 语法练习"], ["chal", "🧩 挑战"], ["stars", "⭐ 星星榜"], ["games", "🎮 小游戏"], ["pets", "🐾 宠物"], ["petskills", "🧠 宠物技能"], ["friends", "🤝 好友"]], [["settings", "⚙️ 设定"], ["tests", "🧪 功能测试"], ["precheck", "✅ 开班前检查"]], [["takehome", "📦 带回家"], ["alloc", "🎒 专属零件"], ["inv", "🧰 零件库存"]]];
   var g = groups.filter(function (x) { return x.some(function (y) { return y[0] === active; }); })[0]; if (!g) return "";
   // 小红点要跟到最后一步：底部「互动」有红点 → 这里「小游戏」也有红点 → 小游戏页最上面列出该开的游戏
@@ -2132,18 +2140,18 @@ function paintNav(prefix, items, active, dots) {
   body.dataset.p51Role = prefix;
   nav.style.display = "";
   nav.setAttribute("aria-label", prefix === "t" || LANG !== "en" ? "主要导航" : "Main navigation");
-  var icons = {classes:"classroom",sched:"calendar",tracker:"users",files:"book",quiz:"game",takehome:"box",settings:"settings",submit:"home",progress:"chart",chal:"puzzle",pet:"paw",take:"box",more:"more"};
+  var icons = {classes:"classroom",sched:"calendar",tracker:"users",files:"book",quiz:"game",qg:"game",takehome:"box",settings:"settings",submit:"home",progress:"chart",chal:"puzzle",pet:"paw",take:"box",more:"more"};
   $("navIn").innerHTML = items.map(function (it) {
     var current = it[0] === active, pending = !!(dots && dots[it[0]]), dcl = pending && typeof dots[it[0]] === "string" ? " d-" + dots[it[0]] : "";
     var normal = '<a href="#/' + prefix + "/" + it[0] + '" class="' + (current ? "on" : "") + '"' + (current ? ' aria-current="page"' : '') + '><i aria-hidden="true">' + uiIcon(icons[it[0]] || "more") + '</i><span class="p51-nav-label">' + esc(it[2]) + '</span>' + (pending ? '<span class="dot' + dcl + '" aria-hidden="true"></span><span class="p51-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">' + (prefix === "t" || LANG !== "en" ? "有待处理事项" : "Pending items") + '</span>' : "") + "</a>";
     if (prefix !== "t") return normal;
-    var labels={classes:"课堂工作台",tracker:"学生管理",takehome:"作品带回家",quiz:"问答与游戏"};
+    var labels={classes:"课堂工作台",tracker:"学生管理",takehome:"作品带回家",qg:"问答与游戏"};
     if(labels[it[0]]) normal=normal.replace('<span class="p51-nav-label">'+esc(it[2])+'</span>','<span class="p51-nav-label"><span class="v821-nav-original">'+esc(it[2])+'</span><span class="v821-nav-desktop">'+labels[it[0]]+'</span></span>');
     if(it[0]==="classes") {
       if(location.hash.split("/")[2]==="code") normal=normal.replace(' aria-current="page"',"");
       normal='<span class="v821-nav-group v821-nav-teach">教学管理</span>'+normal;
     }
-    if(it[0]==="quiz") normal='<span class="v821-nav-group v821-nav-ops">运营管理</span>'+normal;
+    if(it[0]==="qg") normal='<span class="v821-nav-group v821-nav-ops">运营管理</span>'+normal;
     if(it[0]==="tracker") {
       var codeCurrent=location.hash.split("/")[2]==="code", codePending=!!(dots&&dots.code), codeDot=codePending&&typeof dots.code==="string"?" d-"+dots.code:"";
       normal+='<a href="#/t/code" class="v821-code-link'+(codeCurrent?' on':'')+'"'+(codeCurrent?' aria-current="page"':'')+'><i aria-hidden="true">'+uiIcon("download")+'</i><span class="p51-nav-label">Code 检查</span>'+(codePending?'<span class="dot'+codeDot+'" aria-hidden="true"></span><span class="p51-sr">有待处理事项</span>':"")+'</a>';
@@ -5969,7 +5977,7 @@ async function pagePrecheck() {
 }
 
 // 用名字找函数：某个 .js 还是旧版（缓存）也不会整页卡住，只有那一页打不开
-var TEACHER_PAGES = (function () { var m = { chat: "pageChat", classes: "pageClasses", sched: "pageSchedule", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", prac: "pagePrac", chal: "pageChal", pets: "pagePetShop", petskills: "pagePetSkills", friends: "pageFriends", tests: "pageTests", inv: "pageInv", course: "pageCourse" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
+var TEACHER_PAGES = (function () { var m = { qg: "pageQg", chat: "pageChat", classes: "pageClasses", sched: "pageSchedule", code: "pageCode", tracker: "pageTracker", takehome: "pageTakehome", files: "pageFiles", settings: "pageSettings", precheck: "pagePrecheck", games: "pageGames", stars: "pageStars", play: "teacherPlay", quiz: "pageQuiz", prac: "pagePrac", chal: "pageChal", pets: "pagePetShop", petskills: "pagePetSkills", friends: "pageFriends", tests: "pageTests", inv: "pageInv", course: "pageCourse" }, o = {}; Object.keys(m).forEach(function (k) { o[k] = function () { var f = window[m[k]]; if (typeof f === "function") return f.apply(null, arguments); $("app").innerHTML = '<div class="card"><div class="err">这一页还没载入（' + m[k] + '）。按 Ctrl + Shift + R 重新整理；还是不行，代表 GitHub 上有 .js 档还是旧版。</div></div>'; }; }); return o; })();
 
 /* =================================================================
    学生页

@@ -454,6 +454,7 @@ function wBindTip() {
 /* ---------------- 老师：🧩 挑战（全班进度 + 题库） ---------------- */
 var CHT = { cid: "" };
 async function pageChal() {
+  if (typeof qgSync === "function") qgSync();
   var list = T.classes.filter(function (c) { return !c.archived; });
   if (!CHT.cid || !findClass(CHT.cid)) {
     var live = list.filter(function (c) { return typeof inClassToday === "function" && inClassToday(c); })[0];
@@ -461,7 +462,6 @@ async function pageChal() {
   }
   var ip = infoPair("每个 Level 每周一个 🕵️ 代码侦探（L1 没有）和一个 🔌 接线挑战，学生在底部「🧩 挑战」做。<br>那一周上课当天解锁；之前的周可以补做，在家也可以。每题只有第一次过关有奖励：一次就过 +20 ⚡ +1 经验，用了线索 / 点错 / 第二次才对 +10 ⚡。<br>体验班只有接线 W1–W3（用 L1 的题）。<br>格子：<b>★</b> 一次就过、<b>✓</b> 过了、<b>…</b> 做到一半。");
   var h = moreSeg("chal") + '<div class="row" style="margin-top:6px"><h1>🧩 挑战</h1>' + ip.btn + "</div>" + ip.box;
-  h += '<div class="chips" style="margin:8px 0">' + list.map(function (x) { return '<button class="chip' + (x.id === CHT.cid ? " on" : "") + '" onclick="CHT.cid=' + jsq(x.id) + ';pageChal()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
   h += '<div id="chtMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   h += '<div class="card"><h3 style="margin-top:0">📦 题库 ' + tipI("上传新版 detective_bank.json（代码侦探）或 wiring_bank.json（接线），会把档案里有的 Level 整个换掉；档案里没有的 Level 不动。学生的纪录不会被清掉。") + "</h3>"
     + '<div class="row" style="gap:8px;flex-wrap:wrap"><input type="file" id="chtDet" accept=".json"><button class="btn ghost sm" onclick="chalImport(\'det\')">🕵️ 上传侦探题库</button></div>'

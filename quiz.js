@@ -208,14 +208,16 @@ var QA = { cid: "", week: "", s: null, timer: null, bl: "", bw: "", bank: null, 
 function quizClasses() { return classesByNow().filter(function (c) { return !c.archived && !isDemoCls(c); }); }
 function qaCur() { return findClass(QA.cid); }
 async function pageQuiz() {
+  if (typeof qgSync === "function") qgSync();
   var app = $("app"), list = quizClasses();
+  var qsel = typeof qgCid === "function" ? findClass(qgCid()) : null;
+  if (qsel && isDemoCls(qsel)) { app.innerHTML = moreSeg("quiz") + '<div class="card"><div class="empty">体验班没有当堂问答。</div></div>'; return; }
   if (!QA.cid || !findClass(QA.cid) || isDemoCls(findClass(QA.cid))) QA.cid = list.length ? list[0].id : "";
   var c = qaCur(); QA.week = c ? (c.week || "W1") : "";
   if (!QA.bl) QA.bl = c ? c.level : "L1";
   var ip = infoPair("每次 = <b>本周 5 题 + 上周 5 题</b>（W1 只有 5 题）。按「开放」→ 学生「交 Code」页最上面会出现入口。<br>一开放就是 <b>👾 Boss 战等候室</b>：按「📽 投影」→「▶ 开始」全班一起打；不想打 Boss，就在投影里按「改成各自慢慢答」。<br>每答对 1 题 +3 ⚡，全对再 +1 经验；同一周只有第一次作答有奖励。打赢 Boss 每人再 +20 ⚡；输了 Boss 带着剩下的血逃走，下次继续打。<br>周次跟「上课」走：换周，问答自动换；下课，问答自动关。<br>每题下面的「🧑‍🏫 老师解说」只有你看得到。");
   var h = moreSeg("quiz") + '<div class="row" style="margin-top:6px"><h1>📝 当堂问答</h1>' + ip.btn + "</div>" + ip.box;
   if (!list.length) { app.innerHTML = h + '<div class="card"><div class="empty">还没有班（体验班没有当堂问答）。</div></div>' + bankBoxHTML(); return; }
-  h += '<div class="chips" style="margin:8px 0">' + list.map(function (x) { return '<button class="chip' + (x.id === QA.cid ? " on" : "") + '" onclick="QA.cid=' + jsq(x.id) + ";QA.bl=" + jsq(x.level) + ';pageQuiz()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
   h += '<div id="qaMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>' + bankBoxHTML();
   app.innerHTML = h;
   await qaLoad();

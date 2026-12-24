@@ -229,6 +229,7 @@ async function pracToggle(cid, wk, on) {
 function pracClasses() { return classesByNow().filter(function (c) { return !c.archived && !isDemoCls(c) && Object.keys((T && T.pracBank) || {}).some(function (k) { return k.indexOf(c.level + "|") === 0; }); }); }
 function pracWeeksOf(level) { return Object.keys((T && T.pracBank) || {}).filter(function (k) { return k.indexOf(level + "|") === 0; }).map(function (k) { return k.split("|")[1]; }).sort(function (a, b) { return weekNum(a) - weekNum(b); }); }
 async function pagePrac() {
+  if (typeof qgSync === "function") qgSync();
   var app = $("app");
   if (!T.pracBank) await pracTeacherLoad();
   var ip = infoPairSafe("老师在课堂工作台按「📝 开放语法练习」→ 这一周全部题一次开放给全班；上课隔天自动开放（缺课的在家补做）。<br>学生只看第一次交：第一次就全对 +10 ⚡。<br>这里看谁做了、每题第一次答对率（< 50% 标红）、常见错答。");
@@ -236,10 +237,11 @@ async function pagePrac() {
   if (T.pracReady === false) { app.innerHTML = h + '<div class="card"><div class="err">还没跑 setup_practice.sql。</div></div>'; return; }
   var list = pracClasses();
   if (!list.length) { app.innerHTML = h + '<div class="card"><div class="empty">没有班的 Level 有语法练习题库（L1 没有）。</div></div>' + pracBankBox(); return; }
+  var want = typeof qgCid === "function" ? qgCid() : "";
+  if (want && !list.some(function (c) { return c.id === want; })) { app.innerHTML = h + '<div class="card"><div class="empty">这个班的 Level 还没有语法练习题库。</div></div>' + pracBankBox(); return; }
   if (!PR.cid || !list.some(function (c) { return c.id === PR.cid; })) PR.cid = list[0].id;
   var c = findClass(PR.cid), weeks = pracWeeksOf(c.level);
   if (!PR.week || weeks.indexOf(PR.week) < 0) PR.week = weeks.indexOf(c.week) >= 0 ? c.week : (weeks.filter(function (w) { return weekNum(w) <= weekNum(c.week); }).pop() || weeks[0]);
-  h += '<div class="chips" style="margin:8px 0">' + list.map(function (x) { return '<button class="chip' + (x.id === PR.cid ? " on" : "") + '" onclick="PR.cid=' + jsq(x.id) + ';PR.week=\'\';pagePrac()">' + esc(x.name) + "<small>" + esc(x.level + " · " + x.week) + "</small></button>"; }).join("") + "</div>";
   h += '<div class="chips" style="margin:0 0 8px">' + weeks.map(function (w) { return '<button class="chip' + (w === PR.week ? " on" : "") + '" onclick="PR.week=' + jsq(w) + ';pagePrac()">' + esc(w) + "<small>" + pracN(c.level, w) + " 题" + (pracIsOpen(c, w) || pracAuto(c, w) ? " · 开" : "") + "</small></button>"; }).join("") + "</div>";
   h += '<div id="prTMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>' + pracBankBox();
   app.innerHTML = h;

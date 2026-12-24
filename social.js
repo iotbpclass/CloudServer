@@ -550,6 +550,7 @@ function visitDraw() {
 var FA = { lv: "", tab: "pairs", d: null };
 var FA_LEVELS = ["L1", "L2", "L3", "L4", "L5", "快车道"];
 async function pageFriends() {
+  if (typeof qgSync === "function") qgSync();
   if (!FA.lv) { var lv = (T && T.classes || []).filter(function (c) { return !c.archived && !c.demo; }).map(function (c) { return c.level; }); FA.lv = FA_LEVELS.filter(function (x) { return lv.indexOf(x) >= 0; })[0] || "L1"; }
   var ip = infoPair("<b>❤️ 亲密度</b>（学生 ↔ 自己的宠物）：一天最多 +6；3 天没来每天 −1，不会掉级；10 级，Lv10 有金色光环。<br>"
     + "<b>🤝 好友</b>：同 Level 才能加（快车道自己一组），用好友码（2 个字母 + 4 个数字，跟 PIN 不一样）或同班同学列表申请，对方同意才算。不能打字，只有固定表情和短句。<br>"

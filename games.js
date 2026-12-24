@@ -806,6 +806,7 @@ async function loadGamesCatalog(force) {
 }
 function gameReady(g) { return !!GZ.files[g.id + ".html"]; }
 async function pageGames() {
+  if (typeof qgSync === "function") qgSync();
   var app = $("app");
   app.innerHTML = moreSeg("games") + '<div class="card"><div class="loading"><i></i><i></i><i></i></div></div>';
   try { await loadGamesCatalog(true); } catch (e) { app.innerHTML = moreSeg("games") + '<div class="card"><div class="err">' + esc(friendlyDbError(e)) + "</div></div>"; return; }
@@ -815,7 +816,7 @@ async function pageGames() {
   var h = moreSeg("games") + '<div class="row" style="margin-top:6px"><h1>🎮 语法小游戏</h1>' + ip.btn + '<span class="sp"></span><button class="btn ghost sm" onclick="go(\'#/t/stars\')">⭐ 星星榜</button></div>' + ip.box;
   if (miss.length) h += '<div class="nextbar t-warn"><div class="sp"><b>⚠ ' + miss.length + " 个游戏还没上传档案 " + tipI("没放档案的游戏学生打不开：<br>" + miss.map(function (g) { return esc(g.no + ". " + g.file); }).join("<br>")) + '</b></div><button class="btn sm" onclick="openGameFiles()">📤 去上传</button></div>';
   if (!COURSE || !COURSE.game_weeks) h += '<div class="nextbar t-warn"><div class="sp"><b>⚠ 还没有 course.json ' + tipI("没有 course.json（或里面没有 game_weeks），游戏没办法照周数排。去「⚙️ 设定」上传 course.json。") + '</b></div><button class="btn ghost sm" onclick="go(\'#/t/settings\')">⚙️ 设定</button></div>';
-  var cls = classesByNow().filter(function (c) { return !c.archived; });
+  var cls = classesByNow().filter(function (c) { return !c.archived && (typeof qgCid !== "function" || c.id === qgCid()); });
   if (typeof gamesDueBar === "function") cls.forEach(function (c) { h += gamesDueBar(c, true); });   // 🔴 本周该开的游戏（互动的红点就是这个）
   if (!cls.length) h += '<div class="card"><div class="empty">还没有班。先去「🏫 上课」开班。</div></div>';
   GZ.add = GZ.add || {};
@@ -967,6 +968,7 @@ async function starsFetch() {
 }
 function petStage(xp) { return xp >= 100 ? 4 : xp >= 60 ? 3 : xp >= 30 ? 2 : xp >= 10 ? 1 : 0; }
 async function pageStars() {
+  if (typeof qgSync === "function") { SPICK = qgSync() || SPICK; }
   var app = $("app");
   if (!SD) app.innerHTML = moreSeg("stars") + '<div class="card"><div class="loading"><i></i><i></i><i></i></div></div>';
   else starsShell();
@@ -1428,6 +1430,9 @@ async function ptDo(a) {
    ================================================================= */
 var PSK = { cid: "" };
 async function pagePetSkills() {
+  if (typeof qgSync === "function") qgSync();
+  var psel = typeof qgCid === "function" ? findClass(qgCid()) : null;
+  if (psel && psel.demo) { $("app").innerHTML = moreSeg("petskills") + '<div class="card"><div class="empty">体验班没有宠物技能纪录。</div></div>'; return; }
   var list = T.classes.filter(function (c) { return !c.archived && !c.demo; });
   if (!PSK.cid || !findClass(PSK.cid)) {
     var live = list.filter(function (c) { return typeof inClassToday === "function" && inClassToday(c); })[0];
@@ -1435,7 +1440,6 @@ async function pagePetSkills() {
   }
   var ip = infoPair("学生每学会一周（每日 3 题、当堂问答答对，或侦探、接线过关），宠物就学会那一周的技能。<br>复习间隔 1 → 3 → 7 → 14 → 30 天：🟢 记得、🟡 快忘了（到期了）、⚪ 忘了（过期 3 天）、空白 = 还没学会。<br>看哪一周很多人🟡⚪，上课就可以先复习那一周。这一页只能看，不会改任何资料。");
   var h = moreSeg("petskills") + '<div class="row" style="margin-top:6px"><h1>🧠 宠物技能</h1>' + ip.btn + "</div>" + ip.box;
-  h += '<div class="chips" style="margin:8px 0">' + list.map(function (x) { return '<button class="chip' + (x.id === PSK.cid ? " on" : "") + '" onclick="PSK.cid=' + jsq(x.id) + ';pagePetSkills()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
   h += '<div id="pskMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   $("app").innerHTML = h;
   if (!PSK.cid) { $("pskMain").innerHTML = '<div class="card"><div class="empty">还没有班。</div></div>'; return; }
