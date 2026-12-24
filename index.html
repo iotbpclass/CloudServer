@@ -1088,12 +1088,12 @@ body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(
 @media (max-width:900px){.t2-now[style*=hidden]{display:none}.t2-chs{height:auto}.t2-chs:empty{display:none}.t2-grid{grid-template-columns:1fr}.t2-left{display:grid;grid-template-columns:1fr 1fr}.t2-wk,.t2-leg{grid-column:1/-1}
  .t2-th{display:none}.t2-tr{grid-template-columns:1fr auto;gap:8px 10px;padding:12px 14px}.t2-heat{grid-column:1/-1}.t2-acts{grid-column:1/-1}.t2-3{grid-template-columns:1fr}.t2-head h1{font-size:20px}}
 .t2-head{flex-wrap:wrap}.t2-cls{margin:0!important;display:inline-flex!important;flex-wrap:wrap}.t2-cls button small{margin-left:5px;opacity:.65;font-weight:600}.t2-cls button.warn{color:#b42318}.t2-cls button.warn.on{background:#b42318;color:#fff}
-.t2-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}.t2-bar>.sp{flex:1}.t2-bar .t2-tabs{margin:0!important}
+.t2-clsrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.t2-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}.t2-bar>.sp{flex:1}.t2-bar .t2-tabs{margin:0!important}
 .t2-wkp{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;gap:6px;align-items:center}.t2-wkp select{width:100%;min-width:0;font-size:13px;padding:6px 22px 6px 8px;margin:0}.t2-wkp .t2-b{min-width:34px;padding:0}
 .t2-now{width:100%;margin-top:6px}
 .t2-chs{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;height:36px;overflow:hidden}.t2-chs div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-nm{flex-wrap:nowrap!important}.t2-nm2{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}.t2-nm2>*:not(b){margin-left:0!important}
-.t2-heat i.h-rv{background:transparent!important;border:1.5px dashed #60a5fa;cursor:default}.t2-heat i.h-fn{background:#e9d5ff!important;cursor:default}.t2-heat i.h-f{opacity:.55}
+.t2-heat i.h-rv{background:transparent!important;border:1.5px dashed #60a5fa;cursor:default}.t2-heat i.h-fn{background:#e9d5ff!important;cursor:default}.t2-heat i.h-f{opacity:.55}.t2-heat i.h-cx{background:repeating-linear-gradient(45deg,#fecaca 0 2px,transparent 2px 4px)!important;cursor:default}.t2-heat i.h-ov{background:transparent!important;border:1px solid var(--line);cursor:default}
 .ph-art{display:flex!important;align-items:center;justify-content:center;font-size:30px;background:color-mix(in srgb,#f59e0b 14%,var(--panel))!important}
 .ph-prev{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ph-th{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.ph-th img{width:100%;height:100%;object-fit:cover}.ph-th button{all:unset;cursor:pointer;position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:12px;text-align:center;line-height:22px}
 .ph-endbar{position:sticky;top:0;z-index:20;background:#fde68a;color:#3b2f00;font-weight:800;padding:10px 14px;border-radius:12px;margin:0 0 10px;text-align:center}.ph-endbar.done{background:#dcfce7;color:#14532d}
@@ -3128,7 +3128,7 @@ function trkNavHTML(c, tab, ip) {
   }).join("") + "</div>";
   var tools = '<div class="row t2-tools">' + (ip ? ip.btn : "") + '<button class="btn ghost sm" type="button" onclick="exportExcel()">导出 Excel</button>'
     + (c && inCls ? '<button class="btn sm" type="button" onclick="addStudentSheet(' + jsq(c.id) + ')">＋ 加学生</button>' : "") + "</div>";
-  return '<div class="t2-head"><h1>👥 学生管理</h1>' + seg + '</div><div class="t2-bar">' + t + '<span class="sp"></span>' + tools + "</div>" + (ip ? ip.box : "");
+  return '<div class="t2-head"><h1>👥 学生管理</h1><span class="sp"></span>' + tools + '</div><div class="t2-clsrow">' + seg + '</div><div class="t2-bar">' + t + "</div>" + (ip ? ip.box : "");
 }
 function setTrackerTab(t) { UI.trackerTab = t; UI.picks = {}; UI.pickMode = false; UI.bulk = false; pageTracker(); }
 function pageTracker() {
@@ -3421,17 +3421,18 @@ function trk2Status(c, p, wk) {
   if (isPresent(p.attend)) return ["pr", "出席"];
   return ["none", c.open && c.week === wk ? "还没交" : "未标"];
 }
-// 这个班整个课程的每一堂（时间表算出来的：上课 / 复习 / 成品化），没有时间表就用 W 编号
+// 这个班今年每一个上课日（跟时间表「可以上课 43 个星期六」同一个算法：一月到十一月，扣掉第五个星期六和公共假期；补课也算一格）
 function trk2Sessions(c) {
   var t = todayMYT(), P = typeof SCH !== "undefined" && SCH.plans && SCH.plans[c.id];
-  if (P && P.rows && P.rows.length) {
-    var rows = P.rows.filter(function (r) { return c.first_day && r.d >= c.first_day && (r.kind === "lesson" || r.kind === "review" || r.kind === "fin"); });
-    var lastL = rows.filter(function (r) { return r.kind === "lesson"; }).slice(-1)[0];
-    if (lastL) rows = rows.filter(function (r) { return r.d <= lastL.d; });
+  if (P && P.rows && P.rows.length && typeof schYearOf === "function") {
+    var y = schYearOf(c), from = c.first_day > y + "-01-01" ? c.first_day : y + "-01-01", to = y + "-11-30";
+    var rows = P.rows.filter(function (r) { return r.d >= from && r.d <= to && r.kind !== "fifth" && r.kind !== "holiday"; });
     return rows.map(function (r) {
       var md = r.d.slice(5).replace("-", "/");
-      return r.kind === "lesson" ? { k: "lesson", w: r.week, d: r.d, fut: r.d > t, tip: md + " · " + r.week + " " + (topicOf(c.level, r.week) || "") + (r.note === "补课" ? "（补课）" : "") }
-        : { k: r.kind === "fin" ? "fn" : "rv", d: r.d, tip: md + " · " + (r.kind === "fin" ? "📦 成品化" : "📚 复习课") };
+      if (r.kind === "lesson") return { k: "lesson", w: r.week, d: r.d, fut: r.d > t, tip: md + " · " + r.week + " " + (topicOf(c.level, r.week) || "") + (r.note === "补课" ? "（补课）" : "") };
+      var k = r.kind === "fin" ? "fn" : r.kind === "review" ? "rv" : r.kind === "cancel" ? "cx" : "ov";
+      var lab = r.kind === "fin" ? "📦 成品化" : r.kind === "review" ? "📚 复习课" : r.kind === "cancel" ? "⛔ 停课" : "空的上课日（课程已经上完，可以插复习周）";
+      return { k: k, d: r.d, tip: md + " · " + lab };
     });
   }
   if (typeof schIsAuto === "function" && schIsAuto(c) && typeof schPlan === "function" && !(P && P.busy)) {
@@ -3444,8 +3445,9 @@ function trk2Sessions(c) {
 function trk2SesLabel(c, ses) {
   var real = ses.some(function (r) { return r.d; });
   if (!real) return "全年 · " + ses.length + " 课";
-  var done = ses.filter(function (r) { return r.d <= todayMYT(); }).length;
-  return "全部 " + ses.length + " 堂 · 已上 " + done;
+  var y = typeof schYearOf === "function" ? schYearOf(c) : "";
+  var done = ses.filter(function (r) { return r.d <= todayMYT() && r.k !== "cx" && r.k !== "ov"; }).length;
+  return y + " 全部 " + ses.length + " 堂 · 已上 " + done;
 }
 function trk2HTML(c) {
   var list = studentsOf(c), wk = UI.week, n = list.length;
@@ -4053,6 +4055,9 @@ async function pageSettings() {
     { k: "fin", g: "上课时间", ic: "📦", bg: "#f59e0b", t: "成品化周",
       sub: finTxt.length ? finTxt.join(" · ") : "还没设定", warn: finWarn || !finTxt.length,
       html: typeof fpSettingsCard === "function" ? fpSettingsCard() : "" },
+    { k: "grace", g: "上课时间", ic: "🕐", bg: "#14b8a6", t: "下课后几分钟内交算出席",
+      sub: "下课后 " + (typeof schGraceMin === "function" ? schGraceMin() : 30) + " 分钟内交 Code / 照片还算出席",
+      html: '<div class="card"><h2>🕐 下课后几分钟内交算出席</h2><div class="muted">学生比较慢的话，下课后这段时间内交 Code / 成品照片，一样算出席。超过就照收，但不算出席。全部班一起用。</div><div class="okbox" style="margin-top:10px">现在：下课后 <b>' + (typeof schGraceMin === "function" ? schGraceMin() : 30) + ' 分钟</b></div><div class="acts"><button class="btn" type="button" onclick="schGraceEdit()">改</button></div></div>' },
     { k: "ical", g: "上课时间", ic: "📆", bg: "#ef4444", t: "日历订阅",
       sub: "老师 / 学生的私人 .ics 网址", html: typeof icalSettingsCard === "function" ? icalSettingsCard() : "" },
     { k: "push", g: "这台装置", ic: "🔔", bg: "#d97706", t: "6 天没登入提醒",

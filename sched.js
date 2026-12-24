@@ -626,7 +626,7 @@ async function pageSchedule() {
   if (SCH.tab !== "all" && !cs.some(function (c) { return c.id === SCH.tab; })) SCH.tab = "all";
   var h = '<div class="s2-head"><h1>📅 时间表</h1><div class="seg sch-tabs s2-tabs" role="tablist"><button type="button" role="tab" class="' + (SCH.tab === "all" ? "on" : "") + '" onclick="SCH.tab=\'all\';pageSchedule()">全部班</button>' + cs.map(function (c) {
     return '<button type="button" role="tab" class="' + (SCH.tab === c.id ? "on" : "") + '" onclick="SCH.tab=' + jsq(c.id).replace(/"/g, "&quot;") + ';pageSchedule()">' + esc(c.name) + (schIsAuto(c) ? "" : " ⚠") + "</button>";
-  }).join("") + '</div><span class="sp"></span><div class="row s2-tools" style="gap:6px"><button class="btn ghost sm" type="button" id="schRevBtn" onclick="schCalSheet()">🗓 假期 / 复习周</button>' + schMakeupBtnHTML() + '<button class="btn ghost sm" type="button" onclick="fpSheet()">📦 成品化周</button></div></div>';
+  }).join("") + '</div><span class="sp"></span><div class="row s2-tools" style="gap:6px"><button class="btn ghost sm" type="button" id="schRevBtn" onclick="schCalSheet()">🗓 假期 / 复习周</button>' + schMakeupBtnHTML() + '<button class="btn ghost sm" type="button" onclick="fpSheet()">📦 成品化周</button><button class="btn ghost sm" type="button" onclick="schGraceEdit()" title="下课后这段时间内交 Code / 照片还算出席">🕐 下课后 ' + schGraceMin() + ' 分钟算出席</button></div></div>';
   h += '<div id="schYear"></div>';
   h += '<div id="schMain"' + (SCH.tab === "all" ? ' class="card"' : "") + '></div>';
   app.innerHTML = h;
