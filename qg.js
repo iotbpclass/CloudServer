@@ -36,16 +36,17 @@ function qgSync() {   // 分页进来时：照共用的班设好
   if (typeof SPICK !== "undefined") SPICK = id;
   return id;
 }
+function qgDue(c) { return !!(c && !c.demo && typeof gamesDue === "function" && gamesDue(c).length); }
 function qgNavHTML(active) {
   var cid = qgSync(), list = qgClasses();
   var dot = typeof navDots === "function" ? navDots() : {};
   var seg = '<div class="seg t2-cls">' + list.map(function (c) {
     var n = typeof studentsOf === "function" ? studentsOf(c).length : 0;
-    return '<button type="button" class="' + (c.id === cid ? "on" : "") + '" onclick="qgPick(' + jsq(c.id).replace(/"/g, "&quot;") + ')">' + esc(c.name) + (c.demo ? " · 体验班" : "") + "<small>" + n + "</small></button>";
+    return '<button type="button" class="' + (c.id === cid ? "on" : "") + '" onclick="qgPick(' + jsq(c.id).replace(/"/g, "&quot;") + ')">' + esc(c.name) + (c.demo ? " · 体验班" : "") + "<small>" + n + "</small>" + (qgDue(c) ? '<span class="segdot" title="这班有本周该开的游戏"></span>' : "") + "</button>";
   }).join("") + "</div>";
   var tabs = '<div class="seg t2-tabs qg-tabs">' + QG_TABS.map(function (t) {
     if (t === "|") return '<i class="qg-sep" aria-hidden="true"></i>';
-    var red = t[0] === "games" && typeof gamesDue === "function" && list.some(function (c) { return gamesDue(c).length > 0; });
+    var red = t[0] === "games" && qgDue(list.filter(function (c) { return c.id === cid; })[0]);
     return '<button type="button" class="' + (active === t[0] ? "on" : "") + '" onclick="go(\'#/t/' + t[0] + '\')">' + t[1] + (red ? '<span class="segdot"></span>' : "") + "</button>";
   }).join("") + "</div>";
   return '<div class="qg-nav"><div class="t2-head"><h1>🎮 问答与游戏</h1></div>' + (list.length ? '<div class="t2-clsrow">' + seg + "</div>" : "") + '<div class="t2-bar">' + tabs + "</div></div>";
