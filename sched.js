@@ -748,7 +748,7 @@ async function schYearCheck() {
   autos.forEach(function (c, i) { out = out.concat(schYearItems(c, plans[i] || [])); });
   var warn = out.some(function (o) { return o.lv !== "ok"; }), btn = $("schRevBtn");
   if (btn) btn.classList.toggle("s2-dot", warn);
-  box.innerHTML = SCH.tab === "all" && out.length ? '<div class="card sch-year"><h2>🔎 年度检查</h2>' + out.map(function (o) { return '<div class="sch-yr ' + o.lv + '">' + (o.lv === "ok" ? "✅" : o.lv === "warn" ? "🟡" : "🔴") + " <b>" + esc(o.c.name) + "</b>：" + o.html + (o.yl || "") + "</div>"; }).join("") + "</div>" : "";
+  box.innerHTML = SCH.tab === "all" && out.length ? '<div class="card sch-year"><h2>🔎 年度检查</h2>' + out.map(function (o) { var sh = o.short ? String(o.short).replace('<div class="s2-wsub">', " · ").replace("</div>", "") : o.html; return '<div class="sch-yr ' + o.lv + '">' + (o.lv === "ok" ? "✅" : o.lv === "warn" ? "🟡" : "🔴") + " <b>" + esc(o.c.name) + "</b>：" + sh + " " + (o.short ? tipI(o.html) : "") + "</div>"; }).join("") + "</div>" : "";
 }
 
 /* ---------- 学生端：下一堂课 ---------- */
