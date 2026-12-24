@@ -990,9 +990,9 @@ function stLayout() {
   var L = document.createElement("div"); L.className = "qa-l noproj";
   var R = document.createElement("div"); R.className = "qa-r";
   L.appendChild($("sum"));
-  var a = document.createElement("div"); a.className = "card st-acts";
-  a.innerHTML = '<button class="btn ghost" onclick="starsProj(true)">📽 投影给学生看</button><button class="btn ghost" onclick="petWall(true)">🐾 宠物墙</button><button class="btn ghost" id="stRwBtn" onclick="starsTab(\'rw\')">⚡ 奖励能量</button>';
-  L.appendChild(a);
+  var top = g.querySelector(".row.noproj"), og = top && top.querySelector("button");
+  if (top) og.insertAdjacentHTML("beforebegin", '<button class="btn ghost sm" onclick="starsProj(true)">📽 投影给学生看</button><button class="btn ghost sm" onclick="petWall(true)">🐾 宠物墙</button><button class="btn ghost sm" id="stRwBtn" onclick="starsTab(\'rw\')">⚡ 奖励能量</button>');
+  if (top) top.classList.add("st-top");
   [g.querySelector(".seg"), $("rewardBox")].concat([].slice.call(g.querySelectorAll(".sbox"))).forEach(function (el) { if (el && el.parentNode === g) R.appendChild(el); });
   W.appendChild(L); W.appendChild(R); g.appendChild(W);
 }
