@@ -260,12 +260,13 @@ async function enemySet(level, week, kind) {
 function qaRightText(q) { return q.type === "mc" ? ((q.choices || [])[q.ans] || "") : ((q.ans || [])[0] || ""); }
 function qaDraw() {
   var S2 = QA.s, c = qaCur(), m = $("qaMain"); if (!m || !S2 || !c) return;
-  var h = '<div class="card qa-bar"><div class="row" style="gap:8px"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(S2.level) + '</span><span class="mono" style="color:var(--accent);font-weight:800">' + esc(QA.week) + '</span><span class="muted">' + esc(topicOf(c.level, QA.week)) + "</span>" + tipI("周次在「🏫 上课」点开班改，问答会跟着换。") + "</div>"
+  var h = '<div class="card t2-m qa-bar"><small>' + esc(QA.week) + " " + esc(topicOf(c.level, QA.week) || "") + " · 本周 5 题 + 上周 5 题 " + tipI("周次跟着班上现在教到的课，问答会跟着换。") + '</small><div class="qa-st">' + (S2.open ? '<span class="qg-pl g">● 开着</span>' : '<span class="qg-pl gr">没开</span>') + (S2.open_other && !S2.open ? ' <span class="qg-pl y">开着的是 ' + esc(S2.open_other) + "</span>" : "") + "</div>"
     + enemyRowHTML(c.level, QA.week)
-    + '<div class="acts" style="margin-top:10px">';
-  if (S2.open) h += '<span class="pill ok">● 开着</span><button class="btn" onclick="openRace()">📽 投影：赛跑 / 👾 Boss 战</button><button class="btn red" onclick="qaClose()">■ 关掉问答</button>';
-  else h += '<button class="btn green" onclick="qaOpen()"' + (S2.preview.length ? "" : " disabled") + ">▶ 开放 " + esc(QA.week) + " 问答（" + S2.preview.length + " 题）</button>" + (S2.open_other ? '<span class="pill warn">开着的是 ' + esc(S2.open_other) + "</span>" : "");
+    + '<div class="qa-btns">';
+  if (S2.open) h += '<button class="btn sm" onclick="openRace()">📽 投影：赛跑 / Boss 战</button><button class="btn red sm" onclick="qaClose()">■ 关掉问答</button>';
+  else h += '<button class="btn sm" onclick="qaOpen()"' + (S2.preview.length ? "" : " disabled") + ">▶ 开放 " + esc(QA.week) + " 问答（" + S2.preview.length + " 题）</button>";
   h += "</div></div>";
+  var left = h; h = "";
   var sess = S2.session;
   if (sess) {
     var qs = sess.qs, res = {}, names = S2.roster.slice();
@@ -276,7 +277,9 @@ function qaDraw() {
       sess.results.forEach(function (r) { if (r.marks[i]) right++; else { var a = r.answers[i] || "（没答）"; wrong[a] = (wrong[a] || 0) + 1; } });
       return { right: right, done: done, wrong: Object.keys(wrong).map(function (k) { return [k, wrong[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3) };
     });
-    h += '<div class="card"><h2>' + (S2.open ? "即时成绩" : "上一次的成绩（" + esc(sess.date) + "）") + ' <span class="pill acc">交了 ' + done + " / " + names.length + "</span> " + tipI("<b style=\"color:var(--bad)\">红色的题</b> = 全班错最多，讲一下。每题下面的解说点开才看。") + "</h2>"
+    var allR = stats.reduce(function (a, st) { return a + st.right; }, 0), allN = done * qs.length;
+    left += '<div class="card t2-m"><small>交了</small><b>' + done + " / " + names.length + '</b></div><div class="card t2-m"><small>全班答对率</small><b>' + (allN ? pct(allR, allN) + "%" : "—") + "</b></div>";
+    h += '<div class="card qa-res"><h2>' + (S2.open ? "即时成绩" : "上一次的成绩（" + esc(sess.date) + "）") + ' <span class="pill acc">交了 ' + done + " / " + names.length + "</span> " + tipI("<b style=\"color:var(--bad)\">红色的题</b> = 全班错最多，讲一下。每题下面的解说点开才看。") + "</h2>"
       + '<div class="scroll"><table class="qt"><tr><th class="l">名字</th><th>分数</th>' + qs.map(function (q, i) { return '<th title="' + esc(q.q) + '">' + (i + 1) + "</th>"; }).join("") + "<th>⚡</th></tr>";
     names.forEach(function (n) {
       var r = res[n];
@@ -286,7 +289,7 @@ function qaDraw() {
     });
     h += '<tr class="rate"><td class="l">答对率</td><td></td>' + stats.map(function (st) { var p = pct(st.right, st.done); return '<td class="' + (st.done && p < 50 ? "low" : "") + '">' + (st.done ? p + "%" : "") + "</td>"; }).join("") + "<td></td></tr></table></div>"
       ;
-    h += '<div class="qlist">' + qs.map(function (q, i) { var st = stats[i], p = pct(st.right, st.done); return '<div class="qi' + (st.done && p < 50 ? " low" : "") + '"><span class="src">' + (i + 1) + ". " + esc(q.src) + "（" + esc(q.week) + "）" + (st.done ? " · 答对 " + st.right + "/" + st.done : "") + "</span><br>" + esc(q.q) + '<br><span class="a">✔ ' + esc(qaRightText(q)) + "</span>" + (st.wrong.length ? '<br><span class="w">常见错答：' + st.wrong.map(function (w) { return esc(w[0]) + " ×" + w[1]; }).join("　") + "</span>" : "") + qaTeach(q) + "</div>"; }).join("") + "</div></div>";
+    h += '<details class="qa-qs"><summary>看题目和答案（' + qs.length + ' 题）▾</summary><div class="qlist">' + qs.map(function (q, i) { var st = stats[i], p = pct(st.right, st.done); return '<div class="qi' + (st.done && p < 50 ? " low" : "") + '"><span class="src">' + (i + 1) + ". " + esc(q.src) + "（" + esc(q.week) + "）" + (st.done ? " · 答对 " + st.right + "/" + st.done : "") + "</span><br>" + esc(q.q) + '<br><span class="a">✔ ' + esc(qaRightText(q)) + "</span>" + (st.wrong.length ? '<br><span class="w">常见错答：' + st.wrong.map(function (w) { return esc(w[0]) + " ×" + w[1]; }).join("　") + "</span>" : "") + qaTeach(q) + "</div>"; }).join("") + "</div></details></div>";
   } else if (S2.preview.length) {
     h += '<div class="card"><h2>题目预览（还没开放过）</h2><div class="qlist">' + S2.preview.map(function (q, i) { return '<div class="qi"><span class="src">' + (i + 1) + ". " + esc(q.src) + "（" + esc(q.week) + "）" + (q.type === "fill" ? " · 填空" : "") + "</span><br>" + esc(q.q) + (q.type === "mc" ? '<br><span class="muted">' + q.choices.map(esc).join("　/　") + "</span>" : "") + '<br><span class="a">✔ ' + esc(qaRightText(q)) + "</span>" + qaTeach(q) + "</div>"; }).join("") + "</div></div>";
   } else h += '<div class="card" style="border-color:var(--warn)">' + esc(S2.level + " " + QA.week) + " 还没有题目。打开下面「✏️ 题库」加题。</div>";
@@ -294,7 +297,7 @@ function qaDraw() {
     h += '<details class="box"><summary>📚 学生自己补做的纪录（' + S2.makeups.length + '）</summary><div class="in scroll"><table class="qt"><tr><th class="l">名字</th><th>周次</th><th>分数</th><th>错的题</th><th>⚡</th><th>时间</th></tr>'
       + S2.makeups.map(function (r) { return '<tr><td class="l"><b>' + esc(r.name) + "</b>" + (r.practice ? ' <span class="muted">(练习)</span>' : "") + "</td><td>" + esc(r.week) + "</td><td><b>" + r.score + "</b>/" + r.total + "</td><td>" + (r.wrong.length ? r.wrong.join("、") : "—") + "</td><td>" + (r.bones || "") + '</td><td class="muted">' + esc(fmtTime(r.at)) + "</td></tr>"; }).join("") + "</table></div></details>";
   }
-  m.innerHTML = h;
+  m.innerHTML = '<div class="qa-2"><div class="qa-l">' + left + '</div><div class="qa-r">' + h + "</div></div>";
 }
 async function qaOpen(cid) {
   var r = await sb.rpc("quiz_open", { p_class: cid || QA.cid });

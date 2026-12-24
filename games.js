@@ -984,14 +984,26 @@ function starsTab(t) {
   document.querySelectorAll('.gpg .seg button[data-t], .seg button[data-t]').forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-t") === t); });
   if (t === "rw" && typeof RW_OPEN !== "undefined" && !RW_OPEN) { RW_OPEN = true; if (typeof rwDraw === "function") rwDraw(); }
 }
+function stLayout() {
+  var g = $("gpg"); if (!g) return;
+  var W = document.createElement("div"); W.className = "qa-2 st-2";
+  var L = document.createElement("div"); L.className = "qa-l noproj";
+  var R = document.createElement("div"); R.className = "qa-r";
+  L.appendChild($("sum"));
+  var a = document.createElement("div"); a.className = "card st-acts";
+  a.innerHTML = '<button class="btn ghost" onclick="starsProj(true)">📽 投影给学生看</button><button class="btn ghost" onclick="petWall(true)">🐾 宠物墙</button><button class="btn ghost" id="stRwBtn" onclick="starsTab(\'rw\')">⚡ 奖励能量</button>';
+  L.appendChild(a);
+  [g.querySelector(".seg"), $("rewardBox")].concat([].slice.call(g.querySelectorAll(".sbox"))).forEach(function (el) { if (el && el.parentNode === g) R.appendChild(el); });
+  W.appendChild(L); W.appendChild(R); g.appendChild(W);
+}
 function starsShell() {
   $("app").innerHTML = '<div class="noproj">' + moreSeg("stars") + "</div>" + '<div class="gpg" id="gpg" data-tab="' + starsTab() + '">'
     + '<div class="row noproj" style="margin-top:6px"><h1>⭐ 星星榜</h1><span class="sp"></span><button class="btn ghost sm" onclick="go(\'#/t/games\')">🎮 开放游戏</button></div>'
     + '<div class="spills noproj" id="pills"></div>'
-    + '<div class="seg noproj" style="margin:6px 0 10px">' + [["rank", "🏆 排行"], ["games", "📋 每个游戏"], ["rw", "⚡ 奖励"], ["season", "🎊 节日"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (starsTab() === t[0] ? "on" : "") + '" onclick="starsTab(\'' + t[0] + '\')">' + t[1] + "</button>"; }).join("") + "</div>"
+    + '<div class="seg noproj" style="margin:6px 0 10px">' + [["rank", "🏆 排行"], ["games", "📋 每个游戏"], ["season", "🎊 节日"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (starsTab() === t[0] ? "on" : "") + '" onclick="starsTab(\'' + t[0] + '\')">' + t[1] + "</button>"; }).join("") + "</div>"
     + '<button class="btn ghost noproj tsec tab-rw" id="rwBtn" style="display:none;margin:4px 0 10px" onclick="RW_OPEN=!RW_OPEN;rwDraw()">⚡ 奖励能量</button>'
     + '<div class="sbox noproj rwbox tsec tab-rw" id="rewardBox" style="display:none">'
-    + '<h3><span>⚡ 奖励能量 <button class="btn ghost sm" onclick="RW_OPEN=false;rwDraw()">收起</button></span>' + tipI("今天表现好？点名字，给多少，按发出去。学生可以拿去买装扮。") + '</h3>'
+    + '<h3><span>⚡ 奖励能量 <button class="btn ghost sm" onclick="RW_OPEN=false;rwDraw();starsTab(\'rank\')">收起</button></span>' + tipI("今天表现好？点名字，给多少，按发出去。学生可以拿去买装扮。") + '</h3>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="mini" onclick="rwAll(true)">全班都选</button><button class="mini" onclick="rwAll(false)">全部不选</button></div>'
     + '<div id="rwNames" style="display:flex;gap:6px;flex-wrap:wrap"></div>'
     + '<div class="rwline"><b>多少：</b><span id="rwAmt"></span><input id="rwCustom" type="number" min="1" max="500" placeholder="自己打" style="width:90px" oninput="RW.amt=parseInt(this.value,10)||0;rwPaint()"></div>'
@@ -1000,8 +1012,8 @@ function starsShell() {
     + '<div class="rwline"><b>为什么：</b><span id="rwWhy"></span><input id="rwReason" maxlength="40" placeholder="可以不写（学生的宠物日记会看到）" style="flex:1;min-width:200px" oninput="RW.reason=this.value"></div>'
     + '<button class="btn" id="rwGo" style="margin-top:12px" onclick="rwSend()">⚡ 发出去</button><div id="rwMsg" class="muted" style="margin-top:8px"></div></div>'
     + '<div id="petWall" class="petwall" style="display:none"><div class="row"><h2 id="pwTitle" style="margin:0"></h2><span class="sp"></span><button class="btn ghost" onclick="petWall(false)">✕ 关掉</button></div><div id="pwGrid" class="pwgrid"></div></div>'
-    + '<div class="ssum noproj tsec tab-rank" id="sum"></div>'
-    + '<div class="sbox tsec tab-rank"><h3><span id="rkTitle">🏆 排行榜 ' + '<span class="noproj">' + tipI("学生在语法小游戏拿过最多几颗星（看答案拿到的不算）。每 10 秒自动更新。") + "</span>" + '</span><span class="noproj stools"><label><input type="checkbox" id="onlyOpen" onchange="starsDraw()" checked> 只算已开放的游戏</label><button class="mini" onclick="starsProj(true)">📽 投影给学生看</button><button class="mini" onclick="petWall(true)">🐾 宠物墙</button></span><button class="mini" id="exitProj" style="display:none" onclick="starsProj(false)">✕ 退出投影（Esc）</button></h3><div class="gt" id="gtabs"></div><div id="rank"></div></div>'
+    + '<div class="ssum noproj" id="sum"></div>'
+    + '<div class="sbox tsec tab-rank"><h3><span id="rkTitle">🏆 排行榜 ' + '<span class="noproj">' + tipI("学生在语法小游戏拿过最多几颗星（看答案拿到的不算）。每 10 秒自动更新。") + "</span>" + '</span><span class="noproj stools"><label><input type="checkbox" id="onlyOpen" onchange="starsDraw()" checked> 只算已开放的游戏</label></span><button class="mini" id="exitProj" style="display:none" onclick="starsProj(false)">✕ 退出投影（Esc）</button></h3><div class="gt" id="gtabs"></div><div id="rank"></div></div>'
     + '<div class="sbox noproj tsec tab-rank" id="detBox" style="display:none"><h3><span id="detTitle"></span><button class="mini" onclick="SSEL=null;starsDraw()">关掉</button></h3><div class="det" id="det"></div></div>'
     + '<div class="sbox noproj tsec tab-games"><h3><span>📋 每个游戏 ' + tipI("格子 = 拿到 / 总共。绿色 = 满星，黄色 = 还没满，· = 还没玩。最下面一行是几个人满星。灰色的游戏这个班还没开。") + '</span></h3><div style="overflow:auto;max-height:70vh" id="grid"></div></div>'
     + '<div class="sbox noproj seasonbox tsec tab-season"><h3><span>🎊 节日商店 ' + tipI("打开了，学生的商店就会出现限定装扮；关掉就买不到（已经买的永远留着）。全部班一起。") + '</span></h3><div id="seasonPills" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>'
@@ -1009,6 +1021,7 @@ function starsShell() {
     + '<div id="logTable"></div>'
     + '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-weight:700">最近 20 笔</summary><div id="logRecent"></div></details></div>'
     + "</div>";
+  stLayout();
 }
 async function starsLoad(force) {
   var j;
@@ -1034,7 +1047,7 @@ function rwDraw() {
   var cls = SD.classes.filter(function (c) { return c.id === SPICK; })[0];
   var box = $("rewardBox"), bt = $("rwBtn");
   if (!cls || cls.demo) { box.style.display = "none"; bt.style.display = "none"; return; }
-  bt.style.display = RW_OPEN ? "none" : ""; box.style.display = RW_OPEN ? "" : "none";
+  bt.style.display = "none"; box.style.display = RW_OPEN ? "" : "none";
   if (RW.cls !== SPICK) { RW.pick = {}; RW.cls = SPICK; }
   var list = rwStudents();
   $("rwNames").innerHTML = list.length ? list.map(function (s) {
@@ -1170,7 +1183,8 @@ function starsDraw() {
     return { s: s, sum: sum, full: full, played: played, last: last };
   }).sort(function (a, b) { return b.sum - a.sum || b.full - a.full || a.s.name.localeCompare(b.s.name); });
   var n = rows.length, none = rows.filter(function (r) { return !r.played; }).length, allStars = rows.reduce(function (a, r) { return a + r.sum; }, 0);
-  $("sum").innerHTML = "<div><b>" + n + "</b><span>学生</span></div><div><b>" + open.length + " / " + all.length + "</b><span>已开放的游戏</span></div><div><b>" + allStars + "</b><span>全班一共拿了几颗星</span></div><div><b>" + none + "</b><span>还没玩过的学生</span></div>";
+  var noneN = rows.filter(function (r) { return !r.played; }).map(function (r) { return esc(r.s.name); });
+  $("sum").innerHTML = '<div class="card t2-m"><small>全班星星（' + n + ' 个学生）</small><b>⭐ ' + allStars + '</b></div><div class="card t2-m"><small>开放的游戏</small><b>' + open.length + " / " + all.length + '</b></div><div class="card t2-m"><small>还没玩过</small><b>' + none + " 人</b>" + (noneN.length ? '<p class="muted">' + noneN.join("、") + "</p>" : "") + "</div>";
   if (SRG && !cols.some(function (g) { return g.id === SRG; })) SRG = "";
   $("gtabs").innerHTML = '<span class="' + (SRG ? "" : "on") + '" onclick="SRG=\'\';starsDraw()">⭐ 全部合计</span>' + cols.map(function (g) { var k = all.indexOf(g) + 1; return '<span class="' + (SRG === g.id ? "on" : "") + '" onclick="SRG=' + jsq(g.id) + ';starsDraw()">' + k + ". " + esc(g.title) + "</span>"; }).join("");
   var rg = SRG ? cols.filter(function (g) { return g.id === SRG; })[0] : null;
@@ -1456,19 +1470,19 @@ function pskDraw(d) {
   // 1) 每周全班：记得几个人，最需要复习的排前面
   var worst = W.map(function (w) { return { w: w, need: w.soon + w.gone, none: n - w.ok - w.soon - w.gone }; })
     .filter(function (x) { return x.need > 0; }).sort(function (a, b) { return b.need - a.need; }).slice(0, 3);
-  var h = '<div class="card"><h3 style="margin-top:0">📌 建议先复习</h3>';
-  h += worst.length ? worst.map(function (x) { return '<div class="row" style="justify-content:space-between;gap:8px;padding:4px 0"><span><b>' + esc(x.w.week) + "</b> " + esc(x.w.topic) + '</span><span class="muted">🟡 ' + x.w.soon + " ⚪ " + x.w.gone + " / " + n + " 人</span></div>"; }).join("")
+  var h = '<div class="qa-2"><div class="qa-l"><div class="card t2-m"><small>' + esc(d.class) + " · " + esc(d.level) + '</small><b>上到 ' + esc(d.week) + '</b></div><div class="card"><h3 style="margin-top:0">📌 建议先复习</h3>';
+  h += worst.length ? worst.map(function (x) { return '<div class="psk-rv"><span><b>' + esc(x.w.week) + "</b> " + esc(x.w.topic) + '</span><span class="muted">' + (x.w.soon ? x.w.soon + " 人快忘" : "") + (x.w.soon && x.w.gone ? " · " : "") + (x.w.gone ? x.w.gone + " 人忘了" : "") + "</span></div>"; }).join("")
     : '<div class="muted">全班的宠物都还记得，没有要复习的周。</div>';
-  h += "</div>";
+  h += '</div><div class="card psk-lg"><span><i class="psk-ok"></i>记得</span><span><i class="psk-soon"></i>快忘了</span><span><i class="psk-gone"></i>忘了</span><span><i class="psk-none"></i>还没学会</span><p class="muted">🧠 = 一共学会几个技能（各 Level 加起来）</p></div></div><div class="qa-r">';
   // 2) 表格：学生 × 周
-  h += '<div class="card"><h3 style="margin-top:0">' + esc(d.class) + " · " + esc(d.level) + " · 上到 " + esc(d.week) + '</h3><div class="psk-wrap"><table class="psk"><tr><th class="l">学生</th><th>🧠</th>'
+  h += '<div class="card"><h3 style="margin-top:0">每个学生的宠物记得哪几课</h3><div class="psk-wrap"><table class="psk"><tr><th class="l">学生</th><th>🧠</th>'
     + W.map(function (w) { return '<th title="' + esc(w.topic) + '">' + esc(w.week) + "</th>"; }).join("") + "</tr>";
   S.forEach(function (s) {
     var pet = s.pet ? esc(s.pet.name) + ' <small class="muted">' + esc(IOTPET.spName(s.pet.species)) + "</small>" : '<small class="muted">（还没领养）</small>';
     h += '<tr><td class="l"><b>' + esc(s.name) + "</b><br>" + pet + "</td><td>" + (s.learned || 0) + "</td>"
-      + W.map(function (w) { var st = (s.cells || {})[w.week]; return '<td class="psk-' + (st || "none") + '">' + (dot[st] || "") + "</td>"; }).join("") + "</tr>";
+      + W.map(function (w) { var st = (s.cells || {})[w.week]; return '<td class="psk-' + (st || "none") + '"><i></i></td>'; }).join("") + "</tr>";
   });
   h += '<tr class="psk-sum"><td class="l">记得的人</td><td></td>' + W.map(function (w) { return "<td>" + w.ok + "/" + n + "</td>"; }).join("") + "</tr></table></div>";
-  h += '<div class="muted" style="margin-top:8px">🟢 记得　🟡 快忘了　⚪ 忘了　空白 = 还没学会　·　🧠 = 一共学会几个技能（各 Level 加起来）</div></div>';
+  h += "</div></div></div>";
   return h;
 }
