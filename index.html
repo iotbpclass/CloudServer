@@ -1067,7 +1067,7 @@ body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(
 .t2-chs{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.6}
 .t2-m{padding:12px 16px!important}.t2-m small{display:block;font-size:12px;color:var(--muted);font-weight:700}.t2-m b{font-size:26px;font-weight:800}
 .t2-pend{all:unset;cursor:pointer;display:block;margin-top:6px;font-size:12.5px;font-weight:700;color:#b45309}
-.t2-leg{padding:12px 14px!important;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 12px}.t2-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}.t2-leg i.h-c{background:#059669}.t2-leg i.h-b{background:#6ee7b7}.t2-leg i.h-p{background:#b45309}.t2-leg i.h-a{background:transparent;border:1.5px solid #3b82f6}.t2-leg i.h-x{background:#cbd5e1}
+.t2-leg{padding:12px 14px!important;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 12px}.t2-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}.t2-leg i.h-c{background:#059669}.t2-leg i.h-b{background:#6ee7b7}.t2-leg i.h-p{background:#b45309}.t2-leg i.h-a{background:transparent;border:1.5px solid #3b82f6}.t2-leg i.h-x{background:#cbd5e1}.t2-leg i.h-rv{border:1.5px dashed #60a5fa}.t2-leg i.h-fn{background:#e9d5ff}
 .t2-only{display:flex!important;align-items:center;gap:6px;margin:4px 0 0!important;font-weight:700;color:var(--ink,#0f1b33);width:100%}
 .t2-tbl{padding:4px 0!important;overflow:hidden}
 .t2-tr{display:grid;grid-template-columns:128px 76px minmax(250px,1fr) auto;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--line)}.t2-tr:first-child{border-top:none}
@@ -1085,8 +1085,15 @@ body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(
 .t2-rec{padding:16px 18px!important}.t2-rw{font-size:17px}
 .t2-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.t2-3 textarea{min-height:84px}
 .t2-wks{display:flex;flex-wrap:wrap;gap:5px}.t2-wks button{all:unset;cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:3px 7px;font-size:12px;font-weight:700;background:var(--panel)}.t2-wks button.has{background:#dcfce7;border-color:#86efac;color:#14532d}.t2-wks button.on{background:var(--accent,#1e40af);color:#fff;border-color:var(--accent,#1e40af)}
-@media (max-width:900px){.t2-grid{grid-template-columns:1fr}.t2-left{display:grid;grid-template-columns:1fr 1fr}.t2-wk,.t2-leg{grid-column:1/-1}
+@media (max-width:900px){.t2-now[style*=hidden]{display:none}.t2-chs{height:auto}.t2-chs:empty{display:none}.t2-grid{grid-template-columns:1fr}.t2-left{display:grid;grid-template-columns:1fr 1fr}.t2-wk,.t2-leg{grid-column:1/-1}
  .t2-th{display:none}.t2-tr{grid-template-columns:1fr auto;gap:8px 10px;padding:12px 14px}.t2-heat{grid-column:1/-1}.t2-acts{grid-column:1/-1}.t2-3{grid-template-columns:1fr}.t2-head h1{font-size:20px}}
+.t2-head{flex-wrap:wrap}.t2-cls{margin:0!important;display:inline-flex!important;flex-wrap:wrap}.t2-cls button small{margin-left:5px;opacity:.65;font-weight:600}.t2-cls button.warn{color:#b42318}.t2-cls button.warn.on{background:#b42318;color:#fff}
+.t2-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}.t2-bar>.sp{flex:1}.t2-bar .t2-tabs{margin:0!important}
+.t2-wkp{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;gap:6px;align-items:center}.t2-wkp select{width:100%;min-width:0;font-size:13px;padding:6px 22px 6px 8px;margin:0}.t2-wkp .t2-b{min-width:34px;padding:0}
+.t2-now{width:100%;margin-top:6px}
+.t2-chs{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;height:36px;overflow:hidden}.t2-chs div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-nm{flex-wrap:nowrap!important}.t2-nm2{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}.t2-nm2>*:not(b){margin-left:0!important}
+.t2-heat i.h-rv{background:transparent!important;border:1.5px dashed #60a5fa;cursor:default}.t2-heat i.h-fn{background:#e9d5ff!important;cursor:default}.t2-heat i.h-f{opacity:.55}
 .ph-art{display:flex!important;align-items:center;justify-content:center;font-size:30px;background:color-mix(in srgb,#f59e0b 14%,var(--panel))!important}
 .ph-prev{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ph-th{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.ph-th img{width:100%;height:100%;object-fit:cover}.ph-th button{all:unset;cursor:pointer;position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:12px;text-align:center;line-height:22px}
 .ph-endbar{position:sticky;top:0;z-index:20;background:#fde68a;color:#3b2f00;font-weight:800;padding:10px 14px;border-radius:12px;margin:0 0 10px;text-align:center}.ph-endbar.done{background:#dcfce7;color:#14532d}
@@ -3104,6 +3111,25 @@ function trackerClass() {
 }
 function setTrackerCls(id) { UI.trackerCls = id; UI.week = ""; UI.picks = {}; UI.pickMode = false; UI.bulk = false; UI.ubPicks = {}; UI.rosterQ = ""; try { localStorage.setItem("iot_tracker_cls", id); } catch (e) {} pageTracker(); }
 function attendFix(cid, w) { UI.trackerCls = cid; UI.trackerTab = "progress"; UI.week = w; UI.onlyTodo = false; UI.picks = {}; UI.bulk = false; if (location.hash === "#/t/tracker") pageTracker(); else go("#/t/tracker"); }
+/* V9.0 学生管理的导航：第一行 标题 + 班级；第二行 分页 + 按钮（聊天页也用同一个） */
+function trkNavHTML(c, tab, ip) {
+  var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
+  var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
+  var inCls = tab !== "__unbound__" && tab !== "__left__" && tab !== "chatpage";
+  var seg = '<div class="seg t2-cls">' + act.concat(arc).map(function (x) {
+    return '<button type="button" class="' + (c && x.id === c.id && inCls ? "on" : "") + (x.archived ? " arch" : "") + '" onclick="' + (tab === "chatpage" ? "UI.trackerTab=\'progress\';" : "") + 'setTrackerCls(' + jsq(x.id).replace(/"/g, "&quot;") + ');' + (tab === "chatpage" ? "go(\'#/t/tracker\')" : "") + '">' + esc(x.name) + "<small>" + studentsOf(x).length + "</small></button>";
+  }).join("") + (unbound().length ? '<button type="button" class="warn' + (tab === "__unbound__" ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\');' + (tab === "chatpage" ? "go(\'#/t/tracker\')" : "") + '">⚠ 未绑班<small>' + unbound().length + "</small></button>" : "") + "</div>"
+    + (typeof leftChipHTML === "function" && tab !== "chatpage" ? leftChipHTML(tab === "__left__") : "");
+  var tabs = [["progress", "学生"], ["today", "课堂纪录"], ["students", "名单"], ["chat", "讯息"]];
+  var cur = tab === "chatpage" ? "chat" : tab;
+  var t = '<div class="seg t2-tabs">' + tabs.map(function (x) {
+    var oc = x[0] === "chat" ? "chatWith(\'\')" : (tab === "chatpage" ? "UI.trackerTab=\'" + x[0] + "\';go(\'#/t/tracker\')" : "setTrackerTab(\'" + x[0] + "\')");
+    return '<button type="button" class="' + (cur === x[0] && (inCls || tab === "chatpage") ? "on" : "") + '" onclick="' + oc + '">' + x[1] + (x[0] === "chat" && T.chatUnread ? '<span class="segdot"></span>' : "") + "</button>";
+  }).join("") + "</div>";
+  var tools = '<div class="row t2-tools">' + (ip ? ip.btn : "") + '<button class="btn ghost sm" type="button" onclick="exportExcel()">导出 Excel</button>'
+    + (c && inCls ? '<button class="btn sm" type="button" onclick="addStudentSheet(' + jsq(c.id) + ')">＋ 加学生</button>' : "") + "</div>";
+  return '<div class="t2-head"><h1>👥 学生管理</h1>' + seg + '</div><div class="t2-bar">' + t + '<span class="sp"></span>' + tools + "</div>" + (ip ? ip.box : "");
+}
 function setTrackerTab(t) { UI.trackerTab = t; UI.picks = {}; UI.pickMode = false; UI.bulk = false; pageTracker(); }
 function pageTracker() {
   var app = $("app");
@@ -3114,22 +3140,12 @@ function pageTracker() {
   if (T.teacherDataStale) h += '<div class="nextbar t-warn"><div class="sp"><b>资料可能不是最新的</b><div class="muted">上一次读取失败，下面是之前的资料。</div></div><button class="btn sm" onclick="refreshTeacher(false)">↻ 重新载入</button></div>';   // V5.5
   var act = classesByNow().filter(function (x) { return !x.archived && !x.demo; });
   var arc = classesByNow().filter(function (x) { return x.archived && !x.demo && studentsOf(x).length; });
-  var chipsH = act.concat(arc).map(function (x) {
-    return '<button class="chip' + (c && x.id === c.id && !unb && UI.trackerCls !== "__left__" ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="setTrackerCls(' + jsq(x.id) + ')">' + esc(x.name) + "<small>" + studentsOf(x).length + "</small></button>";
-  }).join("") + (unbound().length ? '<button class="chip warn' + (unb ? " on" : "") + '" onclick="setTrackerCls(\'__unbound__\')">⚠ 未绑班<small>' + unbound().length + "</small></button>" : "") + (typeof leftChipHTML === "function" ? leftChipHTML(UI.trackerCls === "__left__") : "");
-  var cTools = c && !unb && UI.trackerCls !== "__left__";
-  h = '<div class="t2-head"><h1>👥 学生管理</h1><div class="chips t2-chips">' + chipsH + '</div><span class="sp"></span><div class="row t2-tools">' + ip.btn
-    + (cTools ? '<button class="btn ghost sm' + (UI.trackerTab === "students" ? " on" : "") + '" type="button" onclick="setTrackerTab(\'students\')" title="导入名单、换班、改资料">📋 名单</button>' : "")
-    + '<button class="btn ghost sm" type="button" onclick="exportExcel()">导出 Excel</button>'
-    + (cTools ? '<button class="btn sm" type="button" onclick="addStudentSheet(' + jsq(c.id) + ')">＋ 加学生</button>' : "") + "</div></div>" + ip.box + h;
+  h = trkNavHTML(c, unb ? "__unbound__" : UI.trackerCls === "__left__" ? "__left__" : UI.trackerTab, ip) + h;
   if (unb) { app.innerHTML = h + unboundHTML(); ubBarPaint(); return; }
   if (UI.trackerCls === "__left__" && typeof leftStudentsHTML === "function") { app.innerHTML = h + leftStudentsHTML(); return; }
   if (!c) { app.innerHTML = h + '<div class="card">' + emptyState("none", "还没有班", "先开班，才能加学生。", '<button class="btn" onclick="go(\'#/t/classes\')">去开班</button>') + "</div>"; return; }
   if (!UI.week) UI.week = c.week || "W1";
   if (UI.trackerTab === "report") UI.trackerTab = "progress";   // V9.0 月报分页拿掉了（家长看学生 app 的「给家长看」）
-  h += '<div class="seg t2-tabs">' + [["progress", "学生"], ["today", "课堂纪录"], ["chat", "讯息"]].map(function (t) {
-    return '<button class="' + (UI.trackerTab === t[0] ? "on" : "") + '" onclick="' + (t[0] === "chat" ? "chatWith(\'\')" : "setTrackerTab(\'" + t[0] + "\')") + '">' + t[1] + (t[0] === "chat" && T.chatUnread ? '<span class="segdot"></span>' : "") + "</button>";
-  }).join("") + (UI.trackerTab === "students" ? '<button class="on">📋 名单</button>' : "") + "</div>";
   if (UI.trackerTab === "students") h += studentsHTML(c);
   else if (UI.trackerTab === "today") h += todayHTML(c);
   else if (UI.trackerTab === "report" && typeof repTabHTML === "function") h += repTabHTML(c);
@@ -3169,9 +3185,9 @@ function studentsHTML(c) {
   var list = studentsOf(c);
   var h = '<div class="row p52-roster-toolbar"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + '</span><span class="muted">共 ' + list.length + ' 位</span><span class="sp"></span>'
     + '<button class="btn ghost sm" onclick="togglePick()">' + (UI.pickMode ? "完成选择" : "☑ 选择") + "</button>"
-    + '<button class="btn ghost sm" onclick="openImport()" title="Excel / 复制贴上 / 报名表 CSV"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 导入名单</button><button class="btn sm" onclick="addStudentSheet(' + jsq(c.id) + ')"><span class=ui-glyph data-ui-icon=plus aria-hidden=true></span> 加学生</button></div>';
+    + '<button class="btn ghost sm" onclick="openImport()" title="Excel / 复制贴上 / 报名表 CSV"><span class=ui-glyph data-ui-icon=upload aria-hidden=true></span> 导入名单</button></div>';
   if (UI.pickMode) h += rosterBarHTML();   // B01：勾选列（全选 / 取消 / 换班 / 导出 / 删除）
-  if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "按上面的「➕ 加学生」或「📥 导入名单」。") + "</div>";
+  if (!list.length) return h + '<div class="card">' + emptyState("none", "这个班还没有学生", "按右上角「＋ 加学生」或「导入名单」。") + "</div>";
   var rq = String(UI.rosterQ || "").trim().toLowerCase(), rmatch = function (s) { return !rq || [s.name, s.grade, s.school].filter(Boolean).join(" ").toLowerCase().includes(rq); };
   var nShow = list.filter(rmatch).length;
   h += '<div class="p52-roster-search"><label for="p52RosterSearch">查找本班学生</label><input id="p52RosterSearch" type="search" placeholder="姓名 / 年级 / 学校" value="' + esc(UI.rosterQ || "") + '" oninput="filterTeacherRoster(this.value)"><span id="p52RosterCount" class="muted" role="status">显示 ' + nShow + ' 位</span></div>';
@@ -3405,36 +3421,69 @@ function trk2Status(c, p, wk) {
   if (isPresent(p.attend)) return ["pr", "出席"];
   return ["none", c.open && c.week === wk ? "还没交" : "未标"];
 }
+// 这个班整个课程的每一堂（时间表算出来的：上课 / 复习 / 成品化），没有时间表就用 W 编号
+function trk2Sessions(c) {
+  var t = todayMYT(), P = typeof SCH !== "undefined" && SCH.plans && SCH.plans[c.id];
+  if (P && P.rows && P.rows.length) {
+    var rows = P.rows.filter(function (r) { return c.first_day && r.d >= c.first_day && (r.kind === "lesson" || r.kind === "review" || r.kind === "fin"); });
+    var lastL = rows.filter(function (r) { return r.kind === "lesson"; }).slice(-1)[0];
+    if (lastL) rows = rows.filter(function (r) { return r.d <= lastL.d; });
+    return rows.map(function (r) {
+      var md = r.d.slice(5).replace("-", "/");
+      return r.kind === "lesson" ? { k: "lesson", w: r.week, d: r.d, fut: r.d > t, tip: md + " · " + r.week + " " + (topicOf(c.level, r.week) || "") + (r.note === "补课" ? "（补课）" : "") }
+        : { k: r.kind === "fin" ? "fn" : "rv", d: r.d, tip: md + " · " + (r.kind === "fin" ? "📦 成品化" : "📚 复习课") };
+    });
+  }
+  if (typeof schIsAuto === "function" && schIsAuto(c) && typeof schPlan === "function" && !(P && P.busy)) {
+    SCH.plans[c.id] = { at: 0, rows: [], busy: true };
+    schPlan(c.id, true).then(function () { if (location.hash === "#/t/tracker" && UI.trackerTab === "progress") pageTracker(); });
+  }
+  var offW = typeof schOff === "function" ? schOff(c.level) : [];
+  return WEEKS.filter(function (w) { return offW.indexOf(w) < 0; }).map(function (w) { return { k: "lesson", w: w, tip: w + " " + (topicOf(c.level, w) || "") }; });
+}
+function trk2SesLabel(c, ses) {
+  var real = ses.some(function (r) { return r.d; });
+  if (!real) return "全年 · " + ses.length + " 课";
+  var done = ses.filter(function (r) { return r.d <= todayMYT(); }).length;
+  return "全部 " + ses.length + " 堂 · 已上 " + done;
+}
 function trk2HTML(c) {
   var list = studentsOf(c), wk = UI.week, n = list.length;
   var st = { present: 0, done: 0, pend: 0 };
   list.forEach(function (x) { var p = cellOf(x.id, wk); if (isPresent(p.attend)) st.present++; if (completeRank(p.complete) >= 1) st.done++; if (p.pending) st.pend++; });
   var chs = challengesOf(c.level, wk);
-  var left = '<div class="card t2-wk">' + wkPickHTML(c, wk, "setWeek") + '<div class="t2-topic">' + esc(topicOf(c.level, wk) || "") + (((c.sessions || {})[wk]) ? ' <small>' + esc(String(c.sessions[wk]).slice(5).replace("-", "/")) + "</small>" : "") + "</div>"
-    + (chs.length ? '<div class="t2-chs">' + chs.map(function (x, i) { return "★" + (i + 1) + " " + esc(x); }).join("<br>") + "</div>" : "") + "</div>"
+  var wn = weekNum(wk), pw = wn > 1 ? "W" + (wn - 1) : "", nw = wn < 36 ? "W" + (wn + 1) : "";
+  var pick = '<div class="t2-wkp"><button class="t2-b" type="button"' + (pw ? ' onclick="setWeek(' + jsq(pw).replace(/"/g, "&quot;") + ')"' : " disabled") + ' aria-label="上一课">‹</button>'
+    + '<select onchange="setWeek(this.value)" aria-label="看哪一课">' + weekOptions(c.level, wk, false, c) + "</select>"
+    + '<button class="t2-b" type="button"' + (nw ? ' onclick="setWeek(' + jsq(nw).replace(/"/g, "&quot;") + ')"' : " disabled") + ' aria-label="下一课">›</button></div>'
+    + '<button class="btn ghost sm t2-now" type="button" onclick="setWeek(' + jsq(c.week || "W1").replace(/"/g, "&quot;") + ')"' + (c.week && c.week !== wk ? "" : ' style="visibility:hidden"') + '>📍 回到这一课 ' + esc(c.week || "") + "</button>";
+  var left = '<div class="card t2-wk">' + pick + '<div class="t2-topic">' + esc(topicOf(c.level, wk) || "") + (((c.sessions || {})[wk]) ? ' <small>' + esc(String(c.sessions[wk]).slice(5).replace("-", "/")) + "</small>" : "") + "</div>"
+    + '<div class="t2-chs" title="' + esc(chs.map(function (x, i) { return "★" + (i + 1) + " " + x; }).join("\n")) + '">' + chs.map(function (x, i) { return "<div>★" + (i + 1) + " " + esc(x) + "</div>"; }).join("") + "</div></div>"
     + '<div class="card t2-m"><small>出席</small><b>' + st.present + " / " + n + "</b></div>"
     + '<div class="card t2-m"><small>完成</small><b>' + st.done + " / " + n + "</b>" + (st.pend ? '<button type="button" class="t2-pend" onclick="navPendingWeek(' + jsq(c.id) + "," + jsq(wk) + ')">🟡 ' + st.pend + " 个待检查 ›</button>" : "") + "</div>"
-    + '<div class="card t2-leg"><span><i class="h-c"></i>挑战</span><span><i class="h-b"></i>基础</span><span><i class="h-p"></i>待检查</span><span><i class="h-a"></i>出席</span><span><i class="h-x"></i>缺席</span>'
+    + '<div class="card t2-leg"><span><i class="h-c"></i>挑战</span><span><i class="h-b"></i>基础</span><span><i class="h-p"></i>待检查</span><span><i class="h-a"></i>出席</span><span><i class="h-x"></i>缺席</span><span><i class="h-rv"></i>复习</span><span><i class="h-fn"></i>成品化</span>'
     + '<label class="t2-only"><input type="checkbox"' + (UI.onlyTodo ? " checked" : "") + ' onchange="UI.onlyTodo=this.checked;UI.picks={};pageTracker()"> 只看未完成</label></div>';
   if (!n) return '<div class="t2-grid"><div class="t2-left">' + left + '</div><div class="card">' + emptyState("none", "这个班还没有学生", "按右上角「＋ 加学生」，或「📋 名单」导入。") + "</div></div>";
   var skipW = Array.isArray(c.skip) ? c.skip : [], offW = typeof schOff === "function" ? schOff(c.level) : [];
+  var ses = trk2Sessions(c);
   var rows = list.map(function (x) {
     var p = cellOf(x.id, wk);
     if (UI.onlyTodo && completeRank(p.complete) >= 1) return "";
     var sid = jsq(x.id), stt = trk2Status(c, p, wk);
-    var heat = WEEKS.map(function (w) {
-      var q = cellOf(x.id, w), rk = completeRank(q.complete);
-      var cls = rk >= 2 ? "h-c" : rk === 1 ? "h-b" : q.pending ? "h-p" : q.attend === "缺" ? "h-x" : isPresent(q.attend) ? "h-a" : offW.indexOf(w) >= 0 ? "h-o" : skipW.indexOf(w) >= 0 ? "h-s" : "";
-      return '<i class="' + cls + (w === wk ? " cur" : "") + '" data-s="' + esc(x.id) + '" data-w="' + w + '" title="' + esc(w + " · " + topicOf(c.level, w)) + '" onclick="heatPick(' + sid + ",'" + w + "')\"></i>";
+    var heat = ses.map(function (r) {
+      if (r.k !== "lesson") return '<i class="h-' + r.k + '" title="' + esc(r.tip) + '"></i>';
+      var w = r.w, q = cellOf(x.id, w), rk = completeRank(q.complete);
+      var cls = rk >= 2 ? "h-c" : rk === 1 ? "h-b" : q.pending ? "h-p" : q.attend === "缺" ? "h-x" : isPresent(q.attend) ? "h-a" : r.fut ? "h-f" : "";
+      return '<i class="' + cls + (w === wk ? " cur" : "") + '" data-s="' + esc(x.id) + '" data-w="' + w + '" title="' + esc(r.tip) + '" onclick="heatPick(' + sid + ",'" + w + "')\"></i>";
     }).join("");
-    return '<div class="t2-tr"><div class="t2-nm">' + (UI.bulk ? bkTrkCB(x) : "") + '<b onclick="openStudent(' + sid + ')" title="打开学生资料">' + esc(x.name) + "</b>" + pinTag(x)
+    return '<div class="t2-tr"><div class="t2-nm">' + (UI.bulk ? bkTrkCB(x) : "") + '<div class="t2-nm2"><b onclick="openStudent(' + sid + ')" title="打开学生资料">' + esc(x.name) + "</b>" + pinTag(x) + "</div>"
       + (p.stuck ? '<span class="t2-stk" title="' + esc(p.stuck) + '">卡</span>' : "") + (p.ai_summary ? '<span title="总结写好了">📝</span>' : "") + "</div>"
       + '<button type="button" class="t2-st ' + stt[0] + '" onclick="heatPick(' + sid + ",'" + wk + "')\">" + stt[1] + "</button>"
-      + '<div class="heat t2-heat">' + heat + "</div>"
+      + '<div class="heat t2-heat" style="grid-template-columns:repeat(' + Math.max(1, ses.length) + ',minmax(0,1fr))">' + heat + "</div>"
       + '<div class="t2-acts"><button type="button" class="t2-b" title="写总结" onclick="openCell(' + sid + ')">✎</button><button type="button" class="t2-b" title="聊天" onclick="chatWith(' + sid + ')">💬</button><button type="button" class="t2-b" title="挑战程序" onclick="openStudent(' + sid + ",'mats')\">🧩</button>"
-      + '<button type="button" class="t2-b t2-code" title="看这一堂的 Code" onclick="viewStudentCode(' + sid + "," + jsq(wk) + ')">看 Code</button><button type="button" class="t2-b" title="更多" onclick="trk2More(this,' + sid + ')">⋯</button></div></div>';
+      + '<button type="button" class="t2-b t2-code" title="看这一堂的 Code" onclick="viewStudentCode(' + sid + "," + jsq(wk) + ')">看 Code</button></div></div>';
   }).join("");
-  var right = '<div class="card t2-tbl"><div class="t2-tr t2-th"><span>学生</span><span>' + esc(wk) + '</span><span class="t2-yr">W1 · 全年 · W36</span><span class="t2-thr"><button class="btn ' + (UI.bulk ? "" : "ghost ") + 'sm" type="button" onclick="bkTrkToggle()" title="一次改很多位的出席 / 完成度">' + (UI.bulk ? "✓ 完成批量" : "☑ 批量") + "</button></span></div>" + (rows || '<div class="muted" style="padding:14px 16px">都完成了 👍</div>') + "</div>";
+  var right = '<div class="card t2-tbl"><div class="t2-tr t2-th"><span>学生</span><span>' + esc(wk) + '</span><span class="t2-yr">' + esc(trk2SesLabel(c, ses)) + '</span><span class="t2-thr"><button class="btn ' + (UI.bulk ? "" : "ghost ") + 'sm" type="button" onclick="bkTrkToggle()" title="一次改很多位的出席 / 完成度">' + (UI.bulk ? "✓ 完成批量" : "☑ 批量") + "</button></span></div>" + (rows || '<div class="muted" style="padding:14px 16px">都完成了 👍</div>') + "</div>";
   return '<div class="t2-grid"><div class="t2-left">' + left + "</div>" + right + "</div>" + (UI.bulk ? bkTrkBarHTML(c, wk) : "");
 }
 function trk2More(btn, sid) {
@@ -4984,7 +5033,7 @@ async function loadSubmissionData(demo) {
   }
 }
 var TX2 = {
-  zh: { nav_submit: "交 Code", nav_take: "带回家", submit_h: "把 Code 交给老师", st_in: "✅ 在上课 · 交了算出席", st_home: "现在不是上课时间：照样可以交，老师一样会检查，但不算出席。上课时间到下课后 30 分钟内交的才算出席。", st_home_s: "不在上课时间 · 不算出席", more_opts: "板子、串口 Log、同组", sent_fx: "已经送到老师那里", help_hint2: "先自己试 10 分钟。还是不行，写一句卡在哪，再按下面的按钮，老师会按顺序过来。", fin_bar: "🛠 今天是成品化周！", fin_bar_d: "去「带回家」挑你要带回家的作品", more_h: "更多", more_files_d: "老师发的范例程序、简报", more_take_d: "作品带回家的名额和纪录",
+  zh: { nav_submit: "交 Code", nav_take: "带回家", submit_h: "把 Code 交给老师", st_in: "✅ 在上课 · 交了算出席", st_home: "现在不是上课时间：照样可以交，老师一样会检查，但不算出席。上课时间到下课后一段时间内（老师设定）交的才算出席。", st_home_s: "不在上课时间 · 不算出席", more_opts: "板子、串口 Log、同组", sent_fx: "已经送到老师那里", help_hint2: "先自己试 10 分钟。还是不行，写一句卡在哪，再按下面的按钮，老师会按顺序过来。", fin_bar: "🛠 今天是成品化周！", fin_bar_d: "去「带回家」挑你要带回家的作品", more_h: "更多", more_files_d: "老师发的范例程序、简报", more_take_d: "作品带回家的名额和纪录",
     st_noclass: "你还没有分到班，请老师在追踪表帮你选班。", st_arch: "这个班已经结束（归档），现在交不了。", today: "这周交了：", none_yet: "这周还没交 Code",
     pt_title: "👥 跟同学共用一台电脑？", pt_hint: "一起做的同学在这里点一下，交一次就全部人都算（最多再选 3 位）。自己用一台电脑的，不用理。", pt_none: "班上没有其他同学。", pt_max: "最多再选 3 位同学。",
     task: "这次交的是哪个任务？", task_hint: "基础做完交一次，挑战做完再交一次，分开交。交了以后老师检查过，才算完成。", t_base: "基础", t_c1: "挑战 1", t_c2: "挑战 2",
@@ -5161,7 +5210,7 @@ async function stuSubmit(force) {
   h += '<div id="v861HelpNotice" role="status" class="v861-helpnotice" hidden></div><div id="v861Notice" role="status"></div><div class="v861-layout">'+v861TaskList(tasks,subd,curTask)+'<aside class="v861-aside">'+v861Activities()+(!ME.in_class&&typeof stuNextFill==="function"?'<div id="stNextClass"></div>':"")+'</aside></div></div>';
   var ip=infoPair(esc(t2("st_home")));
   h += '<div class="v861-layer" id="v861-submit-layer" hidden onclick="v861Backdrop(event)"><section class="v861-drawer" role="dialog" aria-modal="true" aria-labelledby="v861-submit-title">' + v861LayerHead("submit",studentText("提交作品","Submit work")) + '<div class="v861-drawerbody">'
-    + '<div class="row" style="gap:8px">' + (ME.in_class ? '<span class="pill ok">' + esc(t2("st_in")) + "</span>" : ME.grace ? '<span class="pill ok">' + esc(studentText("刚下课 · 30 分钟内交还算出席", "Just ended · still counts for 30 min")) + "</span>" : '<span class="pill warn">' + esc(t2("st_home_s")) + "</span>" + ip.btn) + '</div>' + (ME.in_class ? "" : ip.box)
+    + '<div class="row" style="gap:8px">' + (ME.in_class ? '<span class="pill ok">' + esc(t2("st_in")) + "</span>" : ME.grace ? '<span class="pill ok">' + esc(studentText("刚下课 · 现在交还算出席", "Just ended · still counts")) + "</span>" : '<span class="pill warn">' + esc(t2("st_home_s")) + "</span>" + ip.btn) + '</div>' + (ME.in_class ? "" : ip.box)
     + '<div id="stTaskHint" class="st-task-hint" role="status"></div><div id="tkDesc" hidden></div><div id="sKindBox">' + subKindHTML(d) + "</div>"
     + '<label class="keepck"><input type="checkbox" id="sKeep"' + (d.keep ? " checked" : "") + ' onchange="saveDraft()"> ' + esc(t4("keep")) + "</label>" + tipI(esc(t4("keep_tip")));
   // 不常用的收起来：板子、串口 Log、同组

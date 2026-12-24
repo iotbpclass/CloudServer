@@ -70,10 +70,11 @@ function phEndLeft() {
 function phEndTick() {
   if (!ME || ME.role !== "student") return;
   var left = phEndLeft(), bar = document.getElementById("phEndBar");
-  if (left === null || left > 15 || left <= -30) { if (bar) bar.remove(); return; }
+  var G = (STU.photo && STU.photo.grace != null) ? STU.photo.grace : 30;
+  if (left === null || left > 15 || left <= -G) { if (bar) bar.remove(); return; }
   var noCode = !(STU.week || []).some(function (x) { return !x.date || x.date === STU.photo.date; }), noPh = !((STU.photo || {}).photos || []).length;
   var need = [noCode ? "Code" : "", noPh ? studentText("📷 成品照片", "📷 photo") : ""].filter(Boolean);
-  var msg = (left > 0 ? "⏰ " + studentText("还有 " + left + " 分钟下课", left + " min left") : "⏰ " + studentText("已经下课了，" + (30 + left) + " 分钟内交还算出席", "Class ended · " + (30 + left) + " min left to count")) + (need.length ? " · " + studentText("记得交 ", "Remember to send ") + need.join(studentText(" 和 ", " and ")) : " · " + studentText("都交了 👍", "all sent 👍"));
+  var msg = (left > 0 ? "⏰ " + studentText("还有 " + left + " 分钟下课", left + " min left") : "⏰ " + studentText("已经下课了，" + (G + left) + " 分钟内交还算出席", "Class ended · " + (G + left) + " min left to count")) + (need.length ? " · " + studentText("记得交 ", "Remember to send ") + need.join(studentText(" 和 ", " and ")) : " · " + studentText("都交了 👍", "all sent 👍"));
   var app = document.getElementById("app");
   if (app && location.hash.indexOf("#/s/") === 0) {
     if (!bar) { bar = document.createElement("div"); bar.id = "phEndBar"; bar.className = "ph-endbar"; app.insertBefore(bar, app.firstChild); }

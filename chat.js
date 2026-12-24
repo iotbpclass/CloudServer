@@ -119,7 +119,8 @@ function chatStuDots() {
 function chatWith(sid) { closeSheets && closeSheets(true); CHAT.sid = sid || ""; if (location.hash === "#/t/chat") pageChat(); else go("#/t/chat"); }
 async function pageChat() {
   CHAT.sid = CHAT.sid || "";
-  $("app").innerHTML = '<div class="p52-pagehead"><div><h1>💬 学生讯息</h1><p>学生在「问老师」传来的问题。讯息不能删，学生晚上 8 点后会看到「老师明天才回」。</p></div></div>'
+  $("app").innerHTML = (typeof trkNavHTML === "function" ? trkNavHTML(typeof trackerClass === "function" ? trackerClass() : null, "chatpage", null) : '<h1>💬 学生讯息</h1>')
+    + '<div class="muted" style="margin:-4px 0 10px;font-size:12.5px">💬 学生在「问老师」传来的问题。讯息不能删，学生晚上 8 点后会看到「老师明天才回」。</div>'
     + '<div class="chat-t"><section class="chat-inbox card" id="chatInbox"><div class="loading"><i></i><i></i><i></i></div></section><section class="chat-thread card" id="chatThread">' + (CHAT.sid ? "" : '<div class="chat-empty">左边选一个学生。</div>') + "</section></div>";
   await chatInboxLoad();
   if (CHAT.sid) chatOpen(CHAT.sid);

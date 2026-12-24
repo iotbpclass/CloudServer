@@ -42,6 +42,20 @@ async function schMakeupToggle() {
   if (r.error) { alertBox("存不进去：" + friendlyDbError(r.error)); return; }
   T.calendar = cal; schClear(); toast(on ? "5️⃣ 第五周补课打开了，周次已经重新算" : "第五周补课关掉了，周次已经重新算"); route();
 }
+function schGraceMin() { var g = schCal().grace_min; return g == null ? 30 : g; }
+function schGraceEdit() {
+  var b = openSheet('<h2>🕐 下课后几分钟内交还算出席？</h2><div class="muted">学生比较慢的话，下课后这段时间内交 Code / 成品照片，一样算出席。超过就照收，但不算出席。<b>全部班一起用</b>。</div>'
+    + '<div class="row" style="gap:8px;margin-top:12px"><input type="number" id="grMin" min="0" max="180" step="5" value="' + schGraceMin() + '" style="width:110px"> <b>分钟</b></div>'
+    + '<div class="acts"><button class="btn" type="button" id="grSave">保存</button><button class="btn ghost" type="button" onclick="closeSheets()">取消</button></div>', null, {});
+  b.querySelector("#grSave").addEventListener("click", async function () {
+    var v = Math.round(+b.querySelector("#grMin").value);
+    if (!(v >= 0 && v <= 180)) { alertBox("填 0 到 180 分钟。"); return; }
+    var cal = JSON.parse(JSON.stringify(schCal())); cal.grace_min = v;
+    var r = await sb.from("app_settings").upsert({ key: "class_calendar", value: cal }, { onConflict: "key" });
+    if (r.error) { alertBox("存不进去：" + friendlyDbError(r.error)); return; }
+    T.calendar = cal; closeSheets(true); toast("🕐 改好了：下课后 " + v + " 分钟内交还算出席"); route();
+  });
+}
 function schCal() { return (T && T.calendar) || { fifth_off: true, dec_off: true, holidays: [], review: [] }; }
 function schIsAuto(c) { return !!(c && c.auto && c.first_day && c.t_start && c.t_end && !c.demo && !c.archived); }
 function schHM(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? v : ""; }
@@ -234,6 +248,7 @@ async function schMount(body, cid) {
     var wdn = weekdayOf(c.first_day), sks = schSkips(c);
     left += '<div class="card s2-time"><div class="s2-row"><span class="s2-lab">⏰ 上课时间</span><span class="sp"></span><b>' + (wdn === null ? "" : WD[wdn] + " ") + esc(c.t_start) + "–" + esc(c.t_end) + "</b></div>"
       + '<div class="s2-sub">W1 从 ' + esc(schMD(c.first_day)) + " 开始 · 🤖 自动上课</div>"
+      + '<div class="s2-sub">🕐 下课后 <b>' + schGraceMin() + ' 分钟</b>内交还算出席 <button type="button" class="s2-link" onclick="schGraceEdit()">改</button></div>'
       + (sks.length ? '<div class="s2-sub">⏭ 跳过：' + sks.slice().sort(function (a, b) { return schWN(a) - schWN(b); }).map(function (w) { return esc(w) + ' <button class="btn ghost sm" type="button" data-unskip="' + esc(w) + '">↩</button>'; }).join(" ") + "</div>" : "")
       + '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn ghost sm" type="button" data-a="time">改时间表</button><button class="btn ghost sm" type="button" onclick="manualClassSheet(' + jsq(cid) + ')">临时开课 / 改周</button></div></div>';
     // 右：月历 / 列表

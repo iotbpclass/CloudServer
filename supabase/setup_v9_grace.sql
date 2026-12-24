@@ -1,6 +1,12 @@
--- V9.0 交 Code / 成品照片：任何时间都收；「上课时间 ~ 下课后 30 分钟」交的算出席（怕学生比较慢）。
+-- V9.0 交 Code / 成品照片：任何时间都收；「上课时间 ~ 下课后 N 分钟」交的算出席（怕学生比较慢）。
+-- N 默认 30，在「时间表 → 上课时间」可以改（全部班共用，存在 app_settings 的 class_calendar.grace_min）。
 -- 例：11:00–13:00 的课，13:20 交还算出席；13:31 以后交照收，但不算出席（跟在家交一样）。
 -- 先跑 setup_v9_photo_task.sql。可以重复跑。
+create or replace function public._grace_min()
+returns int language sql stable security definer set search_path = public as $$
+  select least(180, greatest(0, coalesce((select (value->>'grace_min')::int from public.app_settings where key = 'class_calendar'), 30)));
+$$;
+
 create or replace function public._in_class_window(c public.classes)
 returns boolean language plpgsql stable security definer set search_path = public as $$
 declare e time;
@@ -9,7 +15,7 @@ begin
   if c.open and c.date = public.today_myt() then return true; end if;
   if c.date is distinct from public.today_myt() then return false; end if;
   e := public._class_end_today(c);
-  return e is not null and (now() at time zone 'Asia/Kuala_Lumpur')::time <= e + interval '30 minutes';
+  return e is not null and (now() at time zone 'Asia/Kuala_Lumpur')::time <= e + make_interval(mins => public._grace_min());
 end $$;
 
 do $patch$
@@ -39,3 +45,17 @@ begin
     raise notice 'whoami 改好了';
   end if;
 end $patch$;
+
+-- 学生端要知道下课几点、几分钟内交还算出席
+create or replace function public.my_photo_today()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare me public.students; c public.classes; p public.photo_subs; e time;
+begin
+  select * into me from public.students where auth_user_id = auth.uid();
+  if me.id is null then return null; end if;
+  select * into c from public.classes where id = me.class_id;
+  if c.id is null then return null; end if;
+  select * into p from public.photo_subs where student_id = me.id and class_id = c.id and week = c.week and date = public.today_myt();
+  e := case when c.date = public.today_myt() and not c.archived then public._class_end_today(c) end;
+  return jsonb_build_object('photos', coalesce(to_jsonb(p.photos), '[]'::jsonb), 'end', to_char(e, 'HH24:MI'), 'grace', public._grace_min(), 'class_id', c.id, 'date', public.today_myt());
+end $$;
