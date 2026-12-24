@@ -1140,6 +1140,28 @@ body.proj .st-2{display:block}
 .qg-nav+.row{justify-content:flex-end}
 .psk-lg{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px}.psk-lg span{display:flex;align-items:center;gap:6px}.psk-lg p{margin:2px 0 0;width:100%;font-size:12px}
 @media (max-width:820px){.qa-2{grid-template-columns:1fr}}
+/* 作品带回家（V9.x） */
+.qg-pl.r{background:#fde8e8;color:#b42318}
+.th-nav .t2-head{gap:10px}.th-nav .t2-head .sp{flex:1}.th-tools{display:flex;gap:8px;flex-wrap:wrap}
+.th-nav .t2-head .infobtn,.th-nav .t2-head .ib{margin:0}
+.th-list{padding:4px 0!important;overflow:hidden}
+.th-row{display:grid;grid-template-columns:150px 92px minmax(0,1fr) 120px 118px;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:13.5px}
+.th-row.al-row{grid-template-columns:150px minmax(0,1fr) 110px}
+.th-row.th-hd{border-top:0;font-size:12px;color:var(--muted);font-weight:700;padding-top:12px;padding-bottom:8px}
+.th-row>div:first-child .pin,.th-row>div:first-child [class*="pin"]{display:table;margin:3px 0 0}
+.th-sq{display:inline-block;width:16px;height:16px;border-radius:4px;margin-right:3px;vertical-align:middle;border:1.5px dashed #cbd5e1}.th-sq.f{background:#22c55e;border-color:#22c55e}
+.th-cards{display:flex;flex-wrap:wrap;gap:4px 6px}
+.th-ch{display:inline-flex!important;align-items:center;gap:4px;border:1px solid var(--line);border-radius:9px;padding:4px 8px!important;font-size:12px;background:var(--panel2,#fafbfd);cursor:pointer;margin:0!important;width:auto!important}
+.th-ch b{color:var(--accent);font-family:var(--mono)}.th-ch em{font-style:normal;color:#b42318;font-weight:700}.th-ch .pill{font-size:11px;padding:1px 6px}
+.th-act{display:flex;gap:6px;justify-content:flex-end}
+.th-foot{padding:10px 16px;font-size:12px;border-top:1px solid var(--line)}
+.th-rule{font-size:12.5px;color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:8px;padding:6px 10px;margin-top:8px;line-height:1.5}
+.th-fb{display:flex;width:100%;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;font-weight:700;font-size:13px;background:var(--panel);color:var(--ink);cursor:pointer;font-family:inherit}
+.th-fb b{font-size:13px!important;font-weight:800!important}.th-fb.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.qa-r>.card+.card{margin-top:12px}
+.inv-chk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff8e6;border:1px solid #f0d58a;border-radius:12px;padding:9px 14px;margin-bottom:12px;font-size:13px}.inv-chk .sp{flex:1}
+html.dark .inv-chk,[data-theme=dark] .inv-chk{background:#3a2f12;border-color:#6b5420}
+@media (max-width:820px){.th-row{grid-template-columns:1fr auto;gap:6px 10px}.th-row>div:nth-child(3){grid-column:1/-1}.th-row.th-hd{display:none}.th-row.al-row{grid-template-columns:1fr auto}}
 .ph-art{display:flex!important;align-items:center;justify-content:center;font-size:30px;background:color-mix(in srgb,#f59e0b 14%,var(--panel))!important}
 .ph-prev{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ph-th{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.ph-th img{width:100%;height:100%;object-fit:cover}.ph-th button{all:unset;cursor:pointer;position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:12px;text-align:center;line-height:22px}
 .ph-endbar{position:sticky;top:0;z-index:20;background:#fde68a;color:#3b2f00;font-weight:800;padding:10px 14px;border-radius:12px;margin:0 0 10px;text-align:center}.ph-endbar.done{background:#dcfce7;color:#14532d}
@@ -4902,52 +4924,85 @@ async function takeFreeDecide(id, action) {
   toast(action === "refund" ? "↩ 已记下退款，改成免费" : "✓ 保留自费");
   if (location.hash === "#/t/takehome") route();   // 重画页面 + 底部红点
 }
+/* V9.x 作品带回家：共用导航（标题＋工具 / 班级一排 / 分页） */
+function thNavClasses() { var c = thClass(); return classesByNow().filter(function (x) { return !x.demo && (!x.archived || (c && x.id === c.id)); }); }
+function thPick(cid) { UI.th.cls = cid; UI.th.sem = ""; UI.th.filter = ""; if (window.INV) INV.acls = cid; if (location.hash === "#/t/inv") pageInv(); else pageTakehome(); }
+function thNavHTML(tab, tools, ip) {
+  var c = thClass(), list = thNavClasses();
+  var dTh = typeof trPending === "function" && dotTop.apply(null, trPending(T.classes || []).map(function (x) { return dotOf(x.kind); }));
+  var dInv = typeof invDotLevel === "function" && invDotLevel();
+  var seg = list.length ? '<div class="t2-clsrow"><div class="seg t2-cls">' + list.map(function (x) {
+    return '<button type="button" class="' + (c && x.id === c.id ? "on" : "") + '" onclick="thPick(' + jsq(x.id).replace(/"/g, "&quot;") + ')">' + esc(x.name) + "<small>" + esc(x.level) + " · " + studentsOf(x).length + "</small></button>";
+  }).join("") + "</div></div>" : "";
+  var T3 = [["takehome", "带回家", dTh, "go('#/t/takehome')"], ["alloc", "专属零件", false, "INV.tab='alloc';if(location.hash==='#/t/inv')pageInv();else go('#/t/inv')"], ["inv", "零件库存", dInv, "if(INV.tab==='alloc')INV.tab='stock';if(location.hash==='#/t/inv')pageInv();else go('#/t/inv')"]];
+  var tabs = '<div class="seg t2-tabs">' + T3.map(function (t) { return '<button type="button" class="' + (t[0] === tab ? "on" : "") + '" onclick="' + t[3] + '">' + t[1] + (t[2] ? '<span class="segdot' + (t[2] !== "red" && t[2] !== true ? " d-" + t[2] : "") + '"></span>' : "") + "</button>"; }).join("") + "</div>";
+  return '<div class="qg-nav th-nav"><div class="t2-head"><h1>📦 作品带回家</h1>' + (ip ? ip.btn : "") + '<span class="sp"></span><div class="th-tools">' + (tools || "") + "</div></div>" + (ip ? ip.box : "") + seg + '<div class="t2-bar">' + tabs + "</div></div>";
+}
+function thNextRound(c) {
+  var Rs = typeof trClassRounds === "function" ? trClassRounds(c.id) : [];
+  return Rs.filter(function (R) { return R.state !== "done"; })[0] || null;
+}
 function pageTakehome() {
   var app = $("app"), c = thClass();
-  var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费；L1 W4 房门状态牌是赠送，不占名额。<br>一年 3 次成品化（设定 → 成品化日期），学生自己进「带回家」每次选 1 件，<b>成品化前 21 天锁定</b>；上一次锁定后就可以先选下一次。锁定了还没选的，在下面的成品化卡按名字帮他选。<br>东西交给学生时按「📦 实体交付」才扣库存。你也可以帮学生登记、改选项、标自费已付：点作品方块就能改。免费名额：今年最早选的 3 件免费，之后的自费。");
-  var h = moreSeg("takehome") + '<div class="p52-pagehead"><div><div class="p52-eyebrow">OPERATIONS / 运营管理</div><h1>作品带回家</h1><p>管理挑选记录、免费名额与付款状态</p></div><div class="p52-head-actions">' + ip.btn + "</div></div>" + ip.box;
-  var list = classesByNow().filter(function (x) { return !x.demo && (!x.archived || x.id === (c && c.id)); });
-  h += '<div class="chips">' + list.map(function (x) { return '<button class="chip' + (c && x.id === c.id ? " on" : "") + (x.archived ? " arch" : "") + '" onclick="UI.th.cls=' + jsq(x.id) + ';UI.th.sem=\'\';pageTakehome()">' + esc(x.name) + "<small>" + esc(x.level) + "</small></button>"; }).join("") + "</div>";
+  var ip = infoPair("全部 Level 一样：<b>一年 3 件免费</b>，第 4 件起自费；L1 W4 房门状态牌是赠送，不占名额。<br>一年 3 次成品化（设定 → 成品化日期），学生自己进「带回家」每次选 1 件，<b>成品化前 21 天锁定</b>；上一次锁定后就可以先选下一次。锁定了还没选的，在下面的成品化卡按名字帮他选。<br>点作品卡可以改选项、付款、金额，或删除。");
+  var tools = '<button class="btn ghost sm" id="invDelivBtn" hidden onclick="invDeliverSheet()" title="东西真的交给学生时按：照作品的带回家清单扣库存">📦 实体交付</button>';
+  var h = thNavHTML("takehome", tools, ip);
   if (!c) { app.innerHTML = h + '<div class="card">' + emptyState("none", "还没有班", "", '<button class="btn" onclick="go(\'#/t/classes\')">去开班</button>') + "</div>"; return; }
   var rule = takeRule(c.level), periods = rule.mode === "year" ? ["全年"] : ["上学期", "下学期"];
   var sem = periods.indexOf(UI.th.sem) >= 0 ? UI.th.sem : periodOf(c.level, c.week || "W1"); UI.th.sem = sem;
   var year = thYear(c), free = Number(rule.free || 1);
-  h += '<div class="card"><div class="row"><b>' + esc(c.name) + '</b><span class="lvl">' + esc(c.level) + "</span><span class=\"muted\">现在上到 " + esc(c.week) + " " + esc(topicOf(c.level, c.week)) + "</span></div>"
-    + '<div class="muted" style="margin-top:4px">📏 ' + esc(rule.rule || ("一" + (rule.mode === "year" ? "年" : "学期") + " " + free + " 件免费")) + "</div>"
-    + '<div class="row" style="margin-top:10px">' + (periods.length > 1 ? '<div class="seg">' + periods.map(function (p) { return '<button class="' + (p === sem ? "on" : "") + '" onclick="UI.th.sem=\'' + p + '\';pageTakehome()">' + p + "</button>"; }).join("") + "</div>" : '<span class="pill">' + year + " 全年</span>")
-    + '<span class="sp"></span><button class="btn ghost sm" id="invDelivBtn" hidden onclick="invDeliverSheet()" title="东西真的交给学生时按：照作品的带回家清单扣库存">📦 实体交付</button></div>' + (typeof trTeacherHTML === "function" ? trTeacherHTML(c) : "");
-  var students = studentsOf(c), unpaid = [], freeLeft = [], noPick = [];
+  var students = studentsOf(c), unpaid = [], unpaidAmt = 0, freeLeft = [], noPick = [];
   students.forEach(function (s) {
     var recs = thRecords(c, s.id, year, sem), nf = recs.filter(function (r) { return r.fee === "免费"; }).length;
-    if (nf < free) freeLeft.push(s.name + (free > 1 ? "（剩 " + (free - nf) + "）" : ""));
-    recs.forEach(function (r) { if (r.fee === "自费" && !r.paid) unpaid.push(s.name + " " + r.week); });
-
+    if (nf < free) freeLeft.push(s.name);
+    if (!recs.some(function (r) { return r.choice === "picked"; })) noPick.push(s.name);
+    recs.forEach(function (r) { if (r.fee === "自费" && !r.paid) { unpaid.push(s.name + " " + r.week); unpaidAmt += Number(r.amount || 0); } });
   });
   var thF = UI.th.filter || "";
-  h += '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button type="button" class="pill ok' + (thF === "free" ? " on" : "") + '" onclick="navThFilter(\'free\')" title="按一下只看这些学生">🎁 还有免费名额 ' + (freeLeft.length) + " 人</button>" + (freeLeft.length ? tipI("免费名额还没用完：" + esc(freeLeft.join("、"))) : "")
-    + (unpaid.length ? '<button type="button" class="pill bad' + (thF === "unpaid" ? " on" : "") + '" onclick="navThFilter(\'unpaid\')" title="按一下只看这些学生">💰 自费还没付 ' + unpaid.length + " 笔</button>" + tipI(esc(unpaid.join("、"))) : "")
-    + "</div>"
-    + (thF ? '<div class="navchips"><button type="button" class="chip on" onclick="navThFilter(\'\')">只看：' + ({ free: "还有免费名额", unpaid: "自费还没付", nopick: "成品化还没挑" })[thF] + " ✕ 显示全部</button></div>" : "")
-    + "</div>";
-  h += takeFreeAlertHTML();
-  if (!students.length) { app.innerHTML = h + '<div class="card">' + emptyState("none", "这个班还没有学生") + "</div>"; return; }
-  h += '<div class="grid">';
-  students.forEach(function (s, i) {
-    var recs = thRecords(c, s.id, year, sem), frees = recs.filter(function (r) { return r.fee === "免费"; }), hasPaid = recs.some(function (r) { return r.fee === "自费" || r.refunded_at; });
-    if (thF === "free" && frees.length >= free) return;
-    if (thF === "unpaid" && !recs.some(function (r) { return r.fee === "自费" && !r.paid; })) return;
-    if (thF === "nopick" && recs.some(function (r) { return r.choice === "picked"; })) return;
-    h += '<div class="stu" data-th-sid="' + esc(s.id) + '" style="animation-delay:' + Math.min(i * 25, 400) + 'ms"><div class="row"><span class="nm">' + esc(s.name) + "</span>" + pinTag(s) + '<span class="sp"></span><span class="pill ' + (frees.length >= free ? "" : "ok") + '">🎁 ' + frees.length + "/" + free + "</span></div>";
-    if (!recs.length) h += '<div class="muted" style="margin-top:6px">还没有记录</div>';
-    recs.forEach(function (r) {
-      var cls = r.choice === "now" ? "ok" : (r.choice === "picked" ? "acc" : "");
-      h += '<div class="file" data-th-id="' + esc(r.id) + '" style="cursor:pointer;margin-top:6px;padding:8px 10px" onclick="editTake(' + jsq(s.id) + "," + jsq(r.id) + ')"><span class="mono" style="color:var(--accent);font-weight:800">' + esc((r.level && r.level !== s.level ? r.level + " " : "") + r.week) + '</span><div class="sp"><div style="font-weight:700">' + esc(r.project || topicOf(c.level, r.week)) + '</div><span class="pill ' + cls + '">' + CHOICE[r.choice] + "</span>"
-        + (r.fee === "免费" ? ' <span class="pill ok">免费</span>' : "") + (r.fee === "自费" ? ' <span class="pill ' + (r.paid ? "ok" : "bad") + '">自费 · ' + (r.paid ? "已付" : "未付") + (r.amount != null ? " · RM " + Number(r.amount).toFixed(2) : "") + "</span>" : "")
-        + (r.can_free ? ' <span class="pill warn">💰 可以算免费</span>' : "") + (r.keep_paid ? ' <span class="pill">保留自费</span>' : "") + (r.refunded_at ? ' <span class="pill">↩ 已退 ' + rm(r.refund_amount) + "</span>" : "") + "</div></div>";
+  // 左：规则和数字
+  var L = "", R = thNextRound(c);
+  if (R) {
+    var picked = R.rows.filter(function (x) { return x.pick; }).length;
+    var st = R.state === "open" ? trMD(R.lock) + " 锁定" : R.state === "locked" ? "🔒 已锁定，照这些买零件" : trMD(R.rows[0].opens) + " 后开放";
+    L += '<div class="card t2-m"><small>下一次成品化 · 第 ' + R.n + ' 次</small><b>' + esc(trMD(R.day)) + '</b><p class="muted">' + esc(st) + " · 选了 " + picked + " / " + R.rows.length + "</p></div>";
+  }
+  L += '<div class="card t2-m"><small>' + (periods.length > 1 ? "学期" : "规则") + "</small>" + (periods.length > 1 ? '<div class="seg" style="margin:6px 0">' + periods.map(function (p) { return '<button class="' + (p === sem ? "on" : "") + '" onclick="UI.th.sem=\'' + p + '\';pageTakehome()">' + p + "</button>"; }).join("") + "</div>" : "<b>" + year + " 全年</b>")
+    + '<div class="th-rule">📏 ' + esc(rule.rule || ("一" + (rule.mode === "year" ? "年" : "学期") + " " + free + " 件免费")) + "</div></div>";
+  var fb = function (k, label, n, tip) { return '<button type="button" class="th-fb' + (thF === k ? " on" : "") + '" onclick="navThFilter(\'' + k + '\')"' + (tip ? ' title="' + esc(tip) + '"' : "") + "><span>" + label + "</span><b>" + n + "</b></button>"; };
+  L += '<div class="card t2-m"><small>筛选（按一下只看这些人）</small>'
+    + fb("free", "🎁 还有免费名额", freeLeft.length + " 人", freeLeft.join("、"))
+    + fb("unpaid", "💰 自费还没付", unpaid.length + " 笔" + (unpaidAmt ? " · " + rm(unpaidAmt) : ""), unpaid.join("、"))
+    + fb("nopick", "🙋 还没挑", noPick.length + " 人", noPick.join("、"))
+    + (thF ? '<button type="button" class="btn ghost sm" style="margin-top:8px;width:100%" onclick="navThFilter(\'\')">✕ 显示全部</button>' : "") + "</div>";
+  // 右：一个学生一行
+  var Rh = takeFreeAlertHTML();
+  if (!students.length) Rh += '<div class="card">' + emptyState("none", "这个班还没有学生") + "</div>";
+  else {
+    Rh += '<div class="card th-list"><div class="th-row th-hd"><div>学生</div><div>免费 ' + free + " 件</div><div>作品</div><div>状态</div><div></div></div>";
+    var shown = 0;
+    students.forEach(function (s, i) {
+      var recs = thRecords(c, s.id, year, sem), frees = recs.filter(function (r) { return r.fee === "免费"; }), hasPaid = recs.some(function (r) { return r.fee === "自费" || r.refunded_at; });
+      var un = recs.filter(function (r) { return r.fee === "自费" && !r.paid; }), pk = recs.some(function (r) { return r.choice === "picked"; });
+      if (thF === "free" && frees.length >= free) return;
+      if (thF === "unpaid" && !un.length) return;
+      if (thF === "nopick" && pk) return;
+      shown++;
+      var sq = ""; for (var k = 0; k < free; k++) sq += '<i class="th-sq' + (k < frees.length ? " f" : "") + '"></i>';
+      var stt = un.length ? '<span class="qg-pl y">💰 未付' + (un.some(function (r) { return r.amount != null; }) ? " " + rm(un.reduce(function (a, r) { return a + Number(r.amount || 0); }, 0)) : "") + "</span>"
+        : pk ? '<span class="qg-pl g">挑好了</span>' : '<span class="qg-pl r">还没挑</span>';
+      var cards = recs.map(function (r) {
+        return '<span class="th-ch file" data-th-id="' + esc(r.id) + '" onclick="editTake(' + jsq(s.id) + "," + jsq(r.id) + ')" title="' + esc(CHOICE[r.choice] || "") + '"><b>' + esc(r.week) + "</b>" + esc(r.project || topicOf(r.level || c.level, r.week) || "")
+          + (r.fee === "免费" ? " · 免费" : r.fee === "自费" ? ' · 自费' + (r.amount != null ? " " + rm(r.amount) : "") + (r.paid ? " ✅" : ' <em>未付</em>') : r.fee ? " · " + esc(r.fee) : "")
+          + (r.can_free ? ' <span class="pill warn">💰 可以算免费</span>' : "") + (r.refunded_at ? " · ↩ 已退" : "") + "</span>";
+      }).join("");
+      Rh += '<div class="th-row" data-th-sid="' + esc(s.id) + '"><div><b>' + esc(s.name) + "</b>" + pinTag(s) + "</div><div>" + sq + '</div><div class="th-cards">' + (cards || '<span class="muted">还没有记录</span>') + "</div><div>" + stt + '</div><div class="th-act"><button class="btn ghost sm" onclick="editTake(' + jsq(s.id) + ",'')\">＋ 登记</button>"
+        + (hasPaid ? '<a class="btn ghost sm" href="#/t/invoice/' + esc(s.id) + '" target="_blank" rel="noopener" title="单据">🧾</a>' : "") + "</div></div>";
     });
-    h += '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" onclick="editTake(' + jsq(s.id) + ",'')\">＋ 登记</button>" + (hasPaid ? '<a class="btn ghost sm" href="#/t/invoice/' + esc(s.id) + '" target="_blank" rel="noopener">🧾 单据</a>' : "") + "</div></div>";
-  });
-  app.innerHTML = h + "</div>";
+    if (!shown) Rh += '<div class="muted" style="padding:14px 16px">没有符合的学生。</div>';
+    Rh += '<div class="muted th-foot">▢ 空格 = 免费名额还没用 · 点作品卡改（选项、付款、金额、删除）</div></div>';
+  }
+  Rh += typeof trTeacherHTML === "function" ? trTeacherHTML(c) : "";
+  app.innerHTML = h + '<div class="qa-2"><div class="qa-l">' + L + '</div><div class="qa-r">' + Rh + "</div></div>";
   if (typeof invThMark === "function") invThMark();   // 每条标「已交付 / 待交付」、显示「📦 实体交付」按钮
   if (typeof trTeacherLoad === "function" && (!TR.t || Date.now() - TR.tAt > 60000)) trTeacherLoad(true).then(function (d) { if (d && location.hash === "#/t/takehome" && !document.querySelector("#modals .back")) pageTakehome(); });
 }

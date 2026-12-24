@@ -63,7 +63,9 @@ async function pageInv() {
     + "还没「点货」的零件显示「?」，不当成 0；补货也不会让它变成「点过」。先用「🔢 批量点货」点一次。");
   var am = INV.tab === "alloc";   // V8.9.7：🎒 专属零件变成「作品带回家」底下自己的分页
   if (am) ip = infoPair("每个学生一份<b>专属零件</b>（UNO、面包板…）。发给学生只扣「可用」，实物数量不变；学生离开时可以收回。");
-  $("app").innerHTML = moreSeg(am ? "alloc" : "inv") + '<div class="row" style="margin-top:6px"><h1>' + (am ? "🎒 专属零件" : "🧰 零件库存") + '</h1>' + ip.btn + "</div>" + ip.box + '<div id="invMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
+  var tools = am ? '<button class="btn sm" onclick="if(INV.d)invAllocSheet()">＋ 发专属零件给全班</button>' : '<button class="btn ghost sm" onclick="if(INV.d)invCountBulk()">🔢 批量点货</button><button class="btn sm" onclick="if(INV.d)invEdit(null)">＋ 新增零件</button>';
+  var tc = typeof thClass === "function" && thClass(); if (tc) INV.acls = tc.id;
+  $("app").innerHTML = (typeof thNavHTML === "function" ? thNavHTML(am ? "alloc" : "inv", tools, ip) : moreSeg(am ? "alloc" : "inv") + ip.btn + ip.box) + '<div id="invMain"><div class="card"><div class="loading"><i></i><i></i><i></i></div></div></div>';
   var r = await sb.rpc("inv_data");
   if (r.error) { $("invMain").innerHTML = '<div class="card"><div class="err">' + esc(/inv_data/.test(r.error.message || "") ? "还没跑 setup3m.sql。" : friendlyDbError(r.error)) + "</div></div>"; return; }
   INV.d = r.data; INV.alertN = r.data.alerts.n || 0; INV.alerts = r.data.alerts; INV.at = Date.now();
@@ -79,7 +81,7 @@ function invDraw() {
   var el = $("invMain"), d = INV.d; if (!el || !d) return;
   var a = d.alerts, h = "";
   if (INV.tab === "alloc") { el.innerHTML = invAllocHTML(); return; }
-  if (a.daily) h += '<div class="nextbar t-warn" id="invDaily"><div class="sp"><b><i class="p521-dot d-red"></i>🔢 今天还没确认库存</b><div class="muted">每天点一次货（或看一眼数量对不对），确认没问题按「✔ 确定」，今天的红点就会消失。' + (a.daily_last ? "上次确认：" + esc(String(a.daily_last).slice(5).replace("-", "/")) : "") + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="invCountBulk()">🔢 去点货</button><button class="btn sm" onclick="invDailyOk()">✔ 确定，今天库存正确</button></div></div></div>';
+  if (a.daily) h += '<div class="inv-chk" id="invDaily"><i class="p521-dot d-red"></i><b>今天还没确认库存</b><span class="muted">看一眼数量对不对' + (a.daily_last ? " · 上次确认 " + esc(String(a.daily_last).slice(5).replace("-", "/")) : "") + '</span><span class="sp"></span><button class="btn ghost sm" onclick="invCountBulk()">🔢 去点货</button><button class="btn sm" onclick="invDailyOk()">✔ 今天库存正确</button></div>';
   // 提醒（红点的最后一步）
   if ((a.n - (a.daily ? 1 : 0)) > 0 || a.uncounted > 0 || a.draft > 0 || a.pending > 0 || a.buy > 0) {
     var rows = [];
@@ -119,7 +121,7 @@ function invStockHTML() {
     return x.cat === INV.filter;
   });
   var h = '<div class="card"><div class="inv-tool"><input id="invQ" placeholder="🔍 找零件（名称、位置）" value="' + esc(INV.q) + '" oninput="INV.q=this.value;INV.qFocus=true;invDraw()">'
-    + '<button class="btn sm" onclick="invEdit(null)">＋ 新增</button><button class="btn ghost sm" onclick="invCountBulk()">🔢 批量点货</button>'
+    + ''
     + dots("Excel", [["⬇️ 下载模板", function () { invExcel("tpl"); }], ["⬇️ 导出现在的库存", function () { invExcel("out"); }], ["⬆️ 导入 Excel", invImport, "", "同名的更新数量 / 位置 / 价钱，没有的新增"]]) + "</div>"
     + '<div class="chips" style="margin-top:8px">' + [["all", "全部"], ["part", "零件"], ["tool", "工具"], ["cons", "消耗品"], ["warn", "⚠️ 要注意"], ["uncounted", "🔢 还没点货"], ["off", "⏸ 停用"]].map(function (f) {
       return '<button class="chip' + (INV.filter === f[0] ? " on" : "") + '" onclick="INV.filter=\'' + f[0] + '\';invDraw()">' + f[1] + "</button>";
@@ -641,17 +643,22 @@ function invProjCost(pid) {
 function invClasses() { return (T.classes || []).filter(function (c) { return !c.archived && !c.demo; }); }
 function invAllocHTML() {
   var cs = invClasses(); if (!cs.length) return '<div class="card"><div class="empty">还没有班</div></div>';
+  var tc = typeof thClass === "function" && thClass(); if (tc && cs.some(function (c) { return c.id === tc.id; })) INV.acls = tc.id;
   if (!INV.acls || !cs.some(function (c) { return c.id === INV.acls; })) INV.acls = cs[0].id;
   var c = findClass(INV.acls), studs = studentsOf(c), al = (INV.d.alloc || []), oc = (INV.d.occ || []).filter(function (o) { return o.class_id === c.id; });
-  var h = '<div class="card"><div class="seg" style="flex-wrap:wrap">' + cs.map(function (x) { return '<button class="' + (x.id === c.id ? "on" : "") + '" onclick="INV.acls=\'' + x.id + '\';invDraw()">' + esc(x.name) + "</button>"; }).join("") + "</div>";
+  var got = studs.filter(function (s) { return al.some(function (a) { return a.student_id === s.id; }); }), miss = studs.filter(function (s) { return got.indexOf(s) < 0; });
+  var actOc = oc.filter(function (o) { return o.status === "active"; });
+  var L = '<div class="card t2-m"><small>已经发了</small><b>' + got.length + " / " + studs.length + " 人</b>" + (miss.length ? '<p class="muted">' + miss.map(function (s) { return esc(s.name); }).join("、") + " 还没有</p>" : "") + "</div>"
+    + '<div class="card t2-m"><small>📌 占用中</small><b>' + actOc.length + ' 项</b><p class="muted">作品留到下星期、帮班留料才记</p><button class="btn ghost sm" style="margin-top:8px" onclick="invOccSheet()">＋ 记占用</button></div>'
+    + '<div class="card t2-m"><p class="muted" style="margin:0">放在中心、一年都是那个学生在用的（UNO、面包板）。发了就不算「可用」；交付作品不会动到专属盒。退班 / 升班按「收回」。</p></div>';
+  var h = '<div class="card th-list">';
   // 专属
-  h += '<div class="row" style="justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap"><b>🎒 学生专属零件</b><button class="btn sm" onclick="invAllocSheet()">＋ 发专属零件给全班</button></div>'
-    + '<div class="muted" style="font-size:12.5px">放在中心、一年都是那个学生在用的（例如每人一块 UNO、一块面包板）。发了就不算「可用」；交付作品不会动到专属盒。退班 / 升班按「收回」。</div>';
+  h += '<div class="th-row al-row th-hd"><div>学生</div><div>专属零件</div><div></div></div>';
   if (!studs.length) h += '<div class="empty">这个班还没有学生</div>';
   studs.forEach(function (s) {
     var mine = al.filter(function (a) { return a.student_id === s.id; });
-    h += '<div class="inv-line"><div class="sp"><b>' + esc(s.name) + "</b><small>" + (mine.length ? mine.map(function (a) { var o = invItem(a.item_id); return esc((o ? o.name : a.item_id) + " ×" + a.qty); }).join("、") : "还没有专属零件") + "</small></div>"
-      + (mine.length ? '<button class="btn ghost sm" onclick="invAllocReturn(' + jsq(s.id) + ')">收回</button>' : "") + "</div>";
+    h += '<div class="th-row al-row"><div><b>' + esc(s.name) + "</b>" + (typeof pinTag === "function" ? pinTag(s) : "") + '</div><div class="th-cards">' + (mine.length ? mine.map(function (a) { var o = invItem(a.item_id); return '<span class="th-ch">' + esc((o ? o.name : a.item_id) + " ×" + a.qty) + "</span>"; }).join("") : '<span class="muted">还没有专属零件</span>') + '</div><div class="th-act">'
+      + (mine.length ? '<button class="btn ghost sm" onclick="invAllocReturn(' + jsq(s.id) + ')">↩ 收回</button>' : "") + "</div></div>";
   });
   // 别班的学生也有专属（升班后）
   var other = al.filter(function (a) { return a.class_id === c.id && !studs.some(function (s) { return s.id === a.student_id; }); });
@@ -660,8 +667,8 @@ function invAllocHTML() {
   var multi = (INV.d.proj || []).filter(function (p) { return p.level === c.level && p.status !== "off" && (p.weeks || []).length > 1; });
   var spans = (INV.hold || {})[c.level];
   if (Array.isArray(spans)) multi = spans.map(function (w) { return { name: "", weeks: w }; });
-  h += '<div class="row" style="justify-content:space-between;margin-top:18px;gap:8px;flex-wrap:wrap"><b>📌 占用（作品还没拆、预留）</b><button class="btn sm" onclick="invOccSheet()">＋ 记占用</button></div>'
-    + '<div class="muted" style="font-size:12.5px">平常当堂借、当堂还的<b>不用记</b>。作品留到下星期、或先帮某个班留料才记。学生把那个作品带回家（实体交付）时会自动释放。</div>'
+  h += '</div><div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">📌 占用（作品还没拆、预留）</h3><button class="btn ghost sm" onclick="invOccSheet()">＋ 记占用</button></div>'
+    + '<div class="muted" style="font-size:12.5px">平常当堂借、当堂还的<b>不用记</b>。学生把那个作品带回家（实体交付）时会自动释放。</div>'
     + (multi.length ? '<div class="muted" style="font-size:12.5px;margin-top:4px">🔁 跨周作品系统会自己算（两堂中间，前后两堂都会用的零件当作还装着）：' + multi.map(function (p) { return esc((p.name ? p.name + " " : "") + p.weeks[0] + "–" + p.weeks[p.weeks.length - 1]); }).join("、") + "</div>" : "");
   var act = oc.filter(function (o) { return o.status === "active"; }), today = todayMYT();
   if (!act.length) h += '<div class="empty">没有占用</div>';
@@ -673,7 +680,7 @@ function invAllocHTML() {
   });
   var done = oc.filter(function (o) { return o.status === "released"; });
   if (done.length) h += '<div class="muted" style="margin-top:8px;font-size:12.5px">最近还了：' + done.slice(0, 5).map(function (o) { return esc(o.label); }).join("、") + "</div>";
-  return h + "</div>";
+  return '<div class="qa-2"><div class="qa-l">' + L + '</div><div class="qa-r">' + h + "</div></div></div>";
 }
 async function invAllocFor(cid) {   // 课堂工作台用：先载入库存资料
   if (!INV.d || !INV.d.alloc) { var r = await sb.rpc("inv_data"); if (r.error) { alertBox(/inv_data|inv_alloc/.test(r.error.message || "") ? "还没跑 setup4a.sql。" : friendlyDbError(r.error)); return; } INV.d = r.data; }
