@@ -2542,6 +2542,30 @@ async function bootSession() {
     await sb.auth.signOut(); ME = null; LOGIN_MSG = tx("err_none");
   }
   route();
+  if (ME && ME.role === "student" && ME.pin_new) pinFirstSheet();
+}
+/* V9：还没换过 PIN（预设 000000）→ 一定要先设自己的 PIN，不能关 */
+function pinFirstSheet() {
+  if (!ME || !ME.pin_new || document.getElementById("pfNew")) return;
+  var T2 = function (zh, en) { return studentText(zh, en); };
+  var b = openSheet("<h2>🔑 " + T2("先设你自己的 PIN", "Set your own PIN first") + '</h2><div class="muted">' + T2("你现在用的是老师给的预设 PIN。换一个只有你知道的 6 位数字，下次登入就用新的。记好哦（可以告诉爸妈）。", "You're using the default PIN from your teacher. Pick a 6-digit PIN only you know — use it next time you log in.") + "</div>"
+    + "<label>" + T2("新的 PIN（6 位数字）", "New PIN (6 digits)") + '</label><input id="pfNew" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off">'
+    + "<label>" + T2("再输入一次", "Type it again") + '</label><input id="pfNew2" class="pinbox" inputmode="numeric" maxlength="6" autocomplete="off">'
+    + '<div class="muted" style="font-size:12.5px;margin-top:6px">' + T2("不能用 111111、123456 这种太容易猜的。", "No easy ones like 111111 or 123456.") + "</div>"
+    + '<div id="pfErr"></div><div class="acts"><button class="btn" id="pfGo">' + T2("设好了", "Save") + '</button><button class="btn ghost" id="pfOut">' + T2("不是我，登出", "Not me — log out") + "</button></div>",
+    function () { if (ME && ME.pin_new) setTimeout(pinFirstSheet, 60); });
+  var x = b.querySelector(".x"); if (x) x.style.display = "none";
+  setTimeout(function () { var i = b.querySelector("#pfNew"); if (i) i.focus(); }, 80);
+  b.querySelector("#pfOut").onclick = function () { ME.pin_new = false; b.close(true); logout(); };
+  b.querySelector("#pfGo").onclick = async function () {
+    var n = b.querySelector("#pfNew").value.trim(), n2 = b.querySelector("#pfNew2").value.trim(), e = b.querySelector("#pfErr");
+    if (!/^\d{6}$/.test(n)) { e.innerHTML = '<div class="err">' + esc(T2("PIN 要 6 位数字", "PIN must be 6 digits")) + "</div>"; return; }
+    if (n !== n2) { e.innerHTML = '<div class="err">' + esc(T2("两次输入的不一样", "The two PINs don't match")) + "</div>"; return; }
+    var r = await sb.rpc("set_first_pin", { p_new: n });
+    if (r.error || !r.data || !r.data.ok) { e.innerHTML = '<div class="err">' + esc(r.error ? friendlyDbError(r.error) : r.data.error) + "</div>"; return; }
+    ME.pin_new = false; b.close();
+    alertBox(T2("✅ PIN 设好了。下次登入用这个新的 PIN。", "✅ PIN saved. Use it next time you log in."));
+  };
 }
 
 /* =================================================================
@@ -3471,7 +3495,7 @@ async function saveStudentField(sid, field, value) {
 }
 async function regenPin(sid) {
   var s = findStudent(sid);
-  if (!await ask({ title: "重设 PIN？", text: "重设 " + s.name + " 的 PIN？旧的 PIN 就不能用了。", yes: "↻ 重设" })) return;
+  if (!await ask({ title: "重设 PIN？", text: s.name + " 的 PIN 会改回预设（000000），他现在的 PIN 就不能用了。\n下次登入后会要他自己设新的 PIN。", yes: "↻ 重设" })) return;
   var r = await sb.rpc("regen_pin", { p_student: sid });
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   s.pin = r.data; s.pin_changed_at = null; var el = $("pinShow"); if (el) el.textContent = r.data; toast("新 PIN：" + r.data);
