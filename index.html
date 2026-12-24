@@ -1901,6 +1901,7 @@ function errText(e) { return (e && (e.message || e.error_description || e.error)
 function friendlyDbError(e) {
   var m = errText(e);
   if (/students_level_name/.test(m)) return "这个 Level 已经有同名的学生了（如果真的同名，加个姓或缩写分开）";
+  if (/students_name_pin_uq/.test(m)) return "有同名的学生用一样的 PIN。先帮其中一个「重设 PIN」再试。";
   if (/classes_code_key/.test(m)) return "这个 Code 已经有班在用了，换一个";
   if (/Failed to fetch|NetworkError|Load failed|network|fetch failed|timeout/i.test(m)) return LANG === "en" ? "Connection failed. Check WiFi and retry." : "连不上网络，检查一下 WiFi / 数据后重试。";
   return m;
@@ -2562,6 +2563,7 @@ function pinFirstSheet() {
     if (!/^\d{6}$/.test(n)) { e.innerHTML = '<div class="err">' + esc(T2("PIN 要 6 位数字", "PIN must be 6 digits")) + "</div>"; return; }
     if (n !== n2) { e.innerHTML = '<div class="err">' + esc(T2("两次输入的不一样", "The two PINs don't match")) + "</div>"; return; }
     var r = await sb.rpc("set_first_pin", { p_new: n });
+    if (!r.error && r.data && r.data.relogin) { ME.pin_new = false; b.close(true); logout(studentText("老师重设了你的 PIN，请重新登入。", "Your teacher reset your PIN. Please log in again.")); return; }
     if (r.error || !r.data || !r.data.ok) { e.innerHTML = '<div class="err">' + esc(r.error ? friendlyDbError(r.error) : r.data.error) + "</div>"; return; }
     ME.pin_new = false; b.close();
     alertBox(T2("✅ PIN 设好了。下次登入用这个新的 PIN。", "✅ PIN saved. Use it next time you log in."));
@@ -3494,10 +3496,19 @@ async function saveStudentField(sid, field, value) {
   Object.keys(patch).forEach(function (k) { s[k] = patch[k]; });
   if (field === "grade") s.age_year = /^\d+$/.test(patch.grade) ? parseInt(String(todayMYT()).slice(0, 4), 10) : null;
   setSaving("● 已保存 " + nowHM());
+  if (field === "name") pinClashNote(s);
+}
+// 改名 / 恢复后撞到同名同 PIN，资料库会自动换一个预设 PIN → 告诉老师
+async function pinClashNote(s) {
+  if (!s) return;
+  var q = await sb.from("students").select("pin,pin_changed_at").eq("id", s.id).maybeSingle();
+  if (!q || q.error || !q.data || q.data.pin === s.pin) return;
+  s.pin = q.data.pin; s.pin_changed_at = q.data.pin_changed_at; var el = $("pinShow"); if (el) el.textContent = s.pin;
+  if (!s.pin_changed_at) alertBox("有另一个同名的学生，所以 " + s.name + " 的 PIN 换成了 " + s.pin + "，记得告诉他。");
 }
 async function regenPin(sid) {
   var s = findStudent(sid);
-  if (!await ask({ title: "重设 PIN？", text: s.name + " 的 PIN 会改回预设（000000），他现在的 PIN 就不能用了。\n下次登入后会要他自己设新的 PIN。", yes: "↻ 重设" })) return;
+  if (!await ask({ title: "重设 PIN？", text: s.name + " 的 PIN 会改回预设（000000），他现在的 PIN 就不能用了。\n已经登入的手机 / 电脑会被登出；下次登入后会要他自己设新的 PIN。", yes: "↻ 重设" })) return;
   var r = await sb.rpc("regen_pin", { p_student: sid });
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   s.pin = r.data; s.pin_changed_at = null; var el = $("pinShow"); if (el) el.textContent = r.data; toast("新 PIN：" + r.data);
@@ -5158,6 +5169,8 @@ function loadDraft() { try { var k = draftKey(); return k ? JSON.parse(localStor
 async function refreshMe(strict) {
   var epoch = SESSION_EPOCH, w = await sb.rpc("whoami");
   if (strict && (w.error || !w.data)) throw w.error || new Error("Classroom unavailable");
+  // 老师重设了 PIN / 设为已离开 → 这个装置的登入已经失效，马上登出
+  if (sessionAlive(epoch) && !w.error && w.data && w.data.role === "none" && ME && ME.role === "student") { await logout(studentText("老师重设了你的 PIN，请重新登入。", "Your teacher reset your PIN. Please log in again.")); return; }
   if (sessionAlive(epoch) && !w.error && w.data && (w.data.role === "student" || w.data.role === "demo")) {
     if (ME.id !== w.data.id || ME.role !== w.data.role) { await logout(); return; }
     if (ME.class_id !== w.data.class_id) { STU.partners = []; STU.mates = null; }

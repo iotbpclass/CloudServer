@@ -149,6 +149,7 @@ async function leaveStudent(sid, left) {
   var r = await sb.rpc("student_leave", { p_students: [sid], p_left: !!left });
   if (r.error) { alertBox(friendlyDbError(r.error)); return; }
   closeSheets(); toast(left ? "🚪 " + s.name + " 设为已离开" : "↩ " + s.name + " 恢复了");
+  if (!left && typeof pinClashNote === "function") await pinClashNote(s);
   await refreshTeacher(true); route();
 }
 function leftChipHTML(on) {

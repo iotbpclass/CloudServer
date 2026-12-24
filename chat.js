@@ -11,8 +11,9 @@ function chatKindOf(name) { var n = String(name || "").toLowerCase(); return /\.
 function chatSafe(n) { return String(n || "file").replace(/[^\w.\-\u4e00-\u9fff]+/g, "_").slice(-80); }
 function chatNight() { var h = Number(new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 13)); return h >= 20 || h < 8; }
 function chatTime(t) { var d = new Date(new Date(t).getTime() + 8 * 3600e3).toISOString(); return d.slice(5, 10).replace("-", "/") + " " + d.slice(11, 16); }
-async function chatUrl(path) { var r = await sb.storage.from(CHAT_B).createSignedUrl(path, 3600); return r.data ? (r.data.signedUrl || r.data.signedURL) : ""; }
-async function chatOpenFile(path) { var u = await chatUrl(path); if (u) window.open(u, "_blank", "noopener"); else toast("打不开这个档案", true); }
+async function chatUrl(path, dl) { var r = await sb.storage.from(CHAT_B).createSignedUrl(path, 3600, dl ? { download: chatSafe(dl) } : undefined); return r.data ? (r.data.signedUrl || r.data.signedURL) : ""; }
+// 照片直接打开；其他档案用原本的名字下载
+async function chatOpenFile(path, name, kind) { var u = await chatUrl(path, kind === "photo" ? "" : name); if (u) window.open(u, "_blank", "noopener"); else toast("打不开这个档案", true); }
 
 function chatBubbles(msgs, meTeacher) {
   if (!msgs.length) return '<div class="chat-empty">' + (meTeacher ? "还没有讯息。" : studentText("有问题就在下面写给老师，也可以附上你的 .ino、mBlock 或照片。", "Ask your teacher anything below. You can attach your .ino, mBlock file or a photo.")) + "</div>";
@@ -20,7 +21,7 @@ function chatBubbles(msgs, meTeacher) {
   return msgs.map(function (m) {
     var mine = meTeacher ? m.from_teacher : !m.from_teacher, day = chatTime(m.created_at).slice(0, 5), sep = "";
     if (day !== last) { sep = '<div class="chat-day">' + day + "</div>"; last = day; }
-    var file = m.file_path ? '<button type="button" class="chat-file" onclick="chatOpenFile(' + jsq(m.file_path) + ')">' + (m.file_kind === "photo" ? "🖼️" : m.file_kind === "mblock" ? "🧩" : m.file_kind === "ino" ? "📄" : "📎") + " " + esc(m.file_name || "档案") + "</button>" : "";
+    var file = m.file_path ? '<button type="button" class="chat-file" onclick="chatOpenFile(' + jsq(m.file_path) + "," + jsq(m.file_name || "") + "," + jsq(m.file_kind || "") + ')">' + (m.file_kind === "photo" ? "🖼️" : m.file_kind === "mblock" ? "🧩" : m.file_kind === "ino" ? "📄" : "📎") + " " + esc(m.file_name || "档案") + "</button>" : "";
     return sep + '<div class="chat-b ' + (mine ? "me" : "them") + '"><div class="chat-bb">' + (m.body ? '<div class="chat-tx">' + esc(m.body) + "</div>" : "") + file + '<small>' + chatTime(m.created_at).slice(6) + (mine && meTeacher && m.read_at ? " · 看过了" : "") + "</small></div></div>";
   }).join("");
 }
@@ -44,7 +45,9 @@ async function chatUpload(sid, teacher) {
   } else if (CHAT.lib) {
     name = CHAT.lib.name; kind = CHAT.lib.kind; blob = CHAT.lib.blob;
   } else return null;
-  var path = sid + "/" + (teacher ? "t_" : "") + Date.now() + "_" + chatSafe(name);
+  // 储存空间不收中文档名：路径只用英文数字，原本的名字存在 file_name
+  var ext = (/\.([A-Za-z0-9]{1,8})$/.exec(name) || [])[1];
+  var path = sid + "/" + (teacher ? "t_" : "") + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8) + (ext ? "." + ext.toLowerCase() : "");
   var r = await sb.storage.from(CHAT_B).upload(path, blob, { upsert: false, contentType: kind === "photo" ? "image/jpeg" : "application/octet-stream" });
   if (r.error) throw r.error;
   return { path: path, name: name, kind: kind };
