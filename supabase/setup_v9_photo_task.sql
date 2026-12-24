@@ -78,7 +78,7 @@ begin
   select * into c from public.classes where id = me.class_id;
   if c.id is null then return null; end if;
   select * into p from public.photo_subs where student_id = me.id and class_id = c.id and week = c.week and date = public.today_myt();
-  e := case when c.open and c.date = public.today_myt() then public._class_end_today(c) end;
+  e := case when c.date = public.today_myt() and not c.archived then public._class_end_today(c) end;
   return jsonb_build_object('photos', coalesce(to_jsonb(p.photos), '[]'::jsonb), 'end', to_char(e, 'HH24:MI'), 'class_id', c.id, 'date', public.today_myt());
 end $$;
 grant execute on function public.my_photo_today() to authenticated;

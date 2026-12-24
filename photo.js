@@ -9,7 +9,7 @@ function phRowHTML() {
   return '<article class="v861-taskrow ph-row" data-ph-row><span class="v861-task-art ph-art" aria-hidden="true">📷</span><div class="v861-taskcopy"><h3>' + esc(studentText("成品照片", "Project photo")) + "</h3><small>"
     + esc(studentText("把今天做好的作品拍下来（最多 3 张）", "Take a photo of what you built today (up to 3)")) + '</small></div><div class="v861-taskactions">'
     + '<span class="v861-taskstate ' + (n ? "ok" : "") + '">' + esc(n ? studentText("已交 " + n + " 张", n + " sent") : studentText("未提交", "Not sent")) + "</span>"
-    + '<div class="v861-taskbuttons">' + (ME.in_class ? '<button type="button" class="btn ' + (n ? "ghost " : "") + 'sm" onclick="phOpen()">' + esc(n ? studentText("重新交", "Resend") : studentText("交照片 ›", "Send photo ›")) + "</button>" : '<button type="button" class="btn ghost sm" disabled>' + esc(studentText("上课时才能交", "In class only")) + "</button>") + "</div></div></article>";
+    + '<div class="v861-taskbuttons">' + '<button type="button" class="btn ' + (n ? "ghost " : "") + 'sm" onclick="phOpen()">' + esc(n ? studentText("重新交", "Resend") : studentText("交照片 ›", "Send photo ›")) + "</button>" + "</div></div></article>";
 }
 
 /* ---------- 学生：拍照 / 选照片 → 上传 → submit_photo ---------- */
@@ -53,7 +53,7 @@ async function phSend(b) {
     clRemove(old);
     STU.photo = Object.assign({}, STU.photo || {}, { photos: paths });
     closeSheets(true);
-    toast(studentText("📷 成品照片交好了！", "📷 Photo sent!"));
+    toast(r.data && r.data.home ? studentText("📷 照片交好了（不在上课时间，不算出席）", "📷 Sent (outside class time)") : studentText("📷 成品照片交好了！", "📷 Photo sent!"));
     if (location.hash === "#/s/submit" && typeof stuSubmit === "function") stuSubmit();
   } catch (e) {
     alertBox(/submit_photo|photo_subs/.test(String(e && e.message)) ? studentText("老师还没开这个功能（setup_v9_photo_task.sql）。", "Not set up yet.") : errText(e));
@@ -63,17 +63,17 @@ async function phSend(b) {
 /* ---------- 学生：下课前 15 分钟提醒 ---------- */
 function phEndLeft() {
   var P = STU && STU.photo;
-  if (!ME || ME.role !== "student" || !ME.in_class || !P || !P.end) return null;
+  if (!ME || ME.role !== "student" || !(ME.in_class || ME.grace) || !P || !P.end) return null;
   var now = new Date(Date.now() + 8 * 3600000), hm = P.end.split(":"), nowMin = now.getUTCHours() * 60 + now.getUTCMinutes(), endMin = (+hm[0]) * 60 + (+hm[1]);
   return endMin - nowMin;
 }
 function phEndTick() {
   if (!ME || ME.role !== "student") return;
   var left = phEndLeft(), bar = document.getElementById("phEndBar");
-  if (left === null || left > 15 || left <= 0) { if (bar) bar.remove(); return; }
+  if (left === null || left > 15 || left <= -30) { if (bar) bar.remove(); return; }
   var noCode = !(STU.week || []).some(function (x) { return !x.date || x.date === STU.photo.date; }), noPh = !((STU.photo || {}).photos || []).length;
   var need = [noCode ? "Code" : "", noPh ? studentText("📷 成品照片", "📷 photo") : ""].filter(Boolean);
-  var msg = "⏰ " + studentText("还有 " + left + " 分钟下课", left + " min left") + (need.length ? " · " + studentText("记得交 ", "Remember to send ") + need.join(studentText(" 和 ", " and ")) : " · " + studentText("都交了 👍", "all sent 👍"));
+  var msg = (left > 0 ? "⏰ " + studentText("还有 " + left + " 分钟下课", left + " min left") : "⏰ " + studentText("已经下课了，" + (30 + left) + " 分钟内交还算出席", "Class ended · " + (30 + left) + " min left to count")) + (need.length ? " · " + studentText("记得交 ", "Remember to send ") + need.join(studentText(" 和 ", " and ")) : " · " + studentText("都交了 👍", "all sent 👍"));
   var app = document.getElementById("app");
   if (app && location.hash.indexOf("#/s/") === 0) {
     if (!bar) { bar = document.createElement("div"); bar.id = "phEndBar"; bar.className = "ph-endbar"; app.insertBefore(bar, app.firstChild); }
@@ -82,7 +82,7 @@ function phEndTick() {
   }
   var key = "iot-endrem:" + (STU.photo.class_id || "") + ":" + (STU.photo.date || "");
   var seen = false; try { seen = localStorage.getItem(key) === "1"; } catch (e) {}
-  if (!seen && need.length) {
+  if (!seen && need.length && left > 0) {
     try { localStorage.setItem(key, "1"); } catch (e) {}
     alertBox(studentText("还有 " + left + " 分钟下课！\n记得交 " + need.join(" 和 ") + "。", left + " minutes left!\nRemember to send your " + need.join(" and ") + "."));
     try { if ("Notification" in window && Notification.permission === "granted") new Notification("⏰ " + studentText("快下课了", "Class ending soon"), { body: studentText("记得交 ", "Send your ") + need.join(studentText(" 和 ", " and ")), icon: "icons/icon-192.png" }); } catch (e) {}
