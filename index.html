@@ -6435,13 +6435,13 @@ function clRemove(paths) { paths = (paths || []).filter(Boolean); if (paths.leng
 async function clBlob(path) { var r = await sb.storage.from(SFB).download(path); if (r.error) throw r.error; return r.data; }
 async function clDownload(path, name) { try { saveBlob(await clBlob(path), name); } catch (e) { alertBox(errText(e)); } }
 async function clUrl(path) { var r = await sb.storage.from(SFB).createSignedUrl(path, 3600); return r.data ? (r.data.signedUrl || r.data.signedURL) : ""; }
-function clCompress(file) {   // 照片缩到 1600px、JPEG，大约 300 KB
+function clCompress(file) {   // 照片缩到 1280px、JPEG 70%，大约 150 KB（免费版空间只有 1 GB）
   return new Promise(function (ok, bad) {
     var img = new Image(), u = URL.createObjectURL(file);
     img.onload = function () {
-      var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      var k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(u); c.toBlob(function (b) { b ? ok(b) : bad(new Error("photo")); }, "image/jpeg", .8);
+      URL.revokeObjectURL(u); c.toBlob(function (b) { b ? ok(b) : bad(new Error("photo")); }, "image/jpeg", .7);
     };
     img.onerror = function () { URL.revokeObjectURL(u); bad(new Error(LANG === "en" ? "Can't read this photo" : "这张照片读不了")); };
     img.src = u;
