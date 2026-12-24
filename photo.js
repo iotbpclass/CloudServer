@@ -9,7 +9,7 @@ function phRowHTML() {
   return '<article class="v861-taskrow ph-row" data-ph-row><span class="v861-task-art ph-art" aria-hidden="true">📷</span><div class="v861-taskcopy"><h3>' + esc(studentText("成品照片", "Project photo")) + "</h3><small>"
     + esc(studentText("把今天做好的作品拍下来（最多 3 张）", "Take a photo of what you built today (up to 3)")) + '</small></div><div class="v861-taskactions">'
     + '<span class="v861-taskstate ' + (n ? "ok" : "") + '">' + esc(n ? studentText("已交 " + n + " 张", n + " sent") : studentText("未提交", "Not sent")) + "</span>"
-    + '<div class="v861-taskbuttons"><button type="button" class="btn ' + (n ? "ghost " : "") + 'sm" onclick="phOpen()">' + esc(n ? studentText("重新交", "Resend") : studentText("交照片 ›", "Send photo ›")) + "</button></div></div></article>";
+    + '<div class="v861-taskbuttons">' + (ME.in_class ? '<button type="button" class="btn ' + (n ? "ghost " : "") + 'sm" onclick="phOpen()">' + esc(n ? studentText("重新交", "Resend") : studentText("交照片 ›", "Send photo ›")) + "</button>" : '<button type="button" class="btn ghost sm" disabled>' + esc(studentText("上课时才能交", "In class only")) + "</button>") + "</div></div></article>";
 }
 
 /* ---------- 学生：拍照 / 选照片 → 上传 → submit_photo ---------- */
@@ -53,7 +53,7 @@ async function phSend(b) {
     clRemove(old);
     STU.photo = Object.assign({}, STU.photo || {}, { photos: paths });
     closeSheets(true);
-    toast(r.data && r.data.home ? studentText("📷 照片交好了（在家交，不算出席）", "📷 Sent (from home)") : studentText("📷 成品照片交好了！", "📷 Photo sent!"));
+    toast(studentText("📷 成品照片交好了！", "📷 Photo sent!"));
     if (location.hash === "#/s/submit" && typeof stuSubmit === "function") stuSubmit();
   } catch (e) {
     alertBox(/submit_photo|photo_subs/.test(String(e && e.message)) ? studentText("老师还没开这个功能（setup_v9_photo_task.sql）。", "Not set up yet.") : errText(e));

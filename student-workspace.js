@@ -21,7 +21,8 @@ function v861TodayHead(tasks,states){
     (available?'<div class="v861-quick"><button class="btn ghost" onclick="go(\'#/s/files\')">'+uiIcon("book")+' '+v861Text("课程资料","Resources")+'</button><button class="btn ghost" onclick="go(\'#/s/code\')">'+uiIcon("file")+' '+v861Text("我的 Code","My Code")+'</button><button class="btn ghost" id="v861HelpButton" onclick="v861Open(\'help\')">'+uiIcon("help")+' <span id="v861HelpLabel">'+v861Text("举手求助","Get help")+'</span></button></div>':"");
 }
 function v861TaskActions(t,status,first){
-  var s=studentTaskStateLabel(status);
+  var s=studentTaskStateLabel(status), locked=ME&&ME.role==="student"&&!ME.in_class;   // V9.0 只能上课时间交
+  if(locked) return '<span class="v861-taskstate '+(status===2?"ok":status===1?"warn":"")+'" data-task-status="'+esc(t.id)+'">'+esc(s)+'</span><div class="v861-taskbuttons">'+(status?'<button type="button" class="btn ghost sm" onclick="navMySub('+jsq(t.id)+')">'+v861Text("查看","View")+'</button>':'<button type="button" class="btn ghost sm" disabled>'+v861Text("上课时才能交","In class only")+'</button>')+'</div>';
   return '<span class="v861-taskstate '+(status===2?"ok":status===1?"warn":"")+'" data-task-status="'+esc(t.id)+'">'+esc(s)+'</span><div class="v861-taskbuttons">'+(status?'<button type="button" class="btn ghost sm" onclick="navMySub('+jsq(t.id)+')">'+v861Text("查看","View")+'</button><button type="button" class="btn ghost sm" onclick="v861OpenTask('+jsq(t.id)+')">'+v861Text("重新提交","Resubmit")+'</button>':'<button type="button" class="btn '+(first?"":"ghost ")+'sm" onclick="v861OpenTask('+jsq(t.id)+')">'+v861Text("做任务","Start")+' ›</button>')+'</div>';
 }
 function v861TaskList(tasks,states,selected){
@@ -35,7 +36,7 @@ function v861SyncTaskRows(){
   var ts=studentTasks(false), states=studentTaskStates(ts,STU.week), first=ts.find(function(t){return !states[t.id];});
   document.querySelectorAll("[data-v861-task]").forEach(function(row){
     var t=ts.find(function(x){return x.id===row.dataset.v861Task;});
-    if(t){var box=row.querySelector(".v861-taskactions");if(box){var content=v861TaskActions(t,states[t.id]||0,first&&first.id===t.id);if(box.dataset.state!==String(states[t.id]||0)+"|"+String(!!first&&first.id===t.id)){box.innerHTML=content;box.dataset.state=String(states[t.id]||0)+"|"+String(!!first&&first.id===t.id);}}}
+    if(t){var box=row.querySelector(".v861-taskactions");if(box){var content=v861TaskActions(t,states[t.id]||0,first&&first.id===t.id);var key=String(states[t.id]||0)+"|"+String(!!first&&first.id===t.id)+"|"+String(!!ME.in_class);if(box.dataset.state!==key){box.innerHTML=content;box.dataset.state=key;}}}
   });
 }
 function v861LayerHead(type,title){
