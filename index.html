@@ -1108,6 +1108,10 @@ body[data-p51-role=s] .sx-skipl{background:repeating-linear-gradient(135deg,var(
 .r2-acts{display:flex;gap:5px;justify-content:flex-end}.r2-acts .t2-b{font-size:12.5px;white-space:nowrap}
 .r2-more{padding:2px 16px 14px 70px}.r2-sub{font-size:12px;color:var(--muted);margin-top:2px}
 @media (max-width:900px){.r2-th{display:none}.r2-tr{grid-template-columns:40px 1fr;gap:6px 10px;padding:12px 14px}.r2-tr>span:nth-child(n+3){grid-column:2}.r2-acts{justify-content:flex-start}.r2-more{padding:2px 14px 14px}}
+.fl-grp.card{padding:0!important;margin:0 0 8px!important;overflow:hidden}.fl-sum{display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;list-style:none;font-size:14px}.fl-sum::-webkit-details-marker{display:none}.fl-sum>.sp{flex:1}
+.fl-car{transition:transform .15s;color:var(--muted)}.fl-grp[open] .fl-car{transform:rotate(180deg)}
+.fl-list .file{margin:0!important;border:none!important;border-top:1px solid var(--line)!important;border-radius:0!important;padding:7px 16px!important;box-shadow:none!important;background:transparent!important}
+.fl-list .file .btn{padding:4px 8px!important;min-height:30px!important}
 .ph-art{display:flex!important;align-items:center;justify-content:center;font-size:30px;background:color-mix(in srgb,#f59e0b 14%,var(--panel))!important}
 .ph-prev{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ph-th{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.ph-th img{width:100%;height:100%;object-fit:cover}.ph-th button{all:unset;cursor:pointer;position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:12px;text-align:center;line-height:22px}
 .ph-endbar{position:sticky;top:0;z-index:20;background:#fde68a;color:#3b2f00;font-weight:800;padding:10px 14px;border-radius:12px;margin:0 0 10px;text-align:center}.ph-endbar.done{background:#dcfce7;color:#14532d}
@@ -3795,12 +3799,13 @@ function pageFiles() {
     .forEach(function (f) { var k = fileTargetName(f); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(f); });
   if (!order.length) h += '<div class="card">' + emptyState("none", "还没发过文件", "在上面的「发布资料」选班和周次，上传讲义、范例 Code。") + "</div>";
   order.forEach(function (k) {
-    h += '<div class="fl-grp"><div class="sec">' + esc(k) + "</div>";
+    UI.flOpen = UI.flOpen || {};
+    h += '<details class="fl-grp card" data-k="' + esc(k) + '"' + (UI.flOpen[k] ? " open" : "") + ' ontoggle="if(!this.dataset.auto){UI.flOpen[this.dataset.k]=this.open}"><summary class="fl-sum"><b>' + esc(k) + '</b><span class="pill fl-n">' + groups[k].length + " 份</span><span class=\"sp\"></span><span class=\"fl-car\">▾</span></summary><div class=\"fl-list\">";
     groups[k].forEach(function (f) {
       h += '<div class="file" data-fid="' + esc(f.id) + '"><input type="checkbox" class="bk-fcb" value="' + esc(f.id) + '" aria-label="选 ' + esc(f.filename) + '"' + ((UI.filePicks || {})[f.id] ? " checked" : "") + ' onchange="bkFilePick(this.value,this.checked)"><span class="fi">' + fileIcon(f.filename) + '</span><div class="sp"><div class="fn">' + esc(f.filename) + '</div><div class="muted">' + esc(f.week || "通用") + (f.description ? " · " + esc(f.description) : "") + " · " + esc(fmtTime(f.updated_at || f.created_at)) + " · " + sizeText(f.size) + "</div></div>"
         + '<button class="btn ghost sm" onclick="downloadFile(' + jsq(f.id) + ')" aria-label="下载"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span></button><button class="btn red sm" onclick="deleteFile(' + jsq(f.id) + ')" aria-label="删除"><span class=ui-glyph data-ui-icon=trash aria-hidden=true></span></button></div>';
     });
-    h += "</div>";
+    h += "</div></details>";
   });
   if (order.length) h += '<div class="pickbar" id="bkFileBar" hidden><b>已选 <span id="bkFileN">0</span> 份</b><button class="btn sm" type="button" onclick="bkFileZip()"><span class=ui-glyph data-ui-icon=download aria-hidden=true></span> 下载 ZIP</button><button class="btn ghost sm" type="button" onclick="bkFilePickAll(true)">全选</button><button class="btn ghost sm" type="button" onclick="bkFilePickAll(false)">取消</button></div>';
   if (T.files.length) h += '<div class="card" id="flEmpty" hidden>' + emptyState("search", "没有符合筛选的文件", "换个关键字，或清除筛选。", '<button class="btn ghost sm" type="button" onclick="flReset()">清除筛选</button>') + "</div>";
@@ -3851,8 +3856,13 @@ function flApply() {
     row.hidden = !show; if (show) n++;
     if (!show) { var cb = row.querySelector(".bk-fcb"); if (cb && cb.checked) { cb.checked = false; if (UI.filePicks) delete UI.filePicks[f && f.id]; } }
   });
-  document.querySelectorAll(".p52-library .fl-grp").forEach(function (g) { g.hidden = !g.querySelector(".file:not([hidden])"); });
   var on = !!(String(F.q || "").trim() || F.cls || F.lvl || F.wk || F.type);
+  document.querySelectorAll(".p52-library .fl-grp").forEach(function (g) {
+    var vis = g.querySelectorAll(".file:not([hidden])").length, tot = g.querySelectorAll(".file").length;
+    g.hidden = !vis;
+    var nEl = g.querySelector(".fl-n"); if (nEl) nEl.textContent = (on && vis !== tot ? vis + " / " : "") + tot + " 份";
+    g.dataset.auto = "1"; g.open = on ? true : !!(UI.flOpen || {})[g.dataset.k]; setTimeout(function () { delete g.dataset.auto; }, 0);   // 有筛选就全部打开看结果；清掉筛选回到你自己开 / 收的样子
+  });
   if ($("flCount")) $("flCount").textContent = on ? "显示 " + n + " / " + T.files.length + " 份" : "共 " + T.files.length + " 份";
   if ($("flClr")) $("flClr").hidden = !on;
   if ($("flEmpty")) $("flEmpty").hidden = n > 0;
